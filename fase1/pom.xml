@@ -20,6 +20,11 @@
     <name>ticketera-fase1</name>
     <description>Monolito modular de la fase 1 con arquitectura hexagonal</description>
 
+    <!-- Módulos que componen la fase 1 -->
+    <modules>
+        <module>monolito</module>
+    </modules>
+
     <!-- Versión de Java y dependencias que Spring Boot no gestiona -->
     <properties>
         <java.version>21</java.version>

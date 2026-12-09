@@ -1,0 +1,6 @@
+# Configuración básica de la aplicación; mantiene el proceso activo sin servidor web
+spring:
+  application:
+    name: ticketera-monolito
+  main:
+    keep-alive: true
