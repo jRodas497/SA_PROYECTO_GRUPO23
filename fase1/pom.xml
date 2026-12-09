@@ -23,6 +23,7 @@
     <!-- Módulos que componen la fase 1 -->
     <modules>
         <module>monolito</module>
+        <module>nucleo-plataforma</module>
     </modules>
 
     <!-- Versión de Java y dependencias que Spring Boot no gestiona -->
