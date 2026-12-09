@@ -30,6 +30,12 @@
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
 
+        <!-- Servidor gRPC y bibliotecas para compilar el código generado de los contratos -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-grpc-server</artifactId>
+        </dependency>
+
         <!-- Motor de pruebas de JUnit -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -47,6 +53,19 @@
     <!-- Empaquetado del jar ejecutable -->
     <build>
         <plugins>
+            <!-- Generación de las clases Java a partir de los contratos compartidos, sin la referencia de salud -->
+            <plugin>
+                <groupId>io.github.ascopes</groupId>
+                <artifactId>protobuf-maven-plugin</artifactId>
+                <configuration>
+                    <sourceDirectories>
+                        <sourceDirectory>${project.basedir}/../proto</sourceDirectory>
+                    </sourceDirectories>
+                    <excludes>
+                        <exclude>health.proto</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
