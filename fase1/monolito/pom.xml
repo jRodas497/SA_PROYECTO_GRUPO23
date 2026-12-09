@@ -36,6 +36,21 @@
             <artifactId>spring-boot-starter-grpc-server</artifactId>
         </dependency>
 
+        <!-- Validación de tokens JWT firmados con las llaves publicadas en un JWKS -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
+        <!-- Interceptores de gRPC y estados de error con el detalle estándar ErrorInfo -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-protobuf</artifactId>
+        </dependency>
+
         <!-- Fuente de datos y soporte de Flyway; las migraciones las ejecuta una clase propia -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -55,6 +70,12 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Servidor gRPC en memoria para probar interceptores sin abrir puertos -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-inprocess</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- PostgreSQL real en contenedor para probar las migraciones -->
