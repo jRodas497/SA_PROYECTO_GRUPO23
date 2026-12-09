@@ -14,3 +14,10 @@ spring:
   # Las migraciones las ejecuta la clase de configuración propia, no el arranque automático
   flyway:
     enabled: false
+
+# Validación de tokens; el emisor y las llaves van por separado porque pueden tener direcciones distintas
+ticketera:
+  seguridad:
+    emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
+    jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}
+    audiencia: ${TICKETERA_SEGURIDAD_AUDIENCIA:ticketera-monolito}
