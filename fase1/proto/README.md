@@ -1,0 +1,78 @@
+# Contratos Protobuf
+
+Definiciones compartidas de los servicios gRPC de la plataforma. Todos los servicios viven en el paquete `ticketera.v1` y los identificadores viajan como `string` (UUID).
+
+## Archivos
+
+| Archivo | Contenido |
+|---|---|
+| `comun.proto` | Enumeraciones `EstadoAsiento` y `EstadoReserva`, y el mensaje `Dinero` |
+| `catalogo.proto` | `CatalogoService.ListarEventos` |
+| `inventario.proto` | `InventarioService.ObtenerDisponibilidad` y `ReservarAsiento` |
+| `ordenes.proto` | `OrdenesService.CrearOrden` y `ConsultarOrden`, y la enumeración `EstadoOrden` |
+| `health.proto` | Protocolo estándar `grpc.health.v1`, solo como referencia para `grpcurl` y `ghz` |
+
+`health.proto` no genera código: el plugin lo excluye de la compilación. Sirve para invocar `grpc.health.v1.Health/Check` desde herramientas externas que no usan reflexión.
+
+## Generación de código
+
+El módulo `monolito` lee los contratos desde `../proto` y genera las clases Java durante la compilación, en la fase `generate-sources`. El código generado queda en `monolito/target/` y no se versiona.
+
+```
+cd fase1
+./mvnw -q verify
+```
+
+## Convención de nombres de enumeraciones
+
+Todo valor de enumeración lleva como prefijo el nombre de la enumeración en mayúsculas, porque los valores de un enum comparten ámbito con el resto del paquete. El valor 0 de cada enumeración es `<PREFIJO>_NO_ESPECIFICADO` y nunca debe enviarse a propósito.
+
+### Correspondencia con el dominio de Inventario
+
+| Enumeración Protobuf | Valor Protobuf | Valor del dominio |
+|---|---|---|
+| `EstadoAsiento` | `ESTADO_ASIENTO_DISPONIBLE` | `EstadoAsiento.DISPONIBLE` |
+| `EstadoAsiento` | `ESTADO_ASIENTO_RESERVADO` | `EstadoAsiento.RESERVADO` |
+| `EstadoAsiento` | `ESTADO_ASIENTO_VENDIDO` | `EstadoAsiento.VENDIDO` |
+| `EstadoReserva` | `ESTADO_RESERVA_ACTIVA` | `EstadoReserva.ACTIVA` |
+| `EstadoReserva` | `ESTADO_RESERVA_CONFIRMADA` | `EstadoReserva.CONFIRMADA` |
+| `EstadoReserva` | `ESTADO_RESERVA_LIBERADA` | `EstadoReserva.LIBERADA` |
+| `EstadoReserva` | `ESTADO_RESERVA_EXPIRADA` | `EstadoReserva.EXPIRADA` |
+
+`EstadoOrden` (`ESTADO_ORDEN_PENDIENTE_PAGO`, `ESTADO_ORDEN_EN_PROCESO`, `ESTADO_ORDEN_COMPLETADA`, `ESTADO_ORDEN_RECHAZADA`, `ESTADO_ORDEN_EXPIRADA`, `ESTADO_ORDEN_COMPENSADA`) es el estado público de una orden y todavía no tiene un tipo de dominio equivalente.
+
+## Metadata de las llamadas
+
+| Clave | Valor | Uso |
+|---|---|---|
+| `authorization` | `Bearer <jwt>` | Obligatoria en los servicios de negocio. El comprador se obtiene del token y nunca del cuerpo de la petición |
+| `x-correlation-id` | Texto libre, por ejemplo un UUID | Opcional en la petición. Si falta, el servidor genera uno. Se devuelve en los metadata de la respuesta y se incluye en los registros |
+
+Las claves de metadata de gRPC van en minúsculas.
+
+## Puerto de gRPC
+
+El servidor gRPC se activa cuando hay al menos un servicio registrado. Mientras no haya ninguno, el proceso arranca sin abrir el puerto.
+
+Con servicios registrados escucha por defecto en el puerto 9090. Se cambia con la variable de entorno `SPRING_GRPC_SERVER_PORT`, equivalente a la propiedad `spring.grpc.server.port`.
+
+```
+SPRING_GRPC_SERVER_PORT=9091 java -jar monolito/target/monolito-0.1.0-SNAPSHOT.jar
+```
+
+## Errores de dominio y códigos gRPC
+
+Cada error se responde con un `google.rpc.Status` cuyo código gRPC sigue la tabla y cuyo detalle incluye un `google.rpc.ErrorInfo`. El campo `domain` lleva siempre el valor `ticketera.v1` y el campo `reason` es estable: los clientes deben decidir por `reason` y no por el texto del mensaje.
+
+| Error de dominio | Código gRPC | `reason` | Cuándo ocurre |
+|---|---|---|---|
+| `ARGUMENTO_INVALIDO` | `INVALID_ARGUMENT` | `ARGUMENTO_INVALIDO` | Falta un campo obligatorio, un id supera el largo máximo o el formato es incorrecto |
+| `NO_ENCONTRADO` | `NOT_FOUND` | `NO_ENCONTRADO` | El evento, el asiento, la reserva o la orden no existen |
+| `ASIENTO_NO_DISPONIBLE` | `FAILED_PRECONDITION` | `ASIENTO_NO_DISPONIBLE` | El asiento ya está reservado o vendido |
+| `RESERVA_NO_VIGENTE` | `FAILED_PRECONDITION` | `RESERVA_NO_VIGENTE` | La reserva expiró, fue liberada o ya no está activa |
+| `TRANSICION_INVALIDA` | `INTERNAL` | `TRANSICION_INVALIDA` | El dominio recibió un cambio de estado que no permite; indica un defecto o datos corruptos |
+| Token ausente o inválido | `UNAUTHENTICATED` | `TOKEN_INVALIDO` | Falta `authorization` o el JWT no se puede validar |
+| Rol sin permiso | `PERMISSION_DENIED` | `PERMISO_DENEGADO` | El token es válido pero su rol no puede ejecutar la operación |
+| Error no previsto | `INTERNAL` | `ERROR_INTERNO` | Cualquier fallo no clasificado; el mensaje no expone detalles internos |
+
+Una reserva u orden que pertenece a otro comprador se responde como `NO_ENCONTRADO`, para no revelar su existencia.

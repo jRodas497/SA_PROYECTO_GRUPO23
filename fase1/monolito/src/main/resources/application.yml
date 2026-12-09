@@ -1,0 +1,16 @@
+# Configuración básica de la aplicación; mantiene el proceso activo sin servidor web
+spring:
+  application:
+    name: ticketera-monolito
+  main:
+    keep-alive: true
+
+  # Conexión a PostgreSQL tomada de variables de entorno; base, usuario y contraseña no tienen valor por defecto
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:15432}/${POSTGRES_BASE}
+    username: ${POSTGRES_USUARIO}
+    password: ${POSTGRES_CONTRASENA}
+
+  # Las migraciones las ejecuta la clase de configuración propia, no el arranque automático
+  flyway:
+    enabled: false
