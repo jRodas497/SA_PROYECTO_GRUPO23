@@ -19,6 +19,12 @@
 
     <!-- Dependencias mínimas para arrancar Spring Boot -->
     <dependencies>
+        <!-- Módulo de Catálogo que el monolito ensambla -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>nucleo-plataforma</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
