@@ -26,7 +26,56 @@ services:
       retries: 10
       start_period: 20s
 
+  # Broker de Kafka de un solo nodo en modo KRaft con un listener interno y otro para el host
+  kafka:
+    image: apache/kafka:4.4.0
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNO://:9092,EXTERNO://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNO://kafka:9092,EXTERNO://127.0.0.1:${KAFKA_PUERTO:-19092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNO:PLAINTEXT,EXTERNO:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNO
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:${KAFKA_PUERTO:-19092}:29092"
+    volumes:
+      - kafka_datos:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Contenedor de un solo uso que crea los tópicos listados en infra/kafka/topicos.txt
+  kafka-topicos:
+    image: apache/kafka:4.4.0
+    restart: "no"
+    mem_limit: 256m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_SERVIDOR: kafka:9092
+      TOPICOS_PARTICIONES: "3"
+      TOPICOS_REPLICAS: "1"
+    entrypoint: ["/bin/sh", "/infra/crear-topicos.sh", "/infra/topicos.txt"]
+    volumes:
+      - ./infra/kafka:/infra:ro
+
 # Volúmenes con nombre del proyecto
 volumes:
   # Datos persistentes de PostgreSQL
   postgres_datos:
+  # Datos persistentes de Kafka
+  kafka_datos:
