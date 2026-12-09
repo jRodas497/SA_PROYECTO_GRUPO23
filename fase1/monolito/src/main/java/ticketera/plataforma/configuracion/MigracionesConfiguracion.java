@@ -5,14 +5,16 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
-/** MigracionesConfiguracion registra el proceso que migra los esquemas apenas se crea la fuente de datos */
+/** MigracionesConfiguracion valida las variables de conexión y registra el proceso que migra los esquemas al crear la fuente de datos */
 @Configuration(proxyBeanMethods = false)
 public class MigracionesConfiguracion {
 
-    /** migrarAlCrearLaBase crea el procesador que migra antes de entregar la fuente de datos a cualquier otro bean */
+    /** migrarAlCrearLaBase valida las variables y crea el procesador que migra antes de entregar la fuente de datos a otros beans */
     @Bean
-    static BeanPostProcessor migrarAlCrearLaBase() {
+    static BeanPostProcessor migrarAlCrearLaBase(Environment entorno) {
+        VariablesDeBaseDeDatos.exigir(entorno);
         return new MigradorDeFuenteDeDatos(new MigracionesPorModulo(ModulosDePersistencia.NOMBRES));
     }
 
