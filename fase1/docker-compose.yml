@@ -73,9 +73,50 @@ services:
     volumes:
       - ./infra/kafka:/infra:ro
 
+  # Registro de esquemas que guarda sus datos en Kafka con factor de replicación 1
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.4.1
+    restart: unless-stopped
+    mem_limit: 768m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: "1"
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms256m -Xmx384m
+    ports:
+      - "127.0.0.1:${SCHEMA_REGISTRY_PUERTO:-18081}:8081"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/subjects', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+  # Almacén en memoria para caché y claves temporales, sin contraseña y solo accesible desde el host local
+  redis:
+    image: redis:8.12.2-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:${REDIS_PUERTO:-16379}:6379"
+    volumes:
+      - redis_datos:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
 # Volúmenes con nombre del proyecto
 volumes:
   # Datos persistentes de PostgreSQL
   postgres_datos:
   # Datos persistentes de Kafka
   kafka_datos:
+  # Datos persistentes de Redis
+  redis_datos:
