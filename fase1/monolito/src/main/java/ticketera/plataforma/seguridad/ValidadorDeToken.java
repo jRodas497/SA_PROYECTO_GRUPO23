@@ -78,7 +78,7 @@ public class ValidadorDeToken {
 
     /** rechazar registra la categoría y el motivo de un token no aceptado y devuelve la excepción correspondiente */
     private static TokenInvalidoException rechazar(Categoria categoria) {
-        LOG.warn("Token rechazado [{}]: {}", categoria, categoria.motivo());
+        LOG.debug("Token rechazado [{}]: {}", categoria, categoria.motivo());
         return new TokenInvalidoException(categoria);
     }
 
