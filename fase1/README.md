@@ -11,6 +11,7 @@ Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hex
 | `infra/postgres/init/` | Scripts que crean los esquemas y la base de Keycloak |
 | `infra/kafka/topicos.txt` | Lista de tópicos que se crean al iniciar Kafka |
 | `keycloak/import/` | Carpeta de los realms que Keycloak importa al arrancar |
+| `scripts/` | Scripts para pedir tokens de prueba y simular fallas de autenticación y permisos |
 | `monolito/` | Ejecutable único: arranque, configuración y pruebas de arquitectura |
 | `nucleo-plataforma/` | Módulo de Catálogo |
 | `proto/` | Contratos gRPC compartidos (ver `proto/README.md`) |
@@ -35,6 +36,7 @@ Abre `.env` y llena los datos de acceso, que vienen vacíos a propósito:
 | `POSTGRES_USUARIO`, `POSTGRES_CONTRASENA`, `POSTGRES_BASE` | Usuario, contraseña y base principal de PostgreSQL |
 | `KEYCLOAK_BASE`, `KEYCLOAK_BASE_USUARIO`, `KEYCLOAK_BASE_CONTRASENA` | Base y usuario propios de Keycloak dentro del mismo PostgreSQL |
 | `KEYCLOAK_ADMIN_USUARIO`, `KEYCLOAK_ADMIN_CONTRASENA` | Cuenta administradora inicial de Keycloak |
+| `KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA` | Contraseña de los usuarios de prueba del realm `ticketera` |
 
 Los puertos ya traen su valor por defecto; cámbialos solo si alguno está ocupado en tu máquina.
 
@@ -127,6 +129,190 @@ Defina esas variables de entorno, por ejemplo cargando el archivo .env, y vuelva
 ```
 
 El servidor gRPC solo se activa cuando hay al menos un servicio registrado; mientras no haya ninguno, el monolito arranca sin abrir ese puerto. Más detalles en `proto/README.md`.
+
+## Seguridad
+
+Las llamadas gRPC exigen un token JWT de Keycloak en la metadata `authorization: Bearer <token>`. La única excepción es el servicio de salud (`grpc.health.v1.Health`), que es público.
+
+Antes de levantar Keycloak, define en tu `.env` la variable `KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA`: es la contraseña de los usuarios de prueba y Compose no arranca sin ella.
+
+### Variables de seguridad
+
+| Variable | Valor por defecto | Qué es |
+|---|---|---|
+| `TICKETERA_SEGURIDAD_EMISOR` | `http://localhost:<KEYCLOAK_PUERTO>/realms/ticketera` | Valor exacto que debe traer `iss` |
+| `TICKETERA_SEGURIDAD_JWKS_URI` | `http://127.0.0.1:<KEYCLOAK_PUERTO>/realms/ticketera/protocol/openid-connect/certs` | Dirección de las llaves públicas |
+| `TICKETERA_SEGURIDAD_AUDIENCIA` | `ticketera-monolito` | Valor que debe contener `aud` |
+| `TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE` | `500ms` | Límite para conectar y para leer al pedir las llaves |
+
+`KEYCLOAK_PUERTO` vale `18180` si no se define. Para ejecutar el monolito en tu máquina no hace falta definir ninguna de las cuatro.
+
+El emisor y las llaves se configuran por separado porque pueden estar en direcciones distintas. El token lleva la dirección pública de Keycloak (`localhost`), pero un proceso que corra dentro de la red de Compose no llega a Keycloak por esa dirección y tiene que pedir las llaves a `keycloak:8080`:
+
+```
+TICKETERA_SEGURIDAD_EMISOR=http://localhost:18180/realms/ticketera
+TICKETERA_SEGURIDAD_JWKS_URI=http://keycloak:8080/realms/ticketera/protocol/openid-connect/certs
+```
+
+Dos cuidados:
+
+- Si cambias `KEYCLOAK_HOSTNAME`, define también `TICKETERA_SEGURIDAD_EMISOR` con esa dirección seguida de `/realms/ticketera`. El valor por defecto solo sigue al puerto.
+- Estas variables no están en `.env.example` a propósito: una variable definida y vacía reemplaza al valor por defecto y el monolito no arranca. Agrégalas a tu `.env` solo con un valor.
+
+Las llaves se piden al primer uso, así que el monolito arranca aunque Keycloak todavía no responda.
+
+### Qué se comprueba en cada llamada
+
+1. Si el método es del servicio de salud, pasa sin mirar el token.
+2. Se autentica: firma RS256 con las llaves del JWKS, `iss` igual al emisor, `aud` que contenga la audiencia, `exp` obligatorio, `nbf` si viene y `sub` obligatorio. La vigencia tiene un margen de 60 segundos para tolerar relojes desajustados.
+3. Se autoriza: los roles de `realm_access.roles` contra la matriz de permisos.
+
+| Respuesta | `reason` | Cuándo |
+|---|---|---|
+| `UNAUTHENTICATED` | `TOKEN_INVALIDO` | Falta `authorization`, no usa `Bearer`, el token no se acepta o no se pudieron obtener las llaves |
+| `PERMISSION_DENIED` | `PERMISO_DENEGADO` | El token es válido pero ningún rol permite el método |
+
+Las dos respuestas llevan un `google.rpc.ErrorInfo` con `domain` `ticketera.v1`. La autenticación va primero: sin un token válido siempre se responde `UNAUTHENTICATED`, exista o no el método en la matriz.
+
+Cada rechazo queda en los registros, sin el token:
+
+- `WARN` con el método y la categoría (`FIRMA`, `EMISOR`, `AUDIENCIA`, `VENCIDO`, `MALFORMADO` o `JWKS_INALCANZABLE`) cuando falla la autenticación.
+- `WARN` con el método, el `sub` y los roles cuando falta permiso.
+- `ERROR` con la dirección del JWKS cuando no se pueden obtener las llaves.
+
+### Matriz de permisos
+
+| Método | `comprador` | `organizador-staff` | `administrador` |
+|---|---|---|---|
+| `ticketera.v1.CatalogoService/ListarEventos` | Sí | Sí | Sí |
+| `ticketera.v1.InventarioService/ObtenerDisponibilidad` | Sí | Sí | Sí |
+| `ticketera.v1.InventarioService/ReservarAsiento` | Sí | No | No |
+| `ticketera.v1.OrdenesService/CrearOrden` | Sí | No | No |
+| `ticketera.v1.OrdenesService/ConsultarOrden` | Sí | Sí | Sí |
+
+Un método que no está en la matriz se rechaza aunque el token sea válido; eso incluye la reflexión de gRPC. En `ConsultarOrden`, que cada persona vea solo sus órdenes lo tiene que aplicar el servicio.
+
+La matriz está en un solo lugar, la clase `MatrizDePermisos`. Al agregar un `rpc` hay que darle una entrada; una prueba falla si a alguno de los métodos de Catálogo, Inventario u Órdenes le falta.
+
+### Cómo ve un servicio al usuario
+
+El interceptor deja el usuario autenticado en el `Context` de gRPC:
+
+```java
+PrincipalAutenticado principal = ContextoDeSeguridad.principalActual().orElseThrow();
+String comprador = principal.sub();
+```
+
+El contexto acompaña al hilo que atiende la llamada: si el trabajo pasa a otro hilo, lee el usuario antes. Un interceptor global propio debe tener un `@Order` mayor que `InterceptorDeSeguridad.ORDEN` para correr después de la autenticación.
+
+### Realm y usuarios de prueba
+
+Keycloak importa el realm `ticketera` desde `keycloak/import/ticketera-realm.json` al arrancar. Los access token duran 5 minutos.
+
+| Usuario | Rol |
+|---|---|
+| `comprador1` | `comprador` |
+| `organizador1` | `organizador-staff` |
+| `admin1` | `administrador` |
+
+Los tres usan la contraseña de `KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA`. Escríbela con los mismos cuidados que las demás contraseñas y sin barra invertida (`\`).
+
+El cliente `ticketera-web` es público y solo permite código de autorización con PKCE (S256), que es obligatorio; el inicio de sesión enviando usuario y contraseña al endpoint de tokens está desactivado.
+
+**Keycloak no vuelve a importar un realm que ya existe.** Un cambio en el archivo del realm o en la contraseña de prueba no se aplica solo. Hay dos formas de reimportar.
+
+Borrar solo el realm `ticketera` desde la consola de administración (`http://localhost:18180`, con `KEYCLOAK_ADMIN_USUARIO`) y recrear el contenedor:
+
+```
+docker compose up -d --force-recreate keycloak
+```
+
+O vaciar la base de Keycloak, que borra **todos** sus datos y no toca la base de los módulos:
+
+```
+docker compose stop keycloak
+docker compose exec postgres sh -c 'dropdb -U "$POSTGRES_USER" "$KEYCLOAK_BASE" && createdb -U "$POSTGRES_USER" -O "$KEYCLOAK_BASE_USUARIO" "$KEYCLOAK_BASE"'
+docker compose up -d --force-recreate keycloak
+```
+
+En ambos casos los usuarios quedan con un `sub` nuevo.
+
+### Pedir un token
+
+`scripts/token_usuario.py` inicia sesión con PKCE y muestra `sub`, `iss`, `aud`, el tiempo que le queda, el comienzo del `kid` y los roles. No imprime el token. Necesita Python 3.9 o posterior en Linux o macOS, y toma la contraseña de la variable de entorno o, si no está, del `.env`.
+
+```
+./scripts/token_usuario.py comprador1
+./scripts/token_usuario.py comprador1 --guardar ~/token_comprador
+```
+
+Con `--guardar`, el access token queda en un archivo que solo tú puedes leer. La ruta tiene que estar fuera del repositorio.
+
+### Llamar con grpcurl
+
+El puerto de gRPC (9090) solo se abre cuando el monolito tiene al menos un servicio registrado, así que estos ejemplos están **disponibles cuando exista el servicio**. Como la reflexión está rechazada, se le indican los contratos con `-import-path` y `-proto`.
+
+Salud, sin token:
+
+```
+grpcurl -plaintext -import-path proto -proto health.proto \
+  127.0.0.1:9090 grpc.health.v1.Health/Check
+```
+
+Listar eventos:
+
+```
+./scripts/token_usuario.py comprador1 --guardar ~/token_comprador
+
+grpcurl -plaintext -import-path proto -proto catalogo.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  127.0.0.1:9090 ticketera.v1.CatalogoService/ListarEventos
+```
+
+Reservar un asiento:
+
+```
+grpcurl -plaintext -import-path proto -proto inventario.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  -d '{"evento_id": "<evento>", "asiento_id": "<asiento>", "request_id": "<uuid>"}' \
+  127.0.0.1:9090 ticketera.v1.InventarioService/ReservarAsiento
+```
+
+El mismo `ReservarAsiento` con el token de `organizador1` responde `PERMISSION_DENIED`. En los errores, `grpcurl` muestra el detalle `ErrorInfo` codificado en base64 porque no tiene su definición. El token vence a los 5 minutos: si empiezas a recibir `UNAUTHENTICATED`, pide otro.
+
+### Simular fallas
+
+`scripts/simular_fallas.sh` provoca fallas en el realm `ticketera` para ver cómo responde la plataforma, y las restaura. **Salvo `estado` y `--ayuda`, modifica el Keycloak en ejecución.** Usa la cuenta administradora dentro del contenedor, sin mostrarla, y necesita `python3`.
+
+| Falla | Subcomandos | En un token pedido después |
+|---|---|---|
+| Quitar un rol | `rol-quitar USUARIO`, `rol-restaurar USUARIO` | `roles` queda vacío |
+| Cambiar la audiencia | `audiencia-cambiar`, `audiencia-restaurar` | `aud` es `otra-audiencia` |
+| Rotar la llave | `llave-rotar` y luego `llave-retirar` o `llave-restaurar` | `kid` distinto |
+
+```
+./scripts/simular_fallas.sh estado
+./scripts/simular_fallas.sh rol-quitar comprador1
+./scripts/token_usuario.py comprador1
+./scripts/simular_fallas.sh rol-restaurar comprador1
+```
+
+Los tokens emitidos antes de un cambio de rol o de audiencia no cambian: siguen valiendo hasta que vencen. El `kid` es distinto en cada instalación y cambia al rotar o reimportar.
+
+`llave-restaurar` vuelve a la llave original solo mientras exista. `llave-retirar` la borra para siempre; para partir de nuevo de un realm recién importado hay que reimportarlo.
+
+### Pruebas de seguridad
+
+`./mvnw test` prueba la validación de tokens, la matriz y el interceptor con llaves y un JWKS locales; no necesita que Keycloak esté levantado.
+
+### Comportamiento conocido de las llaves
+
+El monolito guarda las llaves del JWKS en memoria durante 5 minutos.
+
+- Un token firmado con una llave nueva se acepta al instante: un `kid` desconocido hace que se vuelvan a pedir las llaves.
+- Retirar una llave del JWKS tarda hasta 5 minutos en notarse, salvo que antes llegue un token con un `kid` nuevo o se reinicie el monolito.
+- Si Keycloak deja de responder, los tokens ya emitidos se siguen aceptando hasta unos 5 minutos desde la última descarga, siempre que no hayan vencido. Después se responde `UNAUTHENTICATED`.
+- **Limitación:** no hay límite de frecuencia para volver a pedir las llaves. Cada token con un `kid` desconocido provoca una descarga, así que muchos tokens falsos generan carga en Keycloak.
 
 ## Migraciones de base de datos
 

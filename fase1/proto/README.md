@@ -45,10 +45,10 @@ Todo valor de enumeración lleva como prefijo el nombre de la enumeración en ma
 
 | Clave | Valor | Uso |
 |---|---|---|
-| `authorization` | `Bearer <jwt>` | Obligatoria en los servicios de negocio. El comprador se obtiene del token y nunca del cuerpo de la petición |
+| `authorization` | `Bearer <jwt>` | Obligatoria en todos los métodos salvo los de `grpc.health.v1.Health`. El esquema `Bearer` se acepta sin distinguir mayúsculas. El comprador se obtiene del token y nunca del cuerpo de la petición |
 | `x-correlation-id` | Texto libre, por ejemplo un UUID | Opcional en la petición. Si falta, el servidor genera uno. Se devuelve en los metadata de la respuesta y se incluye en los registros |
 
-Las claves de metadata de gRPC van en minúsculas.
+Las claves de metadata de gRPC van en minúsculas. De esta metadata, hoy el servidor solo procesa `authorization`.
 
 ## Puerto de gRPC
 
@@ -71,8 +71,10 @@ Cada error se responde con un `google.rpc.Status` cuyo código gRPC sigue la tab
 | `ASIENTO_NO_DISPONIBLE` | `FAILED_PRECONDITION` | `ASIENTO_NO_DISPONIBLE` | El asiento ya está reservado o vendido |
 | `RESERVA_NO_VIGENTE` | `FAILED_PRECONDITION` | `RESERVA_NO_VIGENTE` | La reserva expiró, fue liberada o ya no está activa |
 | `TRANSICION_INVALIDA` | `INTERNAL` | `TRANSICION_INVALIDA` | El dominio recibió un cambio de estado que no permite; indica un defecto o datos corruptos |
-| Token ausente o inválido | `UNAUTHENTICATED` | `TOKEN_INVALIDO` | Falta `authorization` o el JWT no se puede validar |
-| Rol sin permiso | `PERMISSION_DENIED` | `PERMISO_DENEGADO` | El token es válido pero su rol no puede ejecutar la operación |
+| Token ausente o inválido | `UNAUTHENTICATED` | `TOKEN_INVALIDO` | Falta `authorization`, no usa el esquema `Bearer` o el JWT no se puede validar |
+| Rol sin permiso | `PERMISSION_DENIED` | `PERMISO_DENEGADO` | El token es válido pero su rol no puede ejecutar la operación, o el método no está en la matriz de permisos |
 | Error no previsto | `INTERNAL` | `ERROR_INTERNO` | Cualquier fallo no clasificado; el mensaje no expone detalles internos |
 
 Una reserva u orden que pertenece a otro comprador se responde como `NO_ENCONTRADO`, para no revelar su existencia.
+
+`TOKEN_INVALIDO` y `PERMISO_DENEGADO` ya están implementados: se responden antes de llegar al servicio, y la autenticación se comprueba primero. Los demás errores son el contrato que deben cumplir los servicios. La matriz de permisos está descrita en la sección de seguridad de [`../README.md`](../README.md).
