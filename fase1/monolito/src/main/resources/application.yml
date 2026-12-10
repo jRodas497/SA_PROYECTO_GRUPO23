@@ -21,3 +21,9 @@ ticketera:
     emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
     jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}
     audiencia: ${TICKETERA_SEGURIDAD_AUDIENCIA:ticketera-monolito}
+    jwks-tiempo-limite: ${TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE:500ms}
+
+# El decodificador no baja de INFO para que sus trazas internas no escriban partes de un token
+logging:
+  level:
+    org.springframework.security.oauth2.jwt: info
