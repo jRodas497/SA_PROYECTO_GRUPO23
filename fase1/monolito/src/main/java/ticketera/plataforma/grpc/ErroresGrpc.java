@@ -19,6 +19,9 @@ public final class ErroresGrpc {
     /** PERMISO_DENEGADO es la razón de un rol que no puede ejecutar la operación */
     public static final String PERMISO_DENEGADO = "PERMISO_DENEGADO";
 
+    /** ERROR_INTERNO es la razón de una falla inesperada del servidor */
+    public static final String ERROR_INTERNO = "ERROR_INTERNO";
+
     /** ErroresGrpc es privado porque la clase solo tiene métodos estáticos */
     private ErroresGrpc() {
     }
@@ -44,5 +47,10 @@ public final class ErroresGrpc {
     /** permisoDenegado devuelve el error PERMISSION_DENIED de un token válido sin el rol necesario */
     public static StatusRuntimeException permisoDenegado() {
         return crear(Code.PERMISSION_DENIED, PERMISO_DENEGADO, "El rol no permite ejecutar esta operación");
+    }
+
+    /** errorInterno devuelve el error INTERNAL, sin ningún detalle de la causa */
+    public static StatusRuntimeException errorInterno() {
+        return crear(Code.INTERNAL, ERROR_INTERNO, "Ocurrió un error interno");
     }
 }

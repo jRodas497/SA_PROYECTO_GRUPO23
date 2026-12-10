@@ -12,8 +12,22 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <!-- Coordenadas del módulo de Catálogo, sin dependencias hasta que se necesiten -->
+    <!-- Coordenadas del módulo de Catálogo -->
     <artifactId>nucleo-plataforma</artifactId>
     <name>nucleo-plataforma</name>
     <description>Dominio, casos de uso y persistencia de Catálogo</description>
+
+    <!-- Acceso a datos con JDBC, con la versión que gestiona el padre -->
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <!-- Motor de pruebas de JUnit -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 </project>

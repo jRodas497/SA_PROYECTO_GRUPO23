@@ -52,9 +52,9 @@ Las claves de metadata de gRPC van en minúsculas. De esta metadata, hoy el serv
 
 ## Puerto de gRPC
 
-El servidor gRPC se activa cuando hay al menos un servicio registrado. Mientras no haya ninguno, el proceso arranca sin abrir el puerto.
+El monolito publica `CatalogoService` y el servicio de salud. Los servicios de `inventario.proto` y `ordenes.proto` todavía no están registrados, así que sus llamadas responden `UNIMPLEMENTED`.
 
-Con servicios registrados escucha por defecto en el puerto 9090. Se cambia con la variable de entorno `SPRING_GRPC_SERVER_PORT`, equivalente a la propiedad `spring.grpc.server.port`.
+Escucha por defecto en `127.0.0.1`, puerto 9090. La dirección se cambia con la variable de entorno `SPRING_GRPC_SERVER_ADDRESS` (propiedad `spring.grpc.server.address`) y el puerto con `SPRING_GRPC_SERVER_PORT` (propiedad `spring.grpc.server.port`).
 
 ```
 SPRING_GRPC_SERVER_PORT=9091 java -jar monolito/target/monolito-0.1.0-SNAPSHOT.jar
@@ -77,4 +77,4 @@ Cada error se responde con un `google.rpc.Status` cuyo código gRPC sigue la tab
 
 Una reserva u orden que pertenece a otro comprador se responde como `NO_ENCONTRADO`, para no revelar su existencia.
 
-`TOKEN_INVALIDO` y `PERMISO_DENEGADO` ya están implementados: se responden antes de llegar al servicio, y la autenticación se comprueba primero. Los demás errores son el contrato que deben cumplir los servicios. La matriz de permisos está descrita en la sección de seguridad de [`../README.md`](../README.md).
+`TOKEN_INVALIDO`, `PERMISO_DENEGADO` y `ERROR_INTERNO` ya están implementados. Los dos primeros se responden antes de llegar al servicio, y la autenticación se comprueba primero; `ERROR_INTERNO` lo responde `CatalogoService` ante una falla no prevista y cada servicio nuevo debe hacer lo mismo con `ErroresGrpc.errorInterno()`. Los demás errores son el contrato que deben cumplir los servicios. La matriz de permisos está descrita en la sección de seguridad de [`../README.md`](../README.md).

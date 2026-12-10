@@ -128,7 +128,7 @@ Action:
 Defina esas variables de entorno, por ejemplo cargando el archivo .env, y vuelva a arrancar.
 ```
 
-El servidor gRPC solo se activa cuando hay al menos un servicio registrado; mientras no haya ninguno, el monolito arranca sin abrir ese puerto. Más detalles en `proto/README.md`.
+Al arrancar, el servidor gRPC queda escuchando en `127.0.0.1:9090` con el servicio de [Catálogo](#catálogo) y el de salud. Más detalles en `proto/README.md`.
 
 ## Seguridad
 
@@ -250,7 +250,7 @@ Con `--guardar`, el access token queda en un archivo que solo tú puedes leer. L
 
 ### Llamar con grpcurl
 
-El puerto de gRPC (9090) solo se abre cuando el monolito tiene al menos un servicio registrado, así que estos ejemplos están **disponibles cuando exista el servicio**. Como la reflexión está rechazada, se le indican los contratos con `-import-path` y `-proto`.
+Con el monolito arrancado, el puerto de gRPC (9090) acepta llamadas. Como la reflexión está rechazada, se le indican los contratos con `-import-path` y `-proto`.
 
 Salud, sin token:
 
@@ -269,7 +269,7 @@ grpcurl -plaintext -import-path proto -proto catalogo.proto \
   127.0.0.1:9090 ticketera.v1.CatalogoService/ListarEventos
 ```
 
-Reservar un asiento:
+Reservar un asiento (**disponible cuando exista el servicio de Inventario**; mientras tanto responde `Unimplemented`):
 
 ```
 grpcurl -plaintext -import-path proto -proto inventario.proto \
@@ -314,11 +314,94 @@ El monolito guarda las llaves del JWKS en memoria durante 5 minutos.
 - Si Keycloak deja de responder, los tokens ya emitidos se siguen aceptando hasta unos 5 minutos desde la última descarga, siempre que no hayan vencido. Después se responde `UNAUTHENTICATED`.
 - **Limitación:** no hay límite de frecuencia para volver a pedir las llaves. Cada token con un `kid` desconocido provoca una descarga, así que muchos tokens falsos generan carga en Keycloak.
 
+## Catálogo
+
+Catálogo guarda los lugares, sus zonas y asientos, y los eventos con el precio de cada zona. El dominio, los casos de uso y la persistencia están en `nucleo-plataforma/`; el servicio gRPC, en `monolito/src/main/java/ticketera/catalogo/adaptador/grpc/`.
+
+### Qué devuelve ListarEventos
+
+- **Todos** los eventos, sin filtrar por fecha: también aparecen los que ya pasaron.
+- Ordenados por fecha ascendente; dos eventos con la misma fecha se ordenan por id.
+- Cada evento trae su id, nombre, lugar, fecha y zonas. Las zonas van de mayor a menor precio.
+- Los precios van en quetzales (`GTQ`), en centavos y sin decimales: `80000` es Q800.00. `grpcurl` muestra `centavos` entre comillas porque es un `int64`.
+- Si no hay eventos, responde una lista vacía, no un error.
+- La fecha es un `Timestamp`, así que se muestra en UTC.
+
+Cualquier falla inesperada responde `INTERNAL` con `reason` `ERROR_INTERNO`, sin detalles de la causa; el detalle queda en los registros del monolito.
+
+### Datos de ejemplo
+
+Las migraciones cargan un lugar, tres zonas, tres eventos y 72 asientos. Los ids son fijos, iguales en cualquier instalación.
+
+| Lugar | Id |
+|---|---|
+| Estadio Central | `cdf47bb8-b55d-4c8f-ab28-d89cc3ac85eb` |
+
+| Zona | Id | Sección | Filas | Asientos por fila |
+|---|---|---|---|---|
+| Palco | `b4cf1ed4-aeee-4b03-97cb-c73f8cc9e09d` | P | 2 | 6 |
+| Platea | `f1e2ab8e-4a3f-4821-8e59-a8c7c0d1aaa7` | A | 3 | 10 |
+| General | `c090b8f3-9ffa-49c1-a14f-b0172a3f3d96` | G | 2 | 15 |
+
+| Evento | Id | Hora de Guatemala (UTC-6) | En la respuesta (UTC) | Palco / Platea / General |
+|---|---|---|---|---|
+| Concierto de Apertura | `28034012-fc1d-45dd-b034-1b324758f0dc` | 13/02/2027 20:00 | `2027-02-14T02:00:00Z` | Q800 / Q350 / Q120 |
+| Clásico Nacional | `723300cc-f860-46f3-a9d1-5ea9b7984ad2` | 20/03/2027 17:00 | `2027-03-20T23:00:00Z` | Q600 / Q250 / Q90 |
+| Festival de Verano | `1c23c8a2-4555-4afe-84c0-bfdba7d0b67f` | 17/04/2027 15:00 | `2027-04-17T21:00:00Z` | Q700 / Q300 / Q150 |
+
+El concierto cae en la noche del 13 de febrero en Guatemala, pero en UTC ya es el día 14.
+
+Las filas y los asientos se numeran desde 1. El id de cada asiento se calcula en PostgreSQL a partir de su ubicación:
+
+```
+md5(concat_ws('|', lugar_id, zona_id, seccion, fila, numero))::uuid
+```
+
+Tiene forma de UUID, pero no lleva los bits de versión de la RFC 9562: un validador estricto puede rechazarlo.
+
+Los asientos todavía no se exponen por gRPC ni se entregan a Inventario. El caso de uso `ListarAsientosDeEvento` devuelve los del lugar en las zonas que el evento tiene a la venta.
+
+### Tablas del esquema `catalogo`
+
+| Tabla | Contenido | Claves |
+|---|---|---|
+| `lugar` | Recintos | `id` |
+| `zona` | Divisiones de un lugar | `id`; nombre único por lugar |
+| `evento` | Eventos con su lugar y fecha | `id` |
+| `precio_evento_zona` | Moneda y centavos de cada zona en cada evento | `evento_id` y `zona_id` |
+| `asiento` | Puestos físicos | `id`; único por lugar, zona, sección, fila y número |
+
+La zona de un asiento tiene que ser del mismo lugar que el asiento.
+
+### Probarlo con grpcurl
+
+Con la infraestructura arriba y el monolito arrancado, desde esta carpeta:
+
+```
+./scripts/token_usuario.py comprador1 --guardar ~/token_comprador
+
+grpcurl -plaintext -import-path proto -proto catalogo.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  127.0.0.1:9090 ticketera.v1.CatalogoService/ListarEventos
+```
+
+Responde los tres eventos con cualquiera de los usuarios de prueba (`comprador1`, `organizador1` o `admin1`). Sin la cabecera `authorization` responde `Unauthenticated`.
+
+### Dirección y puerto de escucha
+
+El servidor gRPC escucha por defecto en `127.0.0.1:9090`, así que solo acepta llamadas de tu máquina. Se cambia con `SPRING_GRPC_SERVER_ADDRESS` y `SPRING_GRPC_SERVER_PORT`, cargadas igual que las demás variables:
+
+```
+SPRING_GRPC_SERVER_ADDRESS=0.0.0.0 java -jar monolito/target/monolito-0.1.0-SNAPSHOT.jar
+```
+
+El servidor no usa TLS: al abrirlo a otras máquinas, los tokens viajan sin cifrar.
+
 ## Migraciones de base de datos
 
 Cada módulo tiene su propio esquema en PostgreSQL: `catalogo`, `inventario`, `ordenes`, `pagos` y `notificaciones`. Al arrancar, el monolito ejecuta Flyway una vez por esquema.
 
-- Las migraciones de un módulo van en el módulo que es dueño de ese esquema, en `src/main/resources/db/migration/<modulo>/` y con el nombre `V<n>__descripcion.sql`. Por ejemplo: `db/migration/catalogo/V1__crear_eventos.sql`.
+- Las migraciones de un módulo van en el módulo que es dueño de ese esquema, en `src/main/resources/db/migration/<modulo>/` y con el nombre `V<n>__descripcion.sql`. Por ejemplo: `db/migration/catalogo/V1__crear_catalogo.sql`.
 - El historial (`flyway_schema_history`) vive dentro del esquema de cada módulo, no en `public`.
 - Una migración que ya se aplicó no se edita: cualquier cambio va en una migración nueva con el número siguiente.
 - Si un módulo todavía no tiene migraciones, el arranque no falla.
