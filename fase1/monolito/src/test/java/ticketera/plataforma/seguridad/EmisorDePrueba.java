@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** EmisorDePrueba firma tokens con llaves generadas en memoria y publica su JWKS en un servidor HTTP local cuyas llaves se pueden reemplazar */
-final class EmisorDePrueba implements AutoCloseable {
+public final class EmisorDePrueba implements AutoCloseable {
 
     /** EMISOR es el iss de los tokens de prueba */
     static final String EMISOR = "http://emisor.prueba/realms/ticketera";
@@ -40,7 +40,7 @@ final class EmisorDePrueba implements AutoCloseable {
     private volatile int estado = 200;
 
     /** EmisorDePrueba arranca el servidor en un puerto libre y publica las llaves recibidas */
-    EmisorDePrueba(RSAKey... llaves) {
+    public EmisorDePrueba(RSAKey... llaves) {
         try {
             servidor = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         } catch (IOException falla) {
@@ -60,7 +60,7 @@ final class EmisorDePrueba implements AutoCloseable {
     }
 
     /** llave genera un par RSA de 2048 bits con el kid indicado */
-    static RSAKey llave(String kid) {
+    public static RSAKey llave(String kid) {
         try {
             return new RSAKeyGenerator(2048).keyID(kid).generate();
         } catch (JOSEException falla) {
@@ -69,7 +69,7 @@ final class EmisorDePrueba implements AutoCloseable {
     }
 
     /** reclamos devuelve los claims de un token válido por cinco minutos con los roles indicados, listos para modificar */
-    static Map<String, Object> reclamos(String... roles) {
+    public static Map<String, Object> reclamos(String... roles) {
         Instant ahora = Instant.now();
         Map<String, Object> reclamos = new HashMap<>();
         reclamos.put("iss", EMISOR);
@@ -82,7 +82,7 @@ final class EmisorDePrueba implements AutoCloseable {
     }
 
     /** firmar devuelve un token compacto RS256 con los claims y el kid de la llave */
-    static String firmar(RSAKey llave, Map<String, Object> reclamos) {
+    public static String firmar(RSAKey llave, Map<String, Object> reclamos) {
         try {
             JWSObject token = new JWSObject(
                     new JWSHeader.Builder(JWSAlgorithm.RS256).type(JOSEObjectType.JWT).keyID(llave.getKeyID()).build(),
@@ -115,7 +115,7 @@ final class EmisorDePrueba implements AutoCloseable {
     }
 
     /** propiedades devuelve la configuración de seguridad que apunta a este emisor */
-    PropiedadesDeSeguridad propiedades() {
+    public PropiedadesDeSeguridad propiedades() {
         return new PropiedadesDeSeguridad(EMISOR, uri(), AUDIENCIA, Duration.ofSeconds(2));
     }
 
