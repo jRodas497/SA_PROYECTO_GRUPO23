@@ -89,6 +89,13 @@
             <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Comprobación de que los payload de la Outbox cumplen los esquemas Avro -->
+        <dependency>
+            <groupId>org.apache.avro</groupId>
+            <artifactId>avro</artifactId>
+            <version>${avro.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Reglas de arquitectura sobre las clases compiladas -->
         <dependency>
             <groupId>com.tngtech.archunit</groupId>

@@ -96,6 +96,21 @@ services:
       retries: 10
       start_period: 40s
 
+  # Contenedor de un solo uso que registra los esquemas Avro de la carpeta avro/
+  esquemas-avro:
+    image: confluentinc/cp-schema-registry:8.4.1
+    restart: "no"
+    mem_limit: 128m
+    depends_on:
+      schema-registry:
+        condition: service_healthy
+    environment:
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+    entrypoint: ["python3", "/infra/registrar_esquemas.py", "/avro"]
+    volumes:
+      - ./infra/schema-registry:/infra:ro
+      - ./avro:/avro:ro
+
   # Almacén en memoria para caché y claves temporales, sin contraseña y solo accesible desde el host local
   redis:
     image: redis:8.12.2-alpine
