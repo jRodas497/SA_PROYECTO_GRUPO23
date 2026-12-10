@@ -24,12 +24,14 @@
     <modules>
         <module>monolito</module>
         <module>nucleo-plataforma</module>
+        <module>nucleo-operacion</module>
     </modules>
 
     <!-- Versión de Java y dependencias que Spring Boot no gestiona -->
     <properties>
         <java.version>21</java.version>
         <archunit.version>1.5.1</archunit.version>
+        <zxing.version>3.5.3</zxing.version>
         <avro.version>1.12.0</avro.version>
     </properties>
 
