@@ -25,6 +25,12 @@
             <artifactId>nucleo-plataforma</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Módulo de Notificaciones -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>nucleo-operacion</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
