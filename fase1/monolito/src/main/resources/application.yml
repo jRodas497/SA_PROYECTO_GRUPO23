@@ -1,9 +1,12 @@
-# Configuración básica de la aplicación; mantiene el proceso activo sin servidor web
+# Configuración básica de la aplicación
 spring:
   application:
     name: ticketera-monolito
-  main:
-    keep-alive: true
+
+  # Dirección de escucha del servidor gRPC, solo local si no se indica otra
+  grpc:
+    server:
+      address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
 
   # Conexión a PostgreSQL tomada de variables de entorno; base, usuario y contraseña no tienen valor por defecto
   datasource:
