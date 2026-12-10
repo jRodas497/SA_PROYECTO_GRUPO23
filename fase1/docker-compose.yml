@@ -130,6 +130,8 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_CONTRASENA:?defina KEYCLOAK_ADMIN_CONTRASENA en .env}
       KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-http://localhost:${KEYCLOAK_PUERTO:-18180}}
       KC_HEALTH_ENABLED: "true"
+      # Contraseña de los usuarios de prueba que se sustituye al importar el realm
+      KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA: ${KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA:?defina KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA en .env}
     ports:
       - "127.0.0.1:${KEYCLOAK_PUERTO:-18180}:8080"
     volumes:
