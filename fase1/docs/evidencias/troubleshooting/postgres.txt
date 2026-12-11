@@ -1,0 +1,10 @@
+# PostgreSQL detenido (comprueba la política de readiness)
+
+### docker compose stop postgres  [19:08:52Z]
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"NOT_SERVING"}
+
+### docker compose start postgres  [19:09:39Z]
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}
+  ListarEventos: OK (3 eventos)
