@@ -17,6 +17,23 @@
     <name>monolito</name>
     <description>Ejecutable único que arranca y ensambla los módulos de la plataforma</description>
 
+    <!-- Versiones del serializador de Confluent, de la misma línea que el registro de esquemas, y del Avro que este usa -->
+    <properties>
+        <confluent.version>8.4.1</confluent.version>
+        <avro.version>1.12.1</avro.version>
+    </properties>
+
+    <!-- Repositorio donde Confluent publica el serializador -->
+    <repositories>
+        <repository>
+            <id>confluent</id>
+            <url>https://packages.confluent.io/maven/</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
     <!-- Dependencias mínimas para arrancar Spring Boot -->
     <dependencies>
         <!-- Módulo de Catálogo que el monolito ensambla -->
@@ -117,12 +134,22 @@
             <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Comprobación de que los payload de la Outbox cumplen los esquemas Avro -->
+        <!-- Lectura del payload JSON de la Outbox -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- Serializador Avro que consulta el id del esquema en el registro -->
+        <dependency>
+            <groupId>io.confluent</groupId>
+            <artifactId>kafka-avro-serializer</artifactId>
+            <version>${confluent.version}</version>
+        </dependency>
+        <!-- Registros Avro genéricos construidos a partir de los esquemas compartidos -->
         <dependency>
             <groupId>org.apache.avro</groupId>
             <artifactId>avro</artifactId>
             <version>${avro.version}</version>
-            <scope>test</scope>
         </dependency>
         <!-- Reglas de arquitectura sobre las clases compiladas -->
         <dependency>
@@ -147,6 +174,31 @@
                         <exclude>health.proto</exclude>
                     </excludes>
                 </configuration>
+            </plugin>
+            <!-- Copia de los esquemas Avro compartidos al classpath, sin duplicarlos en el repositorio -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copiar-esquemas-avro</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/avro</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../avro</directory>
+                                    <includes>
+                                        <include>*.avsc</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
