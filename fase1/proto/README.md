@@ -50,11 +50,13 @@ Todo valor de enumeración lleva como prefijo el nombre de la enumeración en ma
 
 Las claves de metadata de gRPC van en minúsculas. El `x-correlation-id` se acepta si tiene hasta 64 caracteres `A-Z a-z 0-9 _ : -`; cualquier otro valor se reemplaza por uno nuevo.
 
+El id vuelve en las cabeceras de la respuesta; cuando la llamada se rechaza o el servicio responde con un error, vuelve en los trailers. En los registros JSON aparece como `correlationId`, y los eventos que se generen lo guardan en su Outbox y lo llevan en un header de Kafka.
+
 ## Puerto de gRPC
 
 El monolito publica `CatalogoService` y el servicio de salud. Los servicios de `inventario.proto` y `ordenes.proto` todavía no están registrados, así que sus llamadas responden `UNIMPLEMENTED`.
 
-Escucha por defecto en `127.0.0.1`, puerto 9090. La dirección se cambia con la variable de entorno `SPRING_GRPC_SERVER_ADDRESS` (propiedad `spring.grpc.server.address`) y el puerto con `SPRING_GRPC_SERVER_PORT` (propiedad `spring.grpc.server.port`).
+Fuera de Compose escucha por defecto en `127.0.0.1`, puerto 9090; con Docker Compose se publica en `127.0.0.1:19090`. La dirección se cambia con la variable de entorno `SPRING_GRPC_SERVER_ADDRESS` (propiedad `spring.grpc.server.address`) y el puerto con `SPRING_GRPC_SERVER_PORT` (propiedad `spring.grpc.server.port`).
 
 ```
 SPRING_GRPC_SERVER_PORT=9091 java -jar monolito/target/monolito-0.1.0-SNAPSHOT.jar
