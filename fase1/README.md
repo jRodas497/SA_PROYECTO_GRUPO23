@@ -274,7 +274,7 @@ grpcurl -plaintext -import-path proto -proto catalogo.proto \
   127.0.0.1:9090 ticketera.v1.CatalogoService/ListarEventos
 ```
 
-Reservar un asiento (**disponible cuando exista el servicio de Inventario**; mientras tanto responde `Unimplemented`):
+Reservar un asiento. El evento necesita sus asientos en `inventario.asientos_evento`: si no los tiene, la reserva responde `NOT_FOUND`.
 
 ```
 grpcurl -plaintext -import-path proto -proto inventario.proto \

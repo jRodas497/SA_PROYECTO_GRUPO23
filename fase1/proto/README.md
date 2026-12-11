@@ -52,7 +52,7 @@ Las claves de metadata de gRPC van en minúsculas. El `x-correlation-id` se acep
 
 ## Puerto de gRPC
 
-El monolito publica `CatalogoService` y el servicio de salud. Los servicios de `inventario.proto` y `ordenes.proto` todavía no están registrados, así que sus llamadas responden `UNIMPLEMENTED`.
+El monolito publica `CatalogoService`, `InventarioService` y el servicio de salud. El servicio de `ordenes.proto` todavía no está registrado, así que sus llamadas responden `UNIMPLEMENTED`.
 
 Escucha por defecto en `127.0.0.1`, puerto 9090. La dirección se cambia con la variable de entorno `SPRING_GRPC_SERVER_ADDRESS` (propiedad `spring.grpc.server.address`) y el puerto con `SPRING_GRPC_SERVER_PORT` (propiedad `spring.grpc.server.port`).
 
