@@ -111,6 +111,12 @@
             <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Kafka real en contenedor para probar eventos duplicados -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Comprobación de que los payload de la Outbox cumplen los esquemas Avro -->
         <dependency>
             <groupId>org.apache.avro</groupId>
