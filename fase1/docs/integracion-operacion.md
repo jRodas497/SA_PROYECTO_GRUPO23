@@ -46,18 +46,11 @@ new OutboxJdbc(jdbc, Correlacion::actual)
 
 Los campos del payload tienen que coincidir con el `.avsc` de [`../avro/`](../avro/). Los de Inventario ya coinciden.
 
-## Plataforma: el publicador (relay) de las Outbox
+Un módulo nuevo no tiene que registrar nada para publicar: el publicador único de Plataforma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) encuentra solo la tabla `<esquema>.outbox` en menos de 30 segundos. Basta con que la tabla tenga las mismas columnas que las demás y que `tipo_evento` y `topico` sean los del [catálogo](catalogo-eventos.md). El mensaje sale con los headers `x-correlation-id` y `eventId`.
 
-- Lee `<esquema>.outbox WHERE publicado_en IS NULL ORDER BY creado_en`.
-- Serializa `payload` con el sujeto `<topico>-value` y usa `clave` como clave del mensaje.
-- Agrega el header con `CorrelacionKafka.escribir(record.headers(), correlationId)`.
-- Llena `publicado_en` solo cuando el broker confirma; si falla, suma `intentos` y guarda `ultimo_error`.
+## Plataforma: semilla del inventario
 
-## Plataforma: Dockerfile y Compose
-
-El monolito dentro de Compose necesita, además de lo de PostgreSQL y Keycloak: `REDIS_HOST=redis`, `REDIS_PUERTO=6379` y `SPRING_GRPC_SERVER_ADDRESS=0.0.0.0`.
-
-El healthcheck del contenedor debe consultar `grpc.health.v1.Health/Check` con `{"service":"readiness"}`.
+Falta llamar a `InicializarAsientos.ejecutar(eventoId, asientos)` con los asientos de Catálogo de cada evento. Mientras no exista, las pruebas preparan su entorno con [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh), que hace el mismo `INSERT ... ON CONFLICT DO NOTHING` por SQL. Ese script es solo para pruebas.
 
 ## Registros
 

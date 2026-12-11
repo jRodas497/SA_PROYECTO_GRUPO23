@@ -2,7 +2,7 @@
 
 Los esquemas están en [`../avro/`](../avro/), en el espacio de nombres `ticketera.eventos.v1`.
 
-**Estado:** los seis esquemas se registran solos con `docker compose up`. De los productores, solo Notificaciones está integrado en `develop`; Inventario está en la rama `feature/inventario-nucleo`; Órdenes y Pagos no existen todavía. No hay aún un publicador que lleve las Outbox a Kafka. Los consumidores de la tabla son la **propuesta** a acordar con Aplicación y Plataforma.
+**Estado:** los seis esquemas se registran solos con `docker compose up`, y el publicador único de Plataforma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) lleva a Kafka lo que dejan las Outbox. De los productores, Notificaciones está en `develop` e Inventario en la rama `feature/inventario-nucleo`; Órdenes y Pagos no existen todavía. Los consumidores de la tabla son la **propuesta** a acordar con Aplicación y Plataforma; hoy ninguno está implementado.
 
 La Saga es **orquestada**: el coordinador vive en Órdenes, da cada orden por un puerto y recibe los resultados. Ningún módulo inicia un paso de la compra por haber visto un evento de otro.
 
@@ -48,6 +48,7 @@ Todos llevan `eventId`, `occurredAt` (milisegundos UTC) y `reservaId`.
 | Clave Kafka | `reservaId`: todos los eventos de una compra comparten clave, así que dentro de un tópico llegan en orden. Entre tópicos no hay orden garantizado |
 | `eventId` | Es el `id` de la fila de la Outbox. Un reintento del publicador envía el mismo, y por él deduplican los consumidores |
 | Correlación | Header Kafka `x-correlation-id`, tomado de la columna `correlation_id` de la Outbox. No va en el payload |
+| Header `eventId` | El publicador repite el `eventId` en un header, para deduplicar sin deserializar el valor |
 | Sujeto | `<tópico>-value` |
 | Versión del esquema | La lleva Schema Registry en cada mensaje; la versión mayor está en el espacio de nombres (`v1`). No hay un campo `schemaVersion` en el payload |
 | Compatibilidad | `BACKWARD`: un campo nuevo necesita valor por defecto. Quitar o renombrar un campo es un evento nuevo |
