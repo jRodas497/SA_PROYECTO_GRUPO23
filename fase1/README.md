@@ -15,6 +15,7 @@ Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hex
 | `monolito/` | Ejecutable único: arranque, configuración y pruebas de arquitectura |
 | `nucleo-plataforma/` | Módulo de Catálogo |
 | `nucleo-operacion/` | Módulo de Notificaciones: boletos con código QR |
+| `nucleo-aplicacion/` | Módulos de Inventario, Órdenes y Pagos (ver su `README.md`) |
 | `avro/` | Esquemas de los seis eventos de dominio (ver [catálogo](docs/catalogo-eventos.md)) |
 | `pruebas/` | Prueba de 200 solicitudes simultáneas y flujo de compra con grpcurl |
 | `docs/` | [Documento técnico](docs/README.md), diagramas, ADR y evidencia |

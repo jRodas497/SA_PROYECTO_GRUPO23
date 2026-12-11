@@ -1,17 +1,19 @@
 # Núcleo de Aplicación: Inventario, Órdenes y Pagos
 
-Código del bloque de Aplicación (Integrante 2) que **no depende del esqueleto del monolito**: dominio, casos de uso, puertos y adaptadores de persistencia, con sus pruebas. Hoy contiene el módulo **Inventario** (T09, T10 y T11).
+Módulo Maven del bloque de Aplicación (Integrante 2): dominio, casos de uso, puertos y adaptadores de persistencia, con sus pruebas. Hoy contiene el módulo **Inventario** (T09, T10 y T11).
 
-Se escribió como proyecto Maven aparte antes de que existiera el esqueleto (T01). Ya sigue sus convenciones (paquetes `dominio`, `aplicacion` y `adaptador`; migraciones en `db/migration/inventario`; el esquema lo crea la infraestructura), así que pasa a `fase1/nucleo-aplicacion` como módulo Maven sin cambios de código.
+Sigue las convenciones del esqueleto: paquetes `dominio`, `aplicacion` y `adaptador` por módulo; migraciones en `src/main/resources/db/migration/inventario/`; el esquema lo crea la infraestructura. El monolito depende de este módulo, así que al arrancar aplica la migración de `inventario` y las reglas de ArchUnit revisan sus clases.
 
 ## Cómo correr las pruebas
 
+Desde `fase1/`:
+
 ```bash
-cd nucleo-aplicacion
-mvn test
+./mvnw verify                         # todo: monolito, Catálogo y Aplicación, con las reglas de arquitectura
+./mvnw -pl nucleo-aplicacion test     # solo este módulo
 ```
 
-- Requiere Java 21 o superior y Maven.
+- Requiere JDK 21; el wrapper descarga Maven.
 - Las pruebas de `adaptador/persistencia` levantan un PostgreSQL 18.7 (la misma imagen que la infraestructura) con Testcontainers, así que necesitan Docker. Sin Docker se omiten y el resto corre igual.
 - `ConcurrenciaReservaTest` imprime el resultado de la ráfaga, por ejemplo: `200 solicitudes simultaneas por evento-…/A-1-1 en 110 ms: {ASIENTO_NO_DISPONIBLE=199, OK=1}`.
 
@@ -51,9 +53,9 @@ Migración: `src/main/resources/db/migration/inventario/V1__esquema_inventario.s
 
 | Lo que falta | De quién | Cómo se conecta |
 |---|---|---|
-| Esqueleto, `DataSource`, Flyway y tareas programadas | Integrante 1 (T01) | crear `JdbcClient`, `TransaccionesJdbc` y los casos de uso como beans; programar `ExpirarReservas.ejecutar()` cada pocos segundos |
-| `.proto` | Integrante 1 (T02) | adaptador gRPC que llama a `ReservarAsiento` y `ConsultarDisponibilidad` y traduce `ErrorInventario.Motivo` a códigos gRPC |
-| `compradorId` desde el JWT | Integrante 1 (T04) | el adaptador gRPC lo pasa a `ReservarAsiento.Solicitud` |
+| Beans en la raíz de composición | Integrante 2 (C3), sobre el esqueleto de T01 | crear `JdbcClient`, `TransaccionesJdbc` y los casos de uso como beans en `RaizDeComposicion`; programar `ExpirarReservas.ejecutar()` cada pocos segundos. La migración ya se aplica al arrancar |
+| Adaptador gRPC de `InventarioService` | Integrante 2 (C3), sobre el `.proto` de T02 | llamar a `ReservarAsiento` y `ConsultarDisponibilidad` y traducir `ErrorInventario.Motivo` con la tabla de errores de `proto/README.md` (los nombres de motivo ya coinciden con los `reason`) |
+| `compradorId` desde el JWT | Integrante 1 (T04, ya en `develop`) | el adaptador gRPC toma `ContextoDeSeguridad.principalActual()` (el `sub` del token) y lo pasa a `ReservarAsiento.Solicitud`; la matriz de permisos ya cubre `ReservarAsiento` y `ObtenerDisponibilidad` |
 | Semilla del estadio | Integrante 1 (T03/T05) | llamar a `InicializarAsientos.ejecutar(eventoId, asientos)`; es idempotente |
 | Disponibilidad en Catálogo | Integrante 1 (T05) | llamar a `ConsultarDisponibilidad.disponiblesPorZona(eventoId)` |
 | Relay de la Outbox | Integrante 1 (T06) | leer `inventario.outbox WHERE publicado_en IS NULL`; el `id` es el `eventId` y `clave` es la clave Kafka |
