@@ -18,7 +18,7 @@ from pathlib import Path
 
 FASE = Path(__file__).resolve().parents[2]
 EVENTO = os.environ.get("EVENTO_ID", "28034012-fc1d-45dd-b034-1b324758f0dc")
-DIRECCION = os.environ.get("GRPC_DIRECCION", "127.0.0.1:9090")
+DIRECCION = os.environ.get("GRPC_DIRECCION", "127.0.0.1:19090")
 IMAGEN_GRPCURL = os.environ.get("IMAGEN_GRPCURL", "fullstorydev/grpcurl:v1.9.3")
 
 CATALOGO = ("catalogo.proto", "ticketera.v1.CatalogoService/")
@@ -27,6 +27,7 @@ ORDENES = ("ordenes.proto", "ticketera.v1.OrdenesService/")
 
 resultados = []
 compras_completadas = []
+reservas_vencidas = []
 
 
 class Bloqueado(Exception):
@@ -65,7 +66,12 @@ def grpcurl(servicio, metodo, cuerpo=None, token=None, detallado=False):
     if cuerpo is not None:
         orden += ["-d", json.dumps(cuerpo)]
     orden += [DIRECCION, prefijo + metodo]
-    respuesta = Respuesta(subprocess.run(orden, capture_output=True, text=True, env=entorno, timeout=60))
+    try:
+        proceso = subprocess.run(orden, capture_output=True, text=True, env=entorno, timeout=60)
+    except subprocess.TimeoutExpired:
+        # Un tiempo agotado del cliente es una falla de la prueba, no un rechazo de negocio
+        raise AssertionError(f"{prefijo}{metodo} no respondió en 60 s") from None
+    respuesta = Respuesta(proceso)
     if respuesta.tiene("Unimplemented"):
         raise Bloqueado(f"{prefijo}{metodo} responde Unimplemented")
     return respuesta
@@ -130,7 +136,7 @@ def asientos(token):
 
 def asiento_libre(token):
     libres = [a for a in asientos(token) if a.get("estado") == "ESTADO_ASIENTO_DISPONIBLE"]
-    exigir(libres, "no quedan asientos disponibles en el evento (¿se sembró el inventario?)")
+    exigir(libres, "no quedan asientos disponibles en el evento (en un entorno de prueba: pruebas/sembrar_asientos.sh)")
     return libres[0]["asientoId"]
 
 
@@ -271,18 +277,29 @@ def compra_rechazada(token):
     return f"ordenId={orden_id}"
 
 
-@caso("Expiración: pasados 10 minutos el asiento se libera y la reserva ya no sirve")
+@caso("Expiración: a los 10 minutos el asiento vuelve a DISPONIBLE y queda un solo ReservaExpirada en la Outbox")
 def expiracion(token_nuevo):
     token = token_nuevo()
     asiento_id = asiento_libre(token)
     reserva = reservar(token, asiento_id, str(uuid.uuid4()))
     exigir(reserva.ok, reserva.error)
+    reserva_id = str(uuid.UUID(reserva.datos["reservaId"]))
     print("           esperando 10 min 30 s a que venza la reserva...", flush=True)
     time.sleep(630)
     token = token_nuevo()  # el token dura 5 minutos
     exigir(estado_de(token, asiento_id) == "ESTADO_ASIENTO_DISPONIBLE", "el asiento sigue ocupado")
-    tarde = grpcurl(ORDENES, "CrearOrden",
-                    {"reserva_id": reserva.datos["reservaId"], "clave_idempotencia": str(uuid.uuid4())}, token)
+    reservas_vencidas.append(reserva_id)
+    expiradas = contar("inventario.outbox", f"tipo_evento = 'ReservaExpirada' AND payload->>'reservaId' = '{reserva_id}'")
+    exigir(expiradas == 1, f"ReservaExpirada en la Outbox: {expiradas}")
+    return f"reservaId={reserva_id}"
+
+
+@caso("Expiración: CrearOrden con la reserva vencida responde FailedPrecondition")
+def orden_con_reserva_vencida(token):
+    if not reservas_vencidas:
+        raise Bloqueado("no hubo una reserva vencida que usar")
+    tarde = grpcurl(ORDENES, "CrearOrden", {"reserva_id": reservas_vencidas[0], "clave_idempotencia": str(uuid.uuid4())},
+                    token)
     exigir(tarde.tiene("FailedPrecondition"), tarde.salida + tarde.error)
 
 
@@ -344,6 +361,7 @@ def main():
             anotar("OMITIDO", "Pago tardío", "configure Pagos para aprobar tarde y use --pago-tardio")
         if opciones.con_expiracion:
             expiracion(lambda: token_de("comprador1", carpeta))
+            orden_con_reserva_vencida(token_de("comprador1", carpeta))
         else:
             anotar("OMITIDO", "Expiración", "tarda 10 minutos; use --con-expiracion")
 

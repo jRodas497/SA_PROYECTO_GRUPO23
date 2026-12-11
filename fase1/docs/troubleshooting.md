@@ -1,12 +1,12 @@
 # Guía de troubleshooting y recuperación
 
-Comandos desde `fase1/`, con la infraestructura arriba y el `.env` cargado.
+Comandos desde `fase1/`, con `docker compose up -d` (incluye el monolito, en `127.0.0.1:19090`) y el `.env` presente.
 
 ## Primero, siempre
 
 ```
 docker compose ps -a
-grpcurl -plaintext -import-path proto -proto health.proto -d '{"service":"readiness"}' 127.0.0.1:9090 grpc.health.v1.Health/Check
+grpcurl -plaintext -import-path proto -proto health.proto -d '{"service":"readiness"}' 127.0.0.1:19090 grpc.health.v1.Health/Check
 ```
 
 | Servicio de salud | Qué comprueba | Si falla |
@@ -19,18 +19,18 @@ Kafka, Redis y Keycloak **no** cambian la salud: sin ellos la plataforma sigue a
 Los registros son JSON. Para seguir una petición, envía `-H 'x-correlation-id: diag-1'` y filtra:
 
 ```
-grep '"correlationId":"diag-1"' registro-del-monolito.log
+docker compose logs --no-log-prefix monolito | grep '"correlationId":"diag-1"'
 ```
 
 ## Estado de la verificación
 
-| Escenario | Qué se ejecutó contra el sistema real (2026-12-10) | Qué falta |
+| Escenario | Qué se ejecutó contra el sistema real | Qué falta |
 |---|---|---|
-| Kafka detenido | Salud y consultas siguen; tópicos y esquemas se conservan | Outbox pendiente → publicada: necesita el relay y el flujo de compra |
-| Kafka detenido con una Saga en curso | Nada | Todo: necesita Órdenes, Pagos y el relay |
+| Kafka detenido | Completo (2026-12-11, con Inventario integrado): reserva con Kafka caído, fila pendiente con `ultimo_error`, publicada una sola vez al volver | — |
+| Kafka detenido con una Saga en curso | Nada | Todo: necesita Órdenes y Pagos |
 | Redis vacío o caído | Salud y consultas siguen. Duplicados: cubierto por pruebas automáticas | Repetirlo con un consumidor del monolito en marcha |
 | Keycloak cambiado | Completo: falla, diagnóstico, restauración | — |
-| Ráfaga sobre un asiento | Ensayo con adaptador temporal | Repetir con el Inventario integrado |
+| Ráfaga sobre un asiento | Completo (2026-12-11, con Inventario integrado): 1 éxito, 199 rechazos, una reserva viva | Repetirla con Inventario fusionado en `develop`; comprar la ganadora necesita Órdenes y Pagos |
 
 ---
 
@@ -51,15 +51,28 @@ UNION ALL SELECT 'notificaciones', count(*) FROM notificaciones.outbox WHERE pub
 
 **Recuperación.** `docker compose start kafka` y esperar `healthy`.
 
-**Verificación.** La consulta de pendientes vuelve a 0; `docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list` muestra los seis tópicos. Si algún mensaje se publicó dos veces, los consumidores lo descartan por `eventId`.
+**Cuidado.** Un evento que no nace de una llamada gRPC, como `ReservaExpirada` (lo genera la tarea de expiración), sale con un `x-correlation-id` nuevo y no con el de la reserva original. Para seguirlo, filtra por `reservaId` (la clave del mensaje).
+
+**Verificación.** La fila tiene `publicado_en` y `ultimo_error` vacío; la consulta de pendientes vuelve a 0; `docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list` muestra los seis tópicos. Si algún mensaje se publicó dos veces, los consumidores lo descartan por `eventId`.
+
+Para confirmar que el mensaje llegó una sola vez, con su `x-correlation-id`, se lee el tópico filtrando por la reserva:
+
+```
+docker compose exec -e SCHEMA_REGISTRY_HEAP_OPTS="-Xms32m -Xmx160m" schema-registry \
+  kafka-avro-console-consumer --bootstrap-server kafka:9092 --topic reserva-creada --from-beginning --timeout-ms 15000 \
+  --formatter-property schema.registry.url=http://localhost:8081 \
+  --formatter-property print.key=true --formatter-property print.headers=true \
+  --formatter-property headers.deserializer=org.apache.kafka.common.serialization.StringDeserializer \
+  --key-deserializer org.apache.kafka.common.serialization.StringDeserializer | grep <reservaId>
+```
 
 **No hacer:** marcar filas como publicadas a mano.
 
-Evidencia: [kafka.txt](evidencias/troubleshooting/kafka.txt).
+Evidencia antes y después: [kafka-outbox.txt](evidencias/troubleshooting/kafka-outbox.txt) (reserva creada con Kafka detenido: 3 intentos fallidos, publicada una vez al volver, salud `SERVING` todo el tiempo) y [kafka.txt](evidencias/troubleshooting/kafka.txt) (tópicos y esquemas se conservan).
 
 ### Con una Saga en curso
 
-> Procedimiento **sin ejecutar**: Órdenes, Pagos y el relay todavía no existen.
+> Procedimiento **sin ejecutar**: Órdenes y Pagos todavía no existen.
 
 1. `docker compose stop kafka`.
 2. Reservar un asiento y llamar a `CrearOrden` con `-H 'x-correlation-id: saga-kafka-1'`. Anotar `orden_id`.
@@ -127,6 +140,7 @@ Evidencia: [keycloak.txt](evidencias/troubleshooting/keycloak.txt).
 **Comando.**
 
 ```
+./pruebas/sembrar_asientos.sh            # solo en un entorno de prueba, mientras no exista la semilla oficial
 ./pruebas/concurrencia/ejecutar.sh
 ```
 
@@ -153,7 +167,7 @@ SELECT estado, count(*) FROM inventario.reservas WHERE asiento_id = '<asiento>' 
 
 **Recuperación.** No hay que borrar nada: la reserva ganadora vence sola a los 10 minutos.
 
-Evidencia: [ensayo-concurrencia/](evidencias/ensayo-concurrencia/LEEME.md).
+Evidencia: [corrida del 2026-12-11](evidencias/concurrencia/rafaga-20261211T164524Z/LEEME.md), con Inventario integrado. El [ensayo](evidencias/ensayo-concurrencia/LEEME.md) anterior usó un adaptador temporal y queda solo como antecedente.
 
 ## 5. PostgreSQL detenido
 

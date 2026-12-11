@@ -1,0 +1,78 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+     execution: local
+        script: /prueba/reservar_asiento.k6.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 200 max VUs, 2m0s max duration (incl. graceful stop):
+              * rafaga: 1 iterations for each of 200 VUs (maxDuration: 1m30s, gracefulStop: 30s)
+
+
+running (0m00.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m00.8s/1m30s  000/200 iters, 1 per VU
+
+running (0m01.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m01.8s/1m30s  000/200 iters, 1 per VU
+
+running (0m02.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m02.8s/1m30s  000/200 iters, 1 per VU
+
+running (0m03.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m03.8s/1m30s  000/200 iters, 1 per VU
+
+running (0m04.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m04.8s/1m30s  000/200 iters, 1 per VU
+
+running (0m05.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m05.8s/1m30s  000/200 iters, 1 per VU
+
+running (0m06.8s), 200/200 VUs, 0 complete and 0 interrupted iterations
+rafaga   [   0% ] 200 VUs  0m06.8s/1m30s  000/200 iters, 1 per VU
+time="2026-12-11T16:45:42Z" level=info msg="ganadora: solicitud 112 reservaId=b8be6005-3409-4752-9be6-bd528ba3e832" source=console
+
+running (0m07.8s), 045/200 VUs, 155 complete and 0 interrupted iterations
+rafaga   [  78% ] 200 VUs  0m07.8s/1m30s  155/200 iters, 1 per VU
+
+
+  █ THRESHOLDS 
+
+    rechazos_asiento_no_disponible
+    ✓ 'count==199' count=199
+
+    reservas_exitosas
+    ✓ 'count==1' count=1
+
+    respuestas_inesperadas
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    rechazos_asiento_no_disponible...: 199    25.306369/s
+    reservas_exitosas................: 1      0.127168/s
+    respuestas_inesperadas...........: 0      0/s
+
+    EXECUTION
+    iteration_duration...............: avg=7.67s min=7.23s med=7.66s max=7.85s p(90)=7.82s p(95)=7.84s
+    iterations.......................: 200    25.433537/s
+    vus..............................: 45     min=45      max=200
+    vus_max..........................: 200    min=200     max=200
+
+    NETWORK
+    data_received....................: 117 kB 15 kB/s
+    data_sent........................: 285 kB 36 kB/s
+
+    GRPC
+    grpc_req_duration................: avg=2.69s min=2.25s med=2.67s max=2.85s p(90)=2.83s p(95)=2.85s
+
+
+
+
+running (0m07.9s), 000/200 VUs, 200 complete and 0 interrupted iterations
+rafaga ✓ [ 100% ] 200 VUs  0m07.9s/1m30s  200/200 iters, 1 per VU

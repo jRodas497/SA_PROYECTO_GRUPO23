@@ -5,7 +5,7 @@ import { sleep } from 'k6';
 import { Counter } from 'k6/metrics';
 
 const SOLICITUDES = Number(__ENV.SOLICITUDES || 200);
-const DIRECCION = __ENV.GRPC_DIRECCION || '127.0.0.1:9090';
+const DIRECCION = __ENV.GRPC_DIRECCION || '127.0.0.1:19090';
 
 const exitosas = new Counter('reservas_exitosas');
 const rechazadas = new Counter('rechazos_asiento_no_disponible');

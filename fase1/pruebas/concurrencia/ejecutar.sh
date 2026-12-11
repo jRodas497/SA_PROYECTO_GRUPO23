@@ -7,7 +7,7 @@ set -euo pipefail
 FASE=$(cd "$(dirname "$0")/../.." && pwd)
 EVENTO_ID=${EVENTO_ID:-28034012-fc1d-45dd-b034-1b324758f0dc}
 SOLICITUDES=${SOLICITUDES:-200}
-GRPC_DIRECCION=${GRPC_DIRECCION:-127.0.0.1:9090}
+GRPC_DIRECCION=${GRPC_DIRECCION:-127.0.0.1:19090}
 IMAGEN_K6=${IMAGEN_K6:-grafana/k6:1.3.0}
 CORRIDA="rafaga-$(date -u +%Y%m%dT%H%M%SZ)"
 EVIDENCIA=${EVIDENCIA:-$FASE/docs/evidencias/concurrencia/$CORRIDA}
@@ -29,7 +29,7 @@ no_se_puede() {
     || no_se_puede "no existe inventario.asientos_evento: falta integrar el módulo de Inventario"
 
 ASIENTO_ID=${1:-$(sql "SELECT asiento_id FROM inventario.asientos_evento WHERE evento_id = '$EVENTO_ID' AND estado = 'DISPONIBLE' ORDER BY asiento_id LIMIT 1")}
-[ -n "$ASIENTO_ID" ] || no_se_puede "el evento $EVENTO_ID no tiene asientos DISPONIBLE: falta sembrar el inventario"
+[ -n "$ASIENTO_ID" ] || no_se_puede "el evento $EVENTO_ID no tiene asientos DISPONIBLE: falta la semilla del inventario (en un entorno de prueba: pruebas/sembrar_asientos.sh)"
 [[ "$ASIENTO_ID" =~ ^[0-9A-Za-z-]+$ ]] || no_se_puede "ASIENTO_ID tiene caracteres no permitidos"
 
 FILTRO="evento_id = '$EVENTO_ID' AND asiento_id = '$ASIENTO_ID'"
