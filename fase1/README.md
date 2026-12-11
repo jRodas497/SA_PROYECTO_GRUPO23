@@ -534,9 +534,10 @@ Cómo usar estas piezas desde otro módulo: [docs/integracion-operacion.md](docs
 
 ## Pruebas contra el sistema en ejecución
 
-Con la infraestructura y el monolito arriba, y el `.env` presente. Usan Docker para `grpcurl` y `k6`.
+Con `docker compose up -d` (monolito en `127.0.0.1:19090`) y el `.env` presente. Usan Docker para `grpcurl` y `k6`; `GRPC_DIRECCION` cambia la dirección.
 
 ```
+./pruebas/sembrar_asientos.sh            # solo pruebas: copia los asientos de Catálogo al inventario si falta la semilla
 ./pruebas/flujo/flujo_compra.py          # flujo de compra; los servicios que no existan salen como BLOQUEADO
 ./pruebas/concurrencia/ejecutar.sh       # 200 solicitudes por el mismo asiento; guarda la evidencia en docs/evidencias/
 ./pruebas/concurrencia/completar_compra.py <carpeta>   # compra la reserva ganadora y verifica un solo boleto
