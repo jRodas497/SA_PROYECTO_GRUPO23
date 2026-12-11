@@ -46,9 +46,9 @@ Todo valor de enumeración lleva como prefijo el nombre de la enumeración en ma
 | Clave | Valor | Uso |
 |---|---|---|
 | `authorization` | `Bearer <jwt>` | Obligatoria en todos los métodos salvo los de `grpc.health.v1.Health`. El esquema `Bearer` se acepta sin distinguir mayúsculas. El comprador se obtiene del token y nunca del cuerpo de la petición |
-| `x-correlation-id` | Texto libre, por ejemplo un UUID | Opcional en la petición. Si falta, el servidor genera uno. Se devuelve en los metadata de la respuesta y se incluye en los registros |
+| `x-correlation-id` | Identificador corto, por ejemplo un UUID | Opcional en la petición. Si falta, el servidor genera uno. Se devuelve en los metadata de la respuesta y se incluye en los registros |
 
-Las claves de metadata de gRPC van en minúsculas. De esta metadata, hoy el servidor solo procesa `authorization`.
+Las claves de metadata de gRPC van en minúsculas. El `x-correlation-id` se acepta si tiene hasta 64 caracteres `A-Z a-z 0-9 _ : -`; cualquier otro valor se reemplaza por uno nuevo.
 
 ## Puerto de gRPC
 
