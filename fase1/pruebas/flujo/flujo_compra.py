@@ -26,6 +26,7 @@ INVENTARIO = ("inventario.proto", "ticketera.v1.InventarioService/")
 ORDENES = ("ordenes.proto", "ticketera.v1.OrdenesService/")
 
 resultados = []
+compras_completadas = []
 
 
 class Bloqueado(Exception):
@@ -102,6 +103,23 @@ def anotar(estado, nombre, detalle):
 def exigir(condicion, mensaje):
     if not condicion:
         raise AssertionError(mensaje.strip()[:600])
+
+
+def sql(consulta):
+    """sql consulta el PostgreSQL de Compose y devuelve el valor como texto"""
+    proceso = subprocess.run(
+        ["docker", "compose", "exec", "-T", "postgres", "sh", "-c",
+         'psql -X -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"', "sh", consulta],
+        capture_output=True, text=True, cwd=FASE, timeout=60)
+    if proceso.returncode != 0:
+        raise Bloqueado(f"no se pudo consultar PostgreSQL: {proceso.stderr.strip()[:300]}")
+    return proceso.stdout.strip()
+
+
+def contar(tabla, condicion):
+    if sql(f"SELECT to_regclass('{tabla}') IS NOT NULL") != "t":
+        raise Bloqueado(f"no existe la tabla {tabla}")
+    return int(sql(f"SELECT count(*) FROM {tabla} WHERE {condicion}"))
 
 
 def asientos(token):
@@ -223,7 +241,23 @@ def compra_exitosa(token):
     exigir(orden["estado"] == "ESTADO_ORDEN_COMPLETADA", f"estado final {orden['estado']}")
     exigir(orden.get("boletoId") and orden.get("codigoQr"), "la orden completada no trae boleto")
     exigir(estado_de(token, asiento_id) == "ESTADO_ASIENTO_VENDIDO", "el asiento no quedó VENDIDO")
+    compras_completadas.append(orden_id)
     return f"ordenId={orden_id} boletoId={orden['boletoId']}"
+
+
+@caso("Sin duplicados: la compra repetida dejó un solo cobro, un solo boleto y un solo BoletoEmitido")
+def sin_duplicados():
+    if not compras_completadas:
+        raise Bloqueado("no hubo una compra completada que revisar")
+    orden_id = str(uuid.UUID(compras_completadas[0]))
+    de_la_orden = f"payload->>'ordenId' = '{orden_id}'"
+    boletos = contar("notificaciones.boletos", f"orden_id = '{orden_id}'")
+    exigir(boletos == 1, f"boletos de la orden: {boletos}")
+    emitidos = contar("notificaciones.outbox", f"tipo_evento = 'BoletoEmitido' AND {de_la_orden}")
+    exigir(emitidos == 1, f"BoletoEmitido en la Outbox: {emitidos}")
+    cobros = contar("pagos.outbox", f"tipo_evento = 'PagoAprobado' AND {de_la_orden}")
+    exigir(cobros == 1, f"PagoAprobado en la Outbox: {cobros}")
+    return f"ordenId={orden_id}"
 
 
 @caso("Pago rechazado: la orden queda RECHAZADA, sin boleto, y el asiento vuelve a estar libre")
@@ -252,6 +286,23 @@ def expiracion(token_nuevo):
     exigir(tarde.tiene("FailedPrecondition"), tarde.salida + tarde.error)
 
 
+@caso("Pago tardío: la orden queda COMPENSADA, sin boleto, y el asiento no se vende")
+def pago_tardio(token_nuevo):
+    asiento_id, _, orden_id = comprar(token_nuevo())
+    print("           esperando 10 min 30 s a que venza la reserva y llegue el pago...", flush=True)
+    time.sleep(630)
+    # Se pide otro token porque dura 5 minutos
+    orden = esperar_orden(token_nuevo(), orden_id,
+                          {"ESTADO_ORDEN_COMPENSADA", "ESTADO_ORDEN_COMPLETADA", "ESTADO_ORDEN_RECHAZADA"}, 180)
+    exigir(orden["estado"] == "ESTADO_ORDEN_COMPENSADA",
+           f"estado final {orden['estado']} (¿está Pagos configurado para aprobar tarde?)")
+    exigir(not orden.get("boletoId"), "una orden compensada no puede tener boleto")
+    exigir(estado_de(token_nuevo(), asiento_id) == "ESTADO_ASIENTO_DISPONIBLE", "el asiento no quedó libre")
+    boletos = contar("notificaciones.boletos", f"orden_id = '{uuid.UUID(orden_id)}'")
+    exigir(boletos == 0, f"se emitieron {boletos} boletos con un pago tardío")
+    return f"ordenId={orden_id}"
+
+
 @caso("Errores: consultar una orden inexistente responde NotFound")
 def orden_inexistente(token):
     r = grpcurl(ORDENES, "ConsultarOrden", {"orden_id": str(uuid.uuid4())}, token)
@@ -260,8 +311,11 @@ def orden_inexistente(token):
 
 def main():
     analizador = argparse.ArgumentParser(description=__doc__)
-    analizador.add_argument("--pagos-rechaza", action="store_true",
-                            help="Pagos está configurado para rechazar: prueba la compensación en vez de la compra exitosa")
+    modo = analizador.add_mutually_exclusive_group()
+    modo.add_argument("--pagos-rechaza", action="store_true",
+                      help="Pagos está configurado para rechazar: prueba la compensación en vez de la compra exitosa")
+    modo.add_argument("--pago-tardio", action="store_true",
+                      help="Pagos está configurado para aprobar después de 10 minutos: prueba la compensación tardía")
     analizador.add_argument("--con-expiracion", action="store_true", help="incluye el caso de 10 minutos")
     opciones = analizador.parse_args()
 
@@ -278,10 +332,16 @@ def main():
         reserva_idempotente(comprador)
         if opciones.pagos_rechaza:
             compra_rechazada(comprador)
-        else:
+        elif not opciones.pago_tardio:
             compra_exitosa(comprador)
+            sin_duplicados()
+        if not opciones.pagos_rechaza:
             anotar("OMITIDO", "Pago rechazado", "configure Pagos para rechazar y use --pagos-rechaza")
         orden_inexistente(comprador)
+        if opciones.pago_tardio:
+            pago_tardio(lambda: token_de("comprador1", carpeta))
+        else:
+            anotar("OMITIDO", "Pago tardío", "configure Pagos para aprobar tarde y use --pago-tardio")
         if opciones.con_expiracion:
             expiracion(lambda: token_de("comprador1", carpeta))
         else:

@@ -27,6 +27,7 @@ grep '"correlationId":"diag-1"' registro-del-monolito.log
 | Escenario | Qué se ejecutó contra el sistema real (2026-12-10) | Qué falta |
 |---|---|---|
 | Kafka detenido | Salud y consultas siguen; tópicos y esquemas se conservan | Outbox pendiente → publicada: necesita el relay y el flujo de compra |
+| Kafka detenido con una Saga en curso | Nada | Todo: necesita Órdenes, Pagos y el relay |
 | Redis vacío o caído | Salud y consultas siguen. Duplicados: cubierto por pruebas automáticas | Repetirlo con un consumidor del monolito en marcha |
 | Keycloak cambiado | Completo: falla, diagnóstico, restauración | — |
 | Ráfaga sobre un asiento | Ensayo con adaptador temporal | Repetir con el Inventario integrado |
@@ -55,6 +56,25 @@ UNION ALL SELECT 'notificaciones', count(*) FROM notificaciones.outbox WHERE pub
 **No hacer:** marcar filas como publicadas a mano.
 
 Evidencia: [kafka.txt](evidencias/troubleshooting/kafka.txt).
+
+### Con una Saga en curso
+
+> Procedimiento **sin ejecutar**: Órdenes, Pagos y el relay todavía no existen.
+
+1. `docker compose stop kafka`.
+2. Reservar un asiento y llamar a `CrearOrden` con `-H 'x-correlation-id: saga-kafka-1'`. Anotar `orden_id`.
+3. **Antes:** consultar la orden y contar las filas pendientes de las Outbox (consulta de arriba).
+4. `docker compose start kafka` y esperar `healthy`.
+5. **Después:** repetir las consultas.
+
+**Esperado.** La Saga continúa desde el estado que dejó guardado, sin que el cliente repita la compra. Si la reserva sigue vigente, la orden termina `COMPLETADA`. Si venció durante la caída, termina `COMPENSADA`, sin boleto y con el asiento libre. Si el pago se rechazó, termina `RECHAZADA` y el asiento libre. En los tres casos las Outbox quedan sin pendientes.
+
+**Sin duplicados** (debe devolver 0 filas):
+
+```sql
+SELECT orden_id, count(*) FROM notificaciones.boletos GROUP BY orden_id HAVING count(*) > 1;
+SELECT payload->>'ordenId', count(*) FROM pagos.outbox WHERE tipo_evento = 'PagoAprobado' GROUP BY 1 HAVING count(*) > 1;
+```
 
 ## 2. Redis vacío o detenido
 
@@ -111,6 +131,12 @@ Evidencia: [keycloak.txt](evidencias/troubleshooting/keycloak.txt).
 ```
 
 **Esperado.** 1 éxito, 199 `FAILED_PRECONDITION`, 0 respuestas inesperadas.
+
+Después, antes de 10 minutos, completar la compra ganadora y comprobar que hay una sola venta y un solo boleto:
+
+```
+./pruebas/concurrencia/completar_compra.py docs/evidencias/concurrencia/<corrida>
+```
 
 **Diagnóstico si no.**
 

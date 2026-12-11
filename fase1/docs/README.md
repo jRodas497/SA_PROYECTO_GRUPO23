@@ -102,7 +102,8 @@ Ejemplo real:
 | Automáticas | `./mvnw verify` | 144 pasan ([salida](evidencias/pruebas-automaticas.txt)) |
 | Eventos duplicados (Kafka, Redis, PostgreSQL reales) | `EventosDuplicadosTest` | Un solo boleto con duplicados, Redis vacío, Redis caído y 20 hilos |
 | 200 solicitudes por un asiento | `pruebas/concurrencia/ejecutar.sh` | Solo [ensayo](evidencias/ensayo-concurrencia/LEEME.md): 1 éxito, 199 rechazos. **Falta la corrida oficial** |
-| Flujo de compra con grpcurl | `pruebas/flujo/flujo_compra.py` | En `develop` más Operación: 5 casos pasan, 5 bloqueados, 2 omitidos. **Falta compra, rechazo y expiración** |
+| Compra de la reserva ganadora: una venta y un boleto | `pruebas/concurrencia/completar_compra.py <carpeta>` | **Sin ejecutar:** necesita Órdenes y Pagos |
+| Flujo de compra con grpcurl | `pruebas/flujo/flujo_compra.py` | En `develop` más Operación: 5 casos pasan, 5 bloqueados, 2 omitidos. **Falta compra, rechazo, expiración, pago tardío y cobro o boleto duplicado** |
 
 ## 10. Troubleshooting
 

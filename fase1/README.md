@@ -416,6 +416,7 @@ Con la infraestructura y el monolito arriba, y el `.env` presente. Usan Docker p
 ```
 ./pruebas/flujo/flujo_compra.py          # flujo de compra; los servicios que no existan salen como BLOQUEADO
 ./pruebas/concurrencia/ejecutar.sh       # 200 solicitudes por el mismo asiento; guarda la evidencia en docs/evidencias/
+./pruebas/concurrencia/completar_compra.py <carpeta>   # compra la reserva ganadora y verifica un solo boleto
 ```
 
 ## Migraciones de base de datos

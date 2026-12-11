@@ -13,6 +13,18 @@ resultado.boleto().codigoQr();   // campo codigo_qr de la Orden
 
 Es idempotente: si la Saga lo repite, devuelve el mismo boleto con `nuevo() == false`. Para `ConsultarOrden` usa `ConsultarBoleto.porOrden(ordenId)`. Los beans ya existen (`ConfiguracionDeNotificaciones`).
 
+La Saga guarda el `correlationId` junto a su estado. Al reanudar un paso fuera de la petición original (reintento o reinicio) ábrelo de nuevo, para que los registros y la Outbox conserven el mismo:
+
+```java
+try (var ambito = Correlacion.abrir(saga.correlationId())) {
+    // siguiente paso de la Saga
+}
+```
+
+## Pagos: lo que necesitan las pruebas
+
+El cobro simulado tiene que poder configurarse para tres comportamientos: aprobar, rechazar y aprobar **tarde** (después de los 10 minutos de la reserva). Cada cobro aprobado deja un solo `PagoAprobado` en `pagos.outbox`; las pruebas cuentan esas filas para detectar cobros duplicados.
+
 ## Cualquier consumidor de Kafka
 
 ```java

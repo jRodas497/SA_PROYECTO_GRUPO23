@@ -4,14 +4,29 @@ Los esquemas están en [`../avro/`](../avro/), en el espacio de nombres `tickete
 
 **Estado:** los seis esquemas se registran solos con `docker compose up`. De los productores, solo Notificaciones está integrado en `develop`; Inventario está en la rama `feature/inventario-nucleo`; Órdenes y Pagos no existen todavía. No hay aún un publicador que lleve las Outbox a Kafka. Los consumidores de la tabla son la **propuesta** a acordar con Aplicación y Plataforma.
 
+La Saga es **orquestada**: el coordinador vive en Órdenes, da cada orden por un puerto y recibe los resultados. Ningún módulo inicia un paso de la compra por haber visto un evento de otro.
+
 | Evento | Tópico | Productor | Consumidores propuestos | Esquema |
 |---|---|---|---|---|
-| `ReservaCreada` | `reserva-creada` | Inventario | Órdenes | [ReservaCreada.avsc](../avro/ReservaCreada.avsc) |
+| `ReservaCreada` | `reserva-creada` | Inventario | Ninguno obligatorio: Órdenes valida la reserva por puerto | [ReservaCreada.avsc](../avro/ReservaCreada.avsc) |
 | `ReservaExpirada` | `reserva-expirada` | Inventario | Órdenes (marca la orden como expirada) | [ReservaExpirada.avsc](../avro/ReservaExpirada.avsc) |
-| `OrdenCreada` | `orden-creada` | Órdenes | Pagos (inicia el cobro) | [OrdenCreada.avsc](../avro/OrdenCreada.avsc) |
-| `PagoAprobado` | `pago-aprobado` | Pagos | Órdenes (confirma la reserva y pide el boleto) | [PagoAprobado.avsc](../avro/PagoAprobado.avsc) |
-| `PagoRechazado` | `pago-rechazado` | Pagos | Órdenes (compensa: libera el asiento) | [PagoRechazado.avsc](../avro/PagoRechazado.avsc) |
+| `OrdenCreada` | `orden-creada` | Órdenes | Ninguno obligatorio: el cobro lo pide el orquestador por puerto | [OrdenCreada.avsc](../avro/OrdenCreada.avsc) |
+| `PagoAprobado` | `pago-aprobado` | Pagos | Órdenes, la Saga (confirma la reserva y pide el boleto) | [PagoAprobado.avsc](../avro/PagoAprobado.avsc) |
+| `PagoRechazado` | `pago-rechazado` | Pagos | Órdenes, la Saga (compensa: libera el asiento) | [PagoRechazado.avsc](../avro/PagoRechazado.avsc) |
 | `BoletoEmitido` | `boleto-emitido` | Notificaciones | Órdenes (completa la orden) | [BoletoEmitido.avsc](../avro/BoletoEmitido.avsc) |
+
+## Órdenes de la Saga
+
+Viajan por puertos en proceso; no son eventos adicionales.
+
+| Paso | El orquestador pide | A |
+|---|---|---|
+| Validar la reserva | `obtenerVigente` | Inventario |
+| Cobrar | cobro (puerto por definir con Pagos) | Pagos |
+| Vender el asiento | `confirmar` | Inventario |
+| Emitir el boleto, solo si quedó `CONFIRMADA` | `EmitirBoleto` | Notificaciones |
+| Compensar un rechazo | `liberar` | Inventario |
+| Compensar un pago tardío | reversión simulada (puerto por definir con Pagos) | Pagos |
 
 ## Campos
 
@@ -34,6 +49,7 @@ Todos llevan `eventId`, `occurredAt` (milisegundos UTC) y `reservaId`.
 | `eventId` | Es el `id` de la fila de la Outbox. Un reintento del publicador envía el mismo, y por él deduplican los consumidores |
 | Correlación | Header Kafka `x-correlation-id`, tomado de la columna `correlation_id` de la Outbox. No va en el payload |
 | Sujeto | `<tópico>-value` |
+| Versión del esquema | La lleva Schema Registry en cada mensaje; la versión mayor está en el espacio de nombres (`v1`). No hay un campo `schemaVersion` en el payload |
 | Compatibilidad | `BACKWARD`: un campo nuevo necesita valor por defecto. Quitar o renombrar un campo es un evento nuevo |
 | Entrega | Al menos una vez. Puede haber duplicados; no se promete exactamente una vez de extremo a extremo |
 | Datos sensibles | Ningún evento lleva tokens, correos ni el código QR del boleto. `compradorId` es el `sub` del JWT |
