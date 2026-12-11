@@ -1,0 +1,41 @@
+// Sintaxis de las definiciones
+syntax = "proto3";
+
+// Paquete compartido por todos los servicios
+package ticketera.v1;
+
+// Dependencias de tipos comunes y de fecha
+import "comun.proto";
+import "google/protobuf/timestamp.proto";
+
+// Se genera una clase Java por cada mensaje y servicio
+option java_multiple_files = true;
+
+// CatalogoService expone la consulta de eventos y sus zonas
+service CatalogoService {
+  rpc ListarEventos(ListarEventosRequest) returns (ListarEventosResponse);
+}
+
+// ListarEventosRequest no lleva filtros ni paginación todavía
+message ListarEventosRequest {}
+
+// ListarEventosResponse devuelve los eventos del catálogo
+message ListarEventosResponse {
+  repeated Evento eventos = 1;
+}
+
+// Evento describe un evento con la fecha de realización y sus zonas
+message Evento {
+  string evento_id = 1;
+  string nombre = 2;
+  string lugar = 3;
+  google.protobuf.Timestamp fecha = 4;
+  repeated Zona zonas = 5;
+}
+
+// Zona describe una zona de un evento; su precio es autoritativo del backend
+message Zona {
+  string zona_id = 1;
+  string nombre = 2;
+  Dinero precio = 3;
+}

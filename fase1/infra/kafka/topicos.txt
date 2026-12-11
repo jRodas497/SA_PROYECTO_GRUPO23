@@ -1,0 +1,8 @@
+# Tópicos que se crean al iniciar la infraestructura, uno por línea.
+# Todos se crean con 3 particiones y factor de replicación 1; ambos valores están por validar.
+reserva-creada
+orden-creada
+pago-aprobado
+pago-rechazado
+boleto-emitido
+reserva-expirada

@@ -1,0 +1,23 @@
+# Redis vacío y Redis detenido
+
+### antes  [19:07:38Z]
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}
+  ListarEventos: OK (3 eventos)
+  claves en Redis: 0
+
+### FLUSHALL  [19:07:41Z]
+  OK
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}
+  ListarEventos: OK (3 eventos)
+
+### docker compose stop redis  [19:07:45Z]
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}
+  ListarEventos: OK (3 eventos)
+
+### docker compose start redis  [19:07:56Z]
+  PONG
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}

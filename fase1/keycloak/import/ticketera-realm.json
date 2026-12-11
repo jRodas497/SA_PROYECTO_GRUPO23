@@ -1,0 +1,116 @@
+{
+  "realm": "ticketera",
+  "displayName": "Ticketera",
+  "enabled": true,
+  "sslRequired": "external",
+  "defaultSignatureAlgorithm": "RS256",
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "comprador",
+        "description": "Consulta eventos, reserva asientos y crea órdenes"
+      },
+      {
+        "name": "organizador-staff",
+        "description": "Consulta eventos, disponibilidad y órdenes"
+      },
+      {
+        "name": "administrador",
+        "description": "Consulta eventos, disponibilidad y órdenes"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ticketera-web",
+      "name": "Ticketera web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/",
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "https://oauth.pstmn.io"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "use.refresh.tokens": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audiencia-monolito",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "ticketera-monolito",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "comprador1",
+      "email": "comprador1@ticketera.example",
+      "firstName": "Comprador",
+      "lastName": "Prueba",
+      "enabled": true,
+      "emailVerified": true,
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["comprador"]
+    },
+    {
+      "username": "organizador1",
+      "email": "organizador1@ticketera.example",
+      "firstName": "Organizador",
+      "lastName": "Prueba",
+      "enabled": true,
+      "emailVerified": true,
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["organizador-staff"]
+    },
+    {
+      "username": "admin1",
+      "email": "admin1@ticketera.example",
+      "firstName": "Administrador",
+      "lastName": "Prueba",
+      "enabled": true,
+      "emailVerified": true,
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["administrador"]
+    }
+  ]
+}
