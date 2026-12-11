@@ -7,6 +7,22 @@ spring:
   grpc:
     server:
       address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
+      # Política de salud: liveness solo dice que el proceso responde y readiness exige PostgreSQL.
+      # Kafka, Redis y Keycloak quedan fuera a propósito: sin ellos la plataforma sigue atendiendo de forma degradada
+      health:
+        service:
+          liveness:
+            include: ping
+          readiness:
+            include: db
+
+  # Redis para la idempotencia de los consumidores; con límites cortos para no frenar si está caído
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PUERTO:16379}
+      timeout: 500ms
+      connect-timeout: 500ms
 
   # Conexión a PostgreSQL tomada de variables de entorno; base, usuario y contraseña no tienen valor por defecto
   datasource:
@@ -26,7 +42,17 @@ ticketera:
     audiencia: ${TICKETERA_SEGURIDAD_AUDIENCIA:ticketera-monolito}
     jwks-tiempo-limite: ${TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE:500ms}
 
+# Redis no cuenta para la salud: si se cae, la base de datos sigue evitando los efectos duplicados
+management:
+  health:
+    redis:
+      enabled: false
+
+# Registros en JSON, una línea por evento, con el correlationId del flujo.
 # El decodificador no baja de INFO para que sus trazas internas no escriban partes de un token
 logging:
+  structured:
+    format:
+      console: logstash
   level:
     org.springframework.security.oauth2.jwt: info

@@ -1,0 +1,4 @@
+# correlation_id guardado en la Outbox por la solicitud ganadora (viajó en la metadata gRPC)
+ReservaCreada|rafaga-20261210T191152Z-131|t
+# línea de log de esa misma solicitud
+{"@timestamp":"2026-12-10T19:12:15.55307177Z","@version":"1","message":"Llamada gRPC terminada","logger_name":"ticketera.plataforma.observabilidad.InterceptorDeCorrelacion","thread_name":"grpc-default-executor-54","level":"INFO","level_value":20000,"correlationId":"rafaga-20261210T191152Z-131","modulo":"inventario","operacion":"ticketera.v1.InventarioService/ReservarAsiento","resultado":"OK","duracionMs":2010}

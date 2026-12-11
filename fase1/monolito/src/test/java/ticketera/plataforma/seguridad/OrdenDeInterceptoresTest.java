@@ -113,6 +113,8 @@ class OrdenDeInterceptoresTest {
                         "--spring.grpc.server.factory.enabled=false",
                         "--spring.main.keep-alive=false",
                         "--spring.main.banner-mode=off",
+                        // Sin base de datos no existe el indicador "db" que usa el grupo de salud readiness
+                        "--spring.grpc.server.health.services.validate-membership=false",
                         "--spring.autoconfigure.exclude="
                                 + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration");
 

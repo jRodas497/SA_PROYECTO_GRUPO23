@@ -36,6 +36,22 @@
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
 
+        <!-- Redis para la idempotencia de los consumidores -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- Headers y cliente de Kafka -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+
+        <!-- Comprobaciones de salud que alimentan liveness y readiness del servicio de salud gRPC -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-health</artifactId>
+        </dependency>
         <!-- Servidor gRPC y bibliotecas para compilar el código generado de los contratos -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -93,6 +109,12 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Kafka real en contenedor para probar eventos duplicados -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Comprobación de que los payload de la Outbox cumplen los esquemas Avro -->
