@@ -4,23 +4,18 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Solo para heredar las versiones de Spring Boot 4.2.0 (las mismas que usará el monolito). -->
+    <!-- Padre agregador de la fase 1 -->
     <parent>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
-        <relativePath/>
+        <groupId>ticketera</groupId>
+        <artifactId>ticketera-fase1</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <groupId>ticketera</groupId>
+    <!-- Coordenadas del módulo de Aplicación: Inventario, Órdenes y Pagos -->
     <artifactId>nucleo-aplicacion</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
     <name>nucleo-aplicacion</name>
     <description>Dominio, casos de uso y persistencia de Inventario, Órdenes y Pagos</description>
-
-    <properties>
-        <java.version>21</java.version>
-    </properties>
 
     <dependencies>
         <!-- Adaptadores de persistencia: JdbcClient y transacciones, sin arrancar Spring Boot. -->
