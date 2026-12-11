@@ -14,6 +14,10 @@ Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hex
 | `scripts/` | Scripts para pedir tokens de prueba y simular fallas de autenticación y permisos |
 | `monolito/` | Ejecutable único: arranque, configuración y pruebas de arquitectura |
 | `nucleo-plataforma/` | Módulo de Catálogo |
+| `nucleo-operacion/` | Módulo de Notificaciones: boletos con código QR |
+| `avro/` | Esquemas de los seis eventos de dominio (ver [catálogo](docs/catalogo-eventos.md)) |
+| `pruebas/` | Prueba de 200 solicitudes simultáneas y flujo de compra con grpcurl |
+| `docs/` | [Documento técnico](docs/README.md), diagramas, ADR y evidencia |
 | `proto/` | Contratos gRPC compartidos (ver `proto/README.md`) |
 
 ## Requisitos
@@ -396,6 +400,23 @@ SPRING_GRPC_SERVER_ADDRESS=0.0.0.0 java -jar monolito/target/monolito-0.1.0-SNAP
 ```
 
 El servidor no usa TLS: al abrirlo a otras máquinas, los tokens viajan sin cifrar.
+
+## Observabilidad, idempotencia y salud
+
+- Los registros salen en JSON, con `correlationId`. El cliente puede enviarlo en la metadata `x-correlation-id`.
+- La salud gRPC tiene dos servicios: `liveness` (el proceso responde) y `readiness` (además PostgreSQL).
+- Los consumidores de Kafka deduplican con Redis (`REDIS_HOST`, por defecto `127.0.0.1`; `REDIS_PUERTO`, por defecto `16379`).
+
+Cómo usar estas piezas desde otro módulo: [docs/integracion-operacion.md](docs/integracion-operacion.md). Qué hacer cuando algo falla: [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Pruebas contra el sistema en ejecución
+
+Con la infraestructura y el monolito arriba, y el `.env` presente. Usan Docker para `grpcurl` y `k6`.
+
+```
+./pruebas/flujo/flujo_compra.py          # flujo de compra; los servicios que no existan salen como BLOQUEADO
+./pruebas/concurrencia/ejecutar.sh       # 200 solicitudes por el mismo asiento; guarda la evidencia en docs/evidencias/
+```
 
 ## Migraciones de base de datos
 
