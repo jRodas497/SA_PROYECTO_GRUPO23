@@ -158,6 +158,60 @@ services:
       retries: 30
       start_period: 40s
 
+  # Monolito de la plataforma, con su servidor gRPC publicado solo en el host local
+  monolito:
+    image: ticketera/monolito:0.1.0
+    build:
+      context: .
+      dockerfile: monolito/Dockerfile
+    restart: unless-stopped
+    mem_limit: 768m
+    # Rota los registros del contenedor para que no crezcan sin límite
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # Espera la infraestructura sana y los contenedores de un solo uso terminados
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      kafka-topicos:
+        condition: service_completed_successfully
+      esquemas-avro:
+        condition: service_completed_successfully
+    # Direcciones internas de la red; el emisor es la dirección pública que Keycloak pone en los tokens
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PUERTO: "5432"
+      POSTGRES_BASE: ${POSTGRES_BASE:?defina POSTGRES_BASE en .env}
+      POSTGRES_USUARIO: ${POSTGRES_USUARIO:?defina POSTGRES_USUARIO en .env}
+      POSTGRES_CONTRASENA: ${POSTGRES_CONTRASENA:?defina POSTGRES_CONTRASENA en .env}
+      SPRING_GRPC_SERVER_ADDRESS: 0.0.0.0
+      TICKETERA_SEGURIDAD_EMISOR: ${KEYCLOAK_HOSTNAME:-http://localhost:${KEYCLOAK_PUERTO:-18180}}/realms/ticketera
+      TICKETERA_SEGURIDAD_JWKS_URI: http://keycloak:8080/realms/ticketera/protocol/openid-connect/certs
+      TICKETERA_EVENTOS_SERVIDORES: kafka:9092
+      TICKETERA_EVENTOS_REGISTRO_URL: http://schema-registry:8081
+      REDIS_HOST: redis
+      REDIS_PUERTO: "6379"
+    ports:
+      - "127.0.0.1:${MONOLITO_PUERTO:-19090}:9090"
+    # La sonda consulta readiness en el servicio de salud gRPC, que no exige token
+    healthcheck:
+      test: ["CMD", "/bin/grpc_health_probe", "-addr=127.0.0.1:9090", "-service=readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
 # Volúmenes con nombre del proyecto
 volumes:
   # Datos persistentes de PostgreSQL
