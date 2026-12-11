@@ -3,6 +3,10 @@ spring:
   application:
     name: ticketera-monolito
 
+  # Sin banner, para que cada línea de la consola sea un registro
+  main:
+    banner-mode: off
+
   # Dirección de escucha del servidor gRPC, solo local si no se indica otra
   grpc:
     server:
@@ -42,6 +46,16 @@ ticketera:
     audiencia: ${TICKETERA_SEGURIDAD_AUDIENCIA:ticketera-monolito}
     jwks-tiempo-limite: ${TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE:500ms}
 
+  # Publicación de la Outbox en Kafka; el arranque no necesita que Kafka ni el registro de esquemas respondan
+  eventos:
+    servidores: ${TICKETERA_EVENTOS_SERVIDORES:127.0.0.1:${KAFKA_PUERTO:19092}}
+    registro-url: ${TICKETERA_EVENTOS_REGISTRO_URL:http://127.0.0.1:${SCHEMA_REGISTRY_PUERTO:18081}}
+    intervalo: ${TICKETERA_EVENTOS_INTERVALO:1000ms}
+    lote: ${TICKETERA_EVENTOS_LOTE:50}
+    maximo-intentos: ${TICKETERA_EVENTOS_MAXIMO_INTENTOS:20}
+    refresco-tablas: ${TICKETERA_EVENTOS_REFRESCO_TABLAS:30s}
+    tiempo-envio: ${TICKETERA_EVENTOS_TIEMPO_ENVIO:5s}
+
 # Redis no cuenta para la salud: si se cae, la base de datos sigue evitando los efectos duplicados
 management:
   health:
@@ -56,3 +70,7 @@ logging:
       console: logstash
   level:
     org.springframework.security.oauth2.jwt: info
+    # El cliente de Kafka no repite las fallas que ya informa el publicador
+    org.apache.kafka: warn
+    org.apache.kafka.clients.ClientUtils: error
+    org.apache.kafka.clients.NetworkClient: error
