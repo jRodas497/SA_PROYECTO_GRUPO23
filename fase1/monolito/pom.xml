@@ -48,6 +48,12 @@
             <artifactId>nucleo-operacion</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Módulo de Aplicación: Inventario, Órdenes y Pagos -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>nucleo-aplicacion</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>

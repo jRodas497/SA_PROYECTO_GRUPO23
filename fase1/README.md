@@ -17,6 +17,7 @@ Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hex
 | `monolito/` | Ejecutable único: arranque, configuración, seguridad, publicador de eventos, Dockerfile y pruebas de arquitectura |
 | `nucleo-plataforma/` | Módulo de Catálogo |
 | `nucleo-operacion/` | Módulo de Notificaciones: boletos con código QR |
+| `nucleo-aplicacion/` | Módulos de Inventario, Órdenes y Pagos (ver su `README.md`) |
 | `pruebas/` | Prueba de 200 solicitudes simultáneas y flujo de compra con grpcurl |
 | `docs/` | [Documento técnico](docs/README.md), diagramas, ADR y evidencia |
 | `proto/` | Contratos gRPC compartidos (ver `proto/README.md`) |
@@ -370,7 +371,7 @@ grpcurl -plaintext -import-path proto -proto catalogo.proto \
   127.0.0.1:9090 ticketera.v1.CatalogoService/ListarEventos
 ```
 
-Reservar un asiento (**disponible cuando exista el servicio de Inventario**; mientras tanto responde `Unimplemented`):
+Reservar un asiento. El evento necesita sus asientos en `inventario.asientos_evento`: si no los tiene, la reserva responde `NOT_FOUND`.
 
 ```
 grpcurl -plaintext -import-path proto -proto inventario.proto \
