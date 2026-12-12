@@ -1,0 +1,33 @@
+# pruebas/flujo/flujo_compra.py --con-expiracion, 2026-12-11
+# develop edefab2 + feature/inventario-nucleo 192eb16 fusionada sin commit, levantado con docker compose up -d --build
+# Asientos preparados con pruebas/sembrar_asientos.sh (no existe la semilla oficial)
+
+PASA       Salud: liveness y readiness responden SERVING sin token
+PASA       Identidad: sin token responde Unauthenticated
+PASA       Identidad: un token alterado responde Unauthenticated
+PASA       Catálogo: ListarEventos devuelve eventos — 3 eventos
+PASA       Correlación: el x-correlation-id enviado vuelve en la respuesta — flujo-f77bb163-4c3e-4405-9257-b8c801c59543
+PASA       Roles: organizador-staff no puede reservar
+PASA       Errores: reservar un asiento inexistente responde NotFound
+PASA       Reserva: se crea, el reintento no la duplica y otro pedido es rechazado — reservaId=9d503715-c262-42fd-8d15-c8679669dd88
+BLOQUEADO  Compra exitosa: la orden se completa, hay boleto y repetir CrearOrden no la duplica — ticketera.v1.OrdenesService/CrearOrden responde Unimplemented
+BLOQUEADO  Sin duplicados: la compra repetida dejó un solo cobro, un solo boleto y un solo BoletoEmitido — no hubo una compra completada que revisar
+OMITIDO    Pago rechazado — configure Pagos para rechazar y use --pagos-rechaza
+BLOQUEADO  Errores: consultar una orden inexistente responde NotFound — ticketera.v1.OrdenesService/ConsultarOrden responde Unimplemented
+OMITIDO    Pago tardío — configure Pagos para aprobar tarde y use --pago-tardio
+           esperando 10 min 30 s a que venza la reserva...
+PASA       Expiración: a los 10 minutos el asiento vuelve a DISPONIBLE y queda un solo ReservaExpirada en la Outbox — reservaId=c4df3d24-9d1d-4118-a53f-10b7f68fff72
+BLOQUEADO  Expiración: CrearOrden con la reserva vencida responde FailedPrecondition — ticketera.v1.OrdenesService/CrearOrden responde Unimplemented
+
+PASA=9  FALLA=0  BLOQUEADO=4  OMITIDO=2
+salida=2
+
+# Eventos de la reserva vencida en inventario.outbox
+   tipo_evento   |      topico      | publicado | intentos 
+-----------------+------------------+-----------+----------
+ ReservaCreada   | reserva-creada   | t         |        0
+ ReservaExpirada | reserva-expirada | t         |        0
+(2 rows)
+
+# Mensajes en reserva-expirada para esa reserva
+x-correlation-id:b1d11c14-b0af-44dc-be62-3b138df6de96,eventId:2f840c6e-eb00-4a63-8a82-5fe914388c1e	c4df3d24-9d1d-4118-a53f-10b7f68fff72	{"eventId":"2f840c6e-eb00-4a63-8a82-5fe914388c1e","occurredAt":1797025105108,"reservaId":"c4df3d24-9d1d-4118-a53f-10b7f68fff72","eventoId":"28034012-fc1d-45dd-b034-1b324758f0dc","asientoId":"5b33f2eb-3bdb-d269-3eb3-9a01349ee653","compradorId":"1ffa42ef-4c26-46ac-99b8-c734ac2481be"}

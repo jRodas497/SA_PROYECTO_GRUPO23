@@ -1,0 +1,14 @@
+# Fila de la Outbox de la reserva ganadora y mensaje publicado por el relay en reserva-creada
+# 2026-12-11T16:46:28Z
+
+               event_id               |  tipo_evento  |                clave                 |       correlation_id        | publicado | intentos 
+--------------------------------------+---------------+--------------------------------------+-----------------------------+-----------+----------
+ 111d40a4-3093-4e96-b1d0-a1d869710e20 | ReservaCreada | b8be6005-3409-4752-9be6-bd528ba3e832 | rafaga-20261211T164524Z-112 | t         |        0
+(1 row)
+
+# Mensajes en reserva-creada con esa reserva (headers, clave, valor):
+x-correlation-id:rafaga-20261211T164524Z-112,eventId:111d40a4-3093-4e96-b1d0-a1d869710e20	b8be6005-3409-4752-9be6-bd528ba3e832	{"eventId":"111d40a4-3093-4e96-b1d0-a1d869710e20","occurredAt":1797007542087,"reservaId":"b8be6005-3409-4752-9be6-bd528ba3e832","eventoId":"28034012-fc1d-45dd-b034-1b324758f0dc","asientoId":"0578a245-e078-f1bb-a487-cd69fd0b826f","zonaId":"c090b8f3-9ffa-49c1-a14f-b0172a3f3d96","compradorId":"1ffa42ef-4c26-46ac-99b8-c734ac2481be","expiresAt":1797008142087}
+
+# Registros JSON del monolito con la correlación de la ganadora:
+{"@timestamp":"2026-12-11T16:45:42.306418483Z","@version":"1","message":"Llamada gRPC terminada","logger_name":"ticketera.plataforma.observabilidad.InterceptorDeCorrelacion","thread_name":"grpc-default-executor-34","level":"INFO","level_value":20000,"correlationId":"rafaga-20261211T164524Z-112","modulo":"inventario","operacion":"ticketera.v1.InventarioService/ReservarAsiento","resultado":"OK","duracionMs":2161}
+{"@timestamp":"2026-12-11T16:45:46.027668052Z","@version":"1","message":"Evento publicado desde inventario.outbox en reserva-creada","logger_name":"ticketera.plataforma.outbox.PublicadorDeOutbox","thread_name":"publicador-outbox","level":"INFO","level_value":20000,"correlationId":"rafaga-20261211T164524Z-112","modulo":"inventario","operacion":"publicarEvento","resultado":"OK","tabla":"inventario.outbox","topico":"reserva-creada","clave":"b8be6005-3409-4752-9be6-bd528ba3e832","eventId":"111d40a4-3093-4e96-b1d0-a1d869710e20","particion":2,"offset":0,"duracionMs":2954}

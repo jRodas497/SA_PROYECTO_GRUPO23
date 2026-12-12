@@ -1,0 +1,31 @@
+// Sintaxis de las definiciones
+syntax = "proto3";
+
+// Paquete compartido por todos los servicios
+package ticketera.v1;
+
+// Se genera una clase Java por cada mensaje y enumeración
+option java_multiple_files = true;
+
+// Estado de un asiento en un evento; solo ESTADO_ASIENTO_DISPONIBLE no apunta a una reserva
+enum EstadoAsiento {
+  ESTADO_ASIENTO_NO_ESPECIFICADO = 0;
+  ESTADO_ASIENTO_DISPONIBLE = 1;
+  ESTADO_ASIENTO_RESERVADO = 2;
+  ESTADO_ASIENTO_VENDIDO = 3;
+}
+
+// Estado de una reserva de asiento; ESTADO_RESERVA_ACTIVA es el único que todavía puede cambiar
+enum EstadoReserva {
+  ESTADO_RESERVA_NO_ESPECIFICADO = 0;
+  ESTADO_RESERVA_ACTIVA = 1;
+  ESTADO_RESERVA_CONFIRMADA = 2;
+  ESTADO_RESERVA_LIBERADA = 3;
+  ESTADO_RESERVA_EXPIRADA = 4;
+}
+
+// Dinero expresa un monto en la unidad menor de una moneda, sin decimales flotantes
+message Dinero {
+  string moneda = 1;
+  int64 centavos = 2;
+}

@@ -1,0 +1,4 @@
+estado del asiento:                 RESERVADO      (esperado RESERVADO)
+reservas vivas del asiento:         1              (esperado 1)
+reservas creadas por esta corrida:  1              (esperado 1)
+ReservaCreada en la Outbox:         1              (esperado 1)

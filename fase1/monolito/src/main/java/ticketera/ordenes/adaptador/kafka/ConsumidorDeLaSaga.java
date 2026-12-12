@@ -1,0 +1,241 @@
+package ticketera.ordenes.adaptador.kafka;
+
+import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
+import io.confluent.kafka.serializers.KafkaAvroDeserializer;
+import io.confluent.kafka.serializers.KafkaAvroDeserializerConfig;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+import org.apache.avro.generic.GenericRecord;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RecordDeserializationException;
+import org.apache.kafka.common.errors.WakeupException;
+import org.apache.kafka.common.header.Header;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import ticketera.plataforma.idempotencia.EventoEnProcesoException;
+import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.CorrelacionKafka;
+import ticketera.plataforma.outbox.PropiedadesDeEventos;
+
+/**
+ * ConsumidorDeLaSaga lee las respuestas que espera el orquestador (pago-aprobado, pago-rechazado y reserva-expirada)
+ * en un hilo propio, con el grupo ordenes-saga.
+ *
+ * <ul>
+ *   <li>El offset se confirma a mano y solo después de atender el evento: si el proceso cae antes, Kafka lo entrega
+ *       otra vez (al menos una vez).</li>
+ *   <li>Si un evento falla, no se confirma ni él ni los siguientes de su partición, y se vuelve a leer desde ahí. Así
+ *       se respeta el orden de los eventos de una misma reserva, que comparten clave.</li>
+ *   <li>Cada evento pasa por el deduplicador (Redis) con su eventId, y la Saga es idempotente en PostgreSQL por si
+ *       Redis no está.</li>
+ *   <li>El id de correlación del header queda abierto mientras se atiende, así los pasos y el boleto lo heredan.</li>
+ * </ul>
+ */
+public class ConsumidorDeLaSaga {
+
+    /** GRUPO es el consumer group de Kafka del orquestador */
+    public static final String GRUPO = "ordenes-saga";
+
+    /** CONSUMIDOR es el nombre con que se deduplica en Redis */
+    static final String CONSUMIDOR = "ordenes";
+
+    /** LOG registra cada evento atendido y las fallas, con el eventId y la correlación */
+    private static final Logger LOG = LoggerFactory.getLogger(ConsumidorDeLaSaga.class);
+
+    /** Deduplicador es ConsumidorIdempotente.procesar: ejecuta el efecto una vez por consumidor y eventId */
+    @FunctionalInterface
+    public interface Deduplicador {
+        void procesar(String consumidor, String eventId, Runnable efecto);
+    }
+
+    /** Atencion aplica un evento y devuelve una descripción corta del resultado para el registro */
+    @FunctionalInterface
+    public interface Atencion {
+        String atender(String topico, GenericRecord valor);
+    }
+
+    private final Supplier<Consumer<String, Object>> fabrica;
+    private final Atencion atencion;
+    private final Deduplicador deduplicador;
+    private final Duration espera;
+    private final Duration pausa;
+
+    private volatile boolean activo;
+    private volatile Consumer<String, Object> enUso;
+    private Thread hilo;
+
+    /**
+     * @param espera cuánto espera cada poll
+     * @param pausa cuánto espera antes de reintentar un evento que falló
+     */
+    public ConsumidorDeLaSaga(Supplier<Consumer<String, Object>> fabrica, Atencion atencion,
+            Deduplicador deduplicador, Duration espera, Duration pausa) {
+        this.fabrica = fabrica;
+        this.atencion = atencion;
+        this.deduplicador = deduplicador;
+        this.espera = espera;
+        this.pausa = pausa;
+    }
+
+    /** conectadoA crea el consumidor contra el Kafka y el Schema Registry de ticketera.eventos */
+    public static ConsumidorDeLaSaga conectadoA(PropiedadesDeEventos propiedades, Atencion atencion,
+            Deduplicador deduplicador) {
+        return new ConsumidorDeLaSaga(() -> new KafkaConsumer<>(configuracion(propiedades)), atencion, deduplicador,
+                Duration.ofMillis(500), Duration.ofSeconds(1));
+    }
+
+    /** configuracion lee Avro genérico, empieza desde el principio la primera vez y confirma a mano */
+    static Map<String, Object> configuracion(PropiedadesDeEventos propiedades) {
+        Map<String, Object> valores = new HashMap<>();
+        valores.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, propiedades.servidores());
+        valores.put(ConsumerConfig.GROUP_ID_CONFIG, GRUPO);
+        valores.put(ConsumerConfig.CLIENT_ID_CONFIG, GRUPO);
+        valores.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+        valores.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        valores.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 50);
+        valores.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        valores.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, KafkaAvroDeserializer.class);
+        valores.put(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, propiedades.registroUrl());
+        valores.put(KafkaAvroDeserializerConfig.SPECIFIC_AVRO_READER_CONFIG, false);
+        return valores;
+    }
+
+    /** iniciar arranca el hilo del consumidor; Kafka puede no estar listo, el cliente se reconecta solo */
+    public synchronized void iniciar() {
+        if (hilo != null) {
+            return;
+        }
+        activo = true;
+        hilo = Thread.ofPlatform().name("ordenes-saga-kafka").daemon(true).start(this::ciclo);
+    }
+
+    /** detener despierta el poll, deja terminar el lote en curso y cierra el consumidor */
+    public synchronized void detener() throws InterruptedException {
+        activo = false;
+        Consumer<String, Object> kafka = enUso;
+        if (kafka != null) {
+            kafka.wakeup();
+        }
+        if (hilo != null) {
+            hilo.join(Duration.ofSeconds(10));
+            hilo = null;
+        }
+    }
+
+    /** ciclo lee lotes mientras el consumidor esté activo; si el cliente falla, lo recrea */
+    private void ciclo() {
+        while (activo) {
+            try (Consumer<String, Object> kafka = fabrica.get()) {
+                enUso = kafka;
+                kafka.subscribe(EventosDeLaSaga.TOPICOS);
+                while (activo) {
+                    procesarLote(kafka);
+                }
+            } catch (WakeupException fin) {
+                // detener() despertó el poll
+            } catch (RuntimeException falla) {
+                LOG.error("El consumidor de la Saga falló; se vuelve a crear", falla);
+                dormir(Duration.ofSeconds(5));
+            } finally {
+                enUso = null;
+            }
+        }
+    }
+
+    /** procesarLote atiende un poll y confirma solo lo atendido; lo que falló se vuelve a leer en el siguiente */
+    void procesarLote(Consumer<String, Object> kafka) {
+        ConsumerRecords<String, Object> lote;
+        try {
+            lote = kafka.poll(espera);
+        } catch (RecordDeserializationException ilegible) {
+            // Un mensaje que no se puede leer nunca se podrá leer: se salta para no bloquear la partición
+            LOG.atError().addKeyValue("modulo", "ordenes").addKeyValue("operacion", "saga")
+                    .addKeyValue("particion", ilegible.topicPartition().toString())
+                    .addKeyValue("offset", ilegible.offset()).addKeyValue("resultado", "DESCARTADO")
+                    .setCause(ilegible).log("Se salta un mensaje que no se puede deserializar");
+            kafka.seek(ilegible.topicPartition(), ilegible.offset() + 1);
+            return;
+        }
+        Map<TopicPartition, OffsetAndMetadata> atendidos = new HashMap<>();
+        boolean reintentar = false;
+        for (TopicPartition particion : lote.partitions()) {
+            for (ConsumerRecord<String, Object> mensaje : lote.records(particion)) {
+                if (!atender(mensaje)) {
+                    kafka.seek(particion, mensaje.offset());
+                    reintentar = true;
+                    break;
+                }
+                atendidos.put(particion, new OffsetAndMetadata(mensaje.offset() + 1));
+            }
+        }
+        if (!atendidos.isEmpty()) {
+            kafka.commitSync(atendidos);
+        }
+        if (reintentar) {
+            dormir(pausa);
+        }
+    }
+
+    /** atender aplica un mensaje con su correlación; devuelve false si hay que volver a intentarlo */
+    private boolean atender(ConsumerRecord<String, Object> mensaje) {
+        try (Correlacion.Ambito ambito = CorrelacionKafka.abrir(mensaje.headers())) {
+            String eventId = eventId(mensaje);
+            if (!(mensaje.value() instanceof GenericRecord valor)) {
+                LOG.atWarn().addKeyValue("modulo", "ordenes").addKeyValue("topico", mensaje.topic())
+                        .addKeyValue("eventId", eventId).addKeyValue("resultado", "IGNORADO")
+                        .log("Mensaje sin valor Avro en un tópico de la Saga");
+                return true;
+            }
+            try {
+                deduplicador.procesar(CONSUMIDOR, eventId, () -> {
+                    String resultado = atencion.atender(mensaje.topic(), valor);
+                    LOG.atInfo().addKeyValue("modulo", "ordenes").addKeyValue("operacion", "saga")
+                            .addKeyValue("topico", mensaje.topic()).addKeyValue("eventId", eventId)
+                            .addKeyValue("resultado", resultado).log("Evento de la Saga atendido");
+                });
+                return true;
+            } catch (EventoEnProcesoException ocupado) {
+                return false;
+            } catch (RuntimeException falla) {
+                LOG.atError().addKeyValue("modulo", "ordenes").addKeyValue("operacion", "saga")
+                        .addKeyValue("topico", mensaje.topic()).addKeyValue("eventId", eventId)
+                        .addKeyValue("resultado", "REINTENTO").setCause(falla)
+                        .log("Falló un evento de la Saga; se volverá a leer");
+                return false;
+            }
+        }
+    }
+
+    /** eventId toma el header que pone el publicador; si falta, el campo eventId del valor */
+    private static String eventId(ConsumerRecord<String, Object> mensaje) {
+        Header header = mensaje.headers().lastHeader("eventId");
+        if (header != null && header.value() != null) {
+            return new String(header.value(), StandardCharsets.UTF_8);
+        }
+        if (mensaje.value() instanceof GenericRecord valor && valor.get("eventId") != null) {
+            return valor.get("eventId").toString();
+        }
+        return mensaje.topic() + "-" + mensaje.partition() + "-" + mensaje.offset();
+    }
+
+    private static void dormir(Duration duracion) {
+        if (duracion.isZero()) {
+            return;
+        }
+        try {
+            Thread.sleep(duracion);
+        } catch (InterruptedException interrumpido) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

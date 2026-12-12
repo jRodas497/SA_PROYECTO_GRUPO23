@@ -1,0 +1,51 @@
+// Sintaxis de las definiciones
+syntax = "proto3";
+
+// Paquete compartido por todos los servicios
+package ticketera.v1;
+
+// Dependencias de tipos comunes y de fecha
+import "comun.proto";
+import "google/protobuf/timestamp.proto";
+
+// Se genera una clase Java por cada mensaje y servicio
+option java_multiple_files = true;
+
+// InventarioService expone la disponibilidad de asientos y su reserva temporal
+service InventarioService {
+  rpc ObtenerDisponibilidad(ObtenerDisponibilidadRequest) returns (ObtenerDisponibilidadResponse);
+  rpc ReservarAsiento(ReservarAsientoRequest) returns (ReservarAsientoResponse);
+}
+
+// ObtenerDisponibilidadRequest identifica el evento cuyos asientos se consultan
+message ObtenerDisponibilidadRequest {
+  string evento_id = 1;
+}
+
+// ObtenerDisponibilidadResponse devuelve todos los asientos del evento con su estado
+message ObtenerDisponibilidadResponse {
+  repeated Asiento asientos = 1;
+}
+
+// Asiento describe un asiento de un evento con su ubicación y su estado actual
+message Asiento {
+  string asiento_id = 1;
+  string zona_id = 2;
+  string fila = 3;
+  int32 numero = 4;
+  EstadoAsiento estado = 5;
+}
+
+// ReservarAsientoRequest pide reservar un asiento; el comprador sale del token y el request_id hace idempotente el reintento
+message ReservarAsientoRequest {
+  string evento_id = 1;
+  string asiento_id = 2;
+  string request_id = 3;
+}
+
+// ReservarAsientoResponse devuelve la reserva creada con su vencimiento
+message ReservarAsientoResponse {
+  string reserva_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  EstadoReserva estado = 3;
+}
