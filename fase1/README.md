@@ -1,22 +1,23 @@
 # Plataforma Ticketera: fase 1
 
-Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hexagonal. La infraestructura que necesita (PostgreSQL, Kafka, Schema Registry, Redis y Keycloak) se levanta con Docker Compose. El monolito **no** corre dentro de Compose: se compila y se ejecuta desde tu máquina.
+Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hexagonal. La infraestructura que necesita (PostgreSQL, Kafka, Schema Registry, Redis y Keycloak) se levanta con Docker Compose, y el monolito también corre ahí. Para desarrollar se puede ejecutar fuera, desde tu máquina.
 
 ## Qué hay en esta carpeta
 
 | Ruta | Para qué sirve |
 |---|---|
-| `docker-compose.yml` | Infraestructura local, con el nombre de proyecto `ticketera_fase1` |
+| `docker-compose.yml` | Infraestructura y monolito, con el nombre de proyecto `ticketera_fase1` |
 | `.env.example` | Plantilla de variables de entorno |
 | `infra/postgres/init/` | Scripts que crean los esquemas y la base de Keycloak |
 | `infra/kafka/topicos.txt` | Lista de tópicos que se crean al iniciar Kafka |
+| `infra/schema-registry/` | Script que registra los esquemas de los eventos |
+| `avro/` | Un esquema Avro por cada evento de dominio (ver [catálogo](docs/catalogo-eventos.md)) |
 | `keycloak/import/` | Carpeta de los realms que Keycloak importa al arrancar |
-| `scripts/` | Scripts para pedir tokens de prueba y simular fallas de autenticación y permisos |
-| `monolito/` | Ejecutable único: arranque, configuración y pruebas de arquitectura |
+| `scripts/` | Scripts para pedir tokens de prueba, simular fallas de autenticación y permisos y la prueba de humo |
+| `monolito/` | Ejecutable único: arranque, configuración, seguridad, publicador de eventos, Dockerfile y pruebas de arquitectura |
 | `nucleo-plataforma/` | Módulo de Catálogo |
 | `nucleo-operacion/` | Módulo de Notificaciones: boletos con código QR |
 | `nucleo-aplicacion/` | Módulos de Inventario, Órdenes y Pagos (ver su `README.md`) |
-| `avro/` | Esquemas de los seis eventos de dominio (ver [catálogo](docs/catalogo-eventos.md)) |
 | `pruebas/` | Prueba de 200 solicitudes simultáneas y flujo de compra con grpcurl |
 | `docs/` | [Documento técnico](docs/README.md), diagramas, ADR y evidencia |
 | `proto/` | Contratos gRPC compartidos (ver `proto/README.md`) |
@@ -24,7 +25,8 @@ Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hex
 ## Requisitos
 
 - Docker con Docker Compose.
-- JDK 21. No hace falta instalar Maven: el wrapper (`./mvnw`) descarga el que necesita la primera vez.
+- JDK 21, solo para compilar o ejecutar fuera de Compose. No hace falta instalar Maven: el wrapper (`./mvnw`) descarga el que necesita la primera vez.
+- Para los scripts de prueba: Python 3.9 o posterior y [`grpcurl`](https://github.com/fullstorydev/grpcurl).
 
 ## Preparar el archivo .env
 
@@ -53,14 +55,20 @@ El archivo `.env` está en `.gitignore` y no se sube al repositorio.
 
 Keycloak necesita una dirección pública fija para que el emisor (`iss`) de sus tokens no cambie según cómo se le acceda. Si no defines `KEYCLOAK_HOSTNAME`, se calcula sola como `http://localhost:<KEYCLOAK_PUERTO>`, así que sigue al puerto que elijas. Agrega la línea `KEYCLOAK_HOSTNAME=...` a tu `.env` solo si necesitas otra dirección, y escríbela como URL completa con puerto.
 
-## Levantar la infraestructura
+## Levantar la plataforma
 
 ```
 docker compose up -d
 docker compose ps
 ```
 
-Espera a que todos los servicios aparezcan como `healthy`. La primera vez Keycloak puede tardar un par de minutos porque crea su base. El contenedor `kafka-topicos` solo crea los tópicos y termina; no aparece en `docker compose ps` salvo que uses `docker compose ps -a`.
+Espera a que todos los servicios aparezcan como `healthy`. La primera vez tarda varios minutos: se construye la imagen del monolito y Keycloak crea su base. Los contenedores `kafka-topicos` y `esquemas-avro` hacen su tarea y terminan; solo aparecen con `docker compose ps -a`.
+
+Compose reutiliza la imagen que ya construyó. **Después de cambiar código** hay que pedirle que la rehaga:
+
+```
+docker compose up -d --build
+```
 
 Todos los puertos se publican únicamente en `127.0.0.1`:
 
@@ -71,6 +79,7 @@ Todos los puertos se publican únicamente en `127.0.0.1`:
 | Schema Registry | 18081 | `SCHEMA_REGISTRY_PUERTO` |
 | Redis | 16379 | `REDIS_PUERTO` |
 | Keycloak | 18180 | `KEYCLOAK_PUERTO` |
+| Monolito (gRPC) | 19090 | `MONOLITO_PUERTO` |
 
 Dentro de la red de Compose los servicios se hablan por nombre (por ejemplo `kafka:9092`); los puertos de la tabla son para usarlos desde tu máquina.
 
@@ -88,17 +97,37 @@ Si cambiaste algún puerto en `.env`, usa el tuyo en las llamadas con `curl`.
 
 Los tópicos salen de `infra/kafka/topicos.txt`: para agregar uno, añade una línea y ejecuta `docker compose run --rm kafka-topicos`.
 
+## El monolito en Compose
+
+El servicio `monolito` se construye con `monolito/Dockerfile`, usando esta carpeta como contexto. La imagen final es `ticketera/monolito:0.1.0`, no trae shell y corre con un usuario sin privilegios. Arranca cuando PostgreSQL, Kafka, Schema Registry, Redis y Keycloak están sanos y terminaron las tareas de tópicos y esquemas.
+
+```
+docker compose up -d monolito
+docker compose logs -f monolito
+./scripts/prueba_humo.sh
+```
+
+Las direcciones internas (`postgres:5432`, `kafka:9092`, `http://schema-registry:8081`, `redis:6379`, las llaves en `keycloak:8080`) están fijas en `docker-compose.yml`. Del `.env` solo toma los datos de PostgreSQL, los puertos y `KEYCLOAK_HOSTNAME`: las variables `TICKETERA_...` que pongas ahí no llegan al contenedor.
+
+La comprobación de salud pregunta por `readiness` al servicio gRPC de salud, que incluye PostgreSQL: con la base caída el servicio responde `NOT_SERVING` en menos de un minuto y el contenedor pasa a `unhealthy` en un par de minutos, aunque Docker no lo reinicia por eso. Kafka, Redis y Keycloak no cuentan.
+
 ## Compilar
 
 ```
 ./mvnw verify
 ```
 
-Compila el monolito, genera las clases gRPC a partir de `proto/` y corre las pruebas. Las pruebas de migraciones usan Testcontainers; si no hay Docker disponible se omiten en lugar de fallar. Para armar solo el jar sin pruebas: `./mvnw -DskipTests package`.
+Compila el monolito, genera las clases gRPC a partir de `proto/` y corre las pruebas. El serializador Avro se descarga del repositorio Maven de Confluent. Las pruebas que necesitan PostgreSQL, Kafka o Redis usan Testcontainers; si no hay Docker disponible se omiten en lugar de fallar. Para armar solo el jar sin pruebas: `./mvnw -DskipTests package`.
 
 ## Ejecutar el monolito desde tu máquina
 
-Con la infraestructura arriba y el jar compilado, carga el `.env` y arranca:
+Levanta la infraestructura sin el monolito de Compose, para que no haya dos publicando los mismos eventos. Si ya estaba arriba, detenlo con `docker compose stop monolito`.
+
+```
+docker compose up -d postgres kafka kafka-topicos schema-registry esquemas-avro redis keycloak
+```
+
+Con el jar compilado, carga el `.env` y arranca:
 
 ```
 set -a
@@ -119,21 +148,89 @@ El monolito se conecta a PostgreSQL con estas variables:
 
 No dejes `POSTGRES_PUERTO` vacío en el `.env` al cargarlo: una variable vacía cuenta como definida y la conexión quedaría con un puerto en blanco.
 
-Si falta alguna de las obligatorias, el arranque se detiene con un mensaje como este:
+Si falta alguna de las obligatorias, el arranque se detiene con un registro cuyo mensaje dice cuál es:
 
 ```
 APPLICATION FAILED TO START
-
-Description:
-
+...
 Faltan variables de entorno obligatorias para conectar con PostgreSQL: POSTGRES_USUARIO
-
-Action:
-
+...
 Defina esas variables de entorno, por ejemplo cargando el archivo .env, y vuelva a arrancar.
 ```
 
 Al arrancar, el servidor gRPC queda escuchando en `127.0.0.1:9090` con el servicio de [Catálogo](#catálogo) y el de salud. Más detalles en `proto/README.md`.
+
+## Eventos y publicador de la Outbox
+
+Cada módulo guarda sus eventos en `<modulo>.outbox`, en la misma transacción que el cambio de negocio. El monolito tiene un solo publicador que cada segundo lee las filas pendientes, las convierte al esquema Avro de `avro/` y las envía a Kafka. Las decisiones están en [`docs/adr/ADR-006`](docs/adr/ADR-006-publicacion-de-eventos-con-relay-unico.md) y la lista de eventos en [`docs/catalogo-eventos.md`](docs/catalogo-eventos.md).
+
+- Hoy solo existe `notificaciones.outbox`. Las tablas de otros módulos se detectan solas (se revisa cada 30 segundos).
+- La clave del mensaje es el `reservaId`; los headers son `x-correlation-id` y `eventId`.
+- Los esquemas los registra `esquemas-avro` en el sujeto `<tópico>-value`; el publicador no registra nada.
+- El monolito arranca aunque Kafka o Schema Registry no respondan.
+
+### Estados de una fila
+
+| Estado | Cómo se ve | Qué pasa |
+|---|---|---|
+| Pendiente | `publicado_en` vacío | se publica en el siguiente ciclo |
+| Publicada | `publicado_en` con fecha | Kafka confirmó el envío |
+| Reintentando | `publicado_en` vacío y `ultimo_error` con la causa | falló el envío (Kafka o el registro caídos, sujeto sin registrar). Se reintenta **sin límite** y las filas siguientes de esa tabla esperan |
+| Abandonada | `ultimo_error` empieza con `Error permanente:` e `intentos` llegó al máximo | el contenido no cumple el esquema. No se reintenta y no frena a las demás |
+
+Para ver lo pendiente:
+
+```
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, tipo_evento, intentos, ultimo_error, creado_en FROM notificaciones.outbox WHERE publicado_en IS NULL ORDER BY creado_en"'
+```
+
+Una fila abandonada se vuelve a intentar poniendo `intentos` en cero, después de corregir su contenido:
+
+```sql
+UPDATE notificaciones.outbox SET intentos = 0, ultimo_error = NULL WHERE id = '<id>';
+```
+
+Para leer lo publicado en un tópico:
+
+```
+docker compose exec -e SCHEMA_REGISTRY_HEAP_OPTS="-Xms32m -Xmx160m" schema-registry \
+  kafka-avro-console-consumer --bootstrap-server kafka:9092 --topic boleto-emitido --from-beginning \
+  --formatter-property schema.registry.url=http://localhost:8081 \
+  --formatter-property print.key=true --formatter-property print.headers=true \
+  --formatter-property headers.deserializer=org.apache.kafka.common.serialization.StringDeserializer \
+  --key-deserializer org.apache.kafka.common.serialization.StringDeserializer
+```
+
+### Variables del publicador
+
+| Variable | Valor por defecto | Qué es |
+|---|---|---|
+| `TICKETERA_EVENTOS_SERVIDORES` | `127.0.0.1:<KAFKA_PUERTO>` (19092) | Servidores de Kafka |
+| `TICKETERA_EVENTOS_REGISTRO_URL` | `http://127.0.0.1:<SCHEMA_REGISTRY_PUERTO>` (18081) | Schema Registry |
+| `TICKETERA_EVENTOS_INTERVALO` | `1000ms` | Pausa entre un ciclo y el siguiente |
+| `TICKETERA_EVENTOS_LOTE` | `50` | Filas por tabla en cada ciclo |
+| `TICKETERA_EVENTOS_MAXIMO_INTENTOS` | `20` | Intentos antes de abandonar una fila con error permanente |
+| `TICKETERA_EVENTOS_REFRESCO_TABLAS` | `30s` | Cada cuánto se buscan tablas nuevas |
+| `TICKETERA_EVENTOS_TIEMPO_ENVIO` | `5s` | Espera máxima de un envío |
+
+No están en `.env.example` a propósito: **una variable definida y vacía reemplaza al valor por defecto** y el monolito no arranca. Agrégalas solo con un valor, y solo sirven al ejecutar fuera de Compose.
+
+## Notificaciones y esquemas de eventos
+
+`nucleo-operacion/` contiene Notificaciones: emite el boleto con su código QR, lo guarda en `notificaciones.boletos` y deja el evento `BoletoEmitido` en su Outbox. Todavía no tiene servicio gRPC ni quien lo llame; lo hará Órdenes.
+
+`avro/` tiene un esquema por evento. El contenedor `esquemas-avro` los registra en cada `docker compose up` sin crear versiones nuevas si no cambiaron, y el empaquetado copia los mismos archivos dentro del jar. Para registrarlos a mano: `docker compose run --rm esquemas-avro`.
+
+## Prueba de humo
+
+`scripts/prueba_humo.sh` comprueba, contra un monolito en marcha, la salud sin token, el rechazo sin token, la cartelera con los tres usuarios de prueba y el `x-correlation-id`. Sale con un código distinto de cero si algo falla.
+
+```
+./scripts/prueba_humo.sh
+MONOLITO_DIRECCION=127.0.0.1:9090 ./scripts/prueba_humo.sh
+```
+
+Por defecto usa `127.0.0.1:19090`, el monolito de Compose. Los tokens quedan en una carpeta temporal privada que se borra al terminar.
 
 ## Seguridad
 
@@ -150,7 +247,7 @@ Antes de levantar Keycloak, define en tu `.env` la variable `KEYCLOAK_CONTRASENA
 | `TICKETERA_SEGURIDAD_AUDIENCIA` | `ticketera-monolito` | Valor que debe contener `aud` |
 | `TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE` | `500ms` | Límite para conectar y para leer al pedir las llaves |
 
-`KEYCLOAK_PUERTO` vale `18180` si no se define. Para ejecutar el monolito en tu máquina no hace falta definir ninguna de las cuatro.
+`KEYCLOAK_PUERTO` vale `18180` si no se define. Para ejecutar el monolito en tu máquina no hace falta definir ninguna de las cuatro, y en Compose ya vienen puestas.
 
 El emisor y las llaves se configuran por separado porque pueden estar en direcciones distintas. El token lleva la dirección pública de Keycloak (`localhost`), pero un proceso que corra dentro de la red de Compose no llega a Keycloak por esa dirección y tiene que pedir las llaves a `keycloak:8080`:
 
@@ -255,7 +352,7 @@ Con `--guardar`, el access token queda en un archivo que solo tú puedes leer. L
 
 ### Llamar con grpcurl
 
-Con el monolito arrancado, el puerto de gRPC (9090) acepta llamadas. Como la reflexión está rechazada, se le indican los contratos con `-import-path` y `-proto`.
+Con el monolito arrancado, el puerto de gRPC acepta llamadas: `19090` en Compose y `9090` al ejecutarlo en tu máquina (los ejemplos usan este). Como la reflexión está rechazada, se le indican los contratos con `-import-path` y `-proto`.
 
 Salud, sin token:
 
@@ -394,7 +491,7 @@ Responde los tres eventos con cualquiera de los usuarios de prueba (`comprador1`
 
 ### Dirección y puerto de escucha
 
-El servidor gRPC escucha por defecto en `127.0.0.1:9090`, así que solo acepta llamadas de tu máquina. Se cambia con `SPRING_GRPC_SERVER_ADDRESS` y `SPRING_GRPC_SERVER_PORT`, cargadas igual que las demás variables:
+Fuera de Compose el servidor gRPC escucha por defecto en `127.0.0.1:9090`, así que solo acepta llamadas de tu máquina (en Compose se publica en `127.0.0.1:19090`). Se cambia con `SPRING_GRPC_SERVER_ADDRESS` y `SPRING_GRPC_SERVER_PORT`, cargadas igual que las demás variables:
 
 ```
 SPRING_GRPC_SERVER_ADDRESS=0.0.0.0 java -jar monolito/target/monolito-0.1.0-SNAPSHOT.jar
@@ -404,17 +501,44 @@ El servidor no usa TLS: al abrirlo a otras máquinas, los tokens viajan sin cifr
 
 ## Observabilidad, idempotencia y salud
 
-- Los registros salen en JSON, con `correlationId`. El cliente puede enviarlo en la metadata `x-correlation-id`.
-- La salud gRPC tiene dos servicios: `liveness` (el proceso responde) y `readiness` (además PostgreSQL).
-- Los consumidores de Kafka deduplican con Redis (`REDIS_HOST`, por defecto `127.0.0.1`; `REDIS_PUERTO`, por defecto `16379`).
+### Registros y correlación
+
+La consola escribe un objeto JSON por línea (formato `logstash` de Spring Boot). Cuando la línea pertenece a una llamada o a un evento lleva el campo `correlationId`. Por ejemplo, una llamada sin un token válido deja estas dos:
+
+```json
+{"@timestamp":"2026-12-10T23:44:45.267633184-06:00","@version":"1","message":"Llamada sin autenticar a ticketera.v1.CatalogoService/ListarEventos [MALFORMADO]","logger_name":"ticketera.plataforma.seguridad.InterceptorDeSeguridad","thread_name":"grpc-default-executor-0","level":"WARN","level_value":30000,"correlationId":"humo-sin-token-1500864"}
+{"@timestamp":"2026-12-10T23:44:45.333719981-06:00","@version":"1","message":"Llamada gRPC terminada","logger_name":"ticketera.plataforma.observabilidad.InterceptorDeCorrelacion","thread_name":"grpc-default-executor-0","level":"INFO","level_value":20000,"correlationId":"humo-sin-token-1500864","modulo":"catalogo","operacion":"ticketera.v1.CatalogoService/ListarEventos","resultado":"UNAUTHENTICATED","duracionMs":66}
+```
+
+- El id llega en la metadata `x-correlation-id`. Se acepta de 1 a 64 caracteres entre letras, números, `_`, `:` y `-`; si falta o no cumple, se genera un UUID.
+- Se devuelve en la respuesta, también cuando la llamada se rechaza.
+- Se guarda con el evento en la Outbox y viaja en el header `x-correlation-id` del mensaje Kafka.
+- La línea de cierre de cada llamada y las del publicador llevan `modulo`, `operacion` y `resultado`, y `duracionMs` cuando hay algo que medir.
+- Cada llamada gRPC que el servicio cierra escribe esa línea; si el servicio deja escapar una excepción, queda en su lugar un `ERROR` con la traza. Las de salud van en `DEBUG`, así que por defecto no se ven.
+- Cada evento publicado escribe otra con `tabla`, `topico`, `clave`, `eventId`, `particion` y `offset`, sin el contenido del evento.
+
+Para seguir un flujo, desde la llamada hasta la publicación de sus eventos, se filtra por su `correlationId`:
+
+```bash
+docker compose logs --no-log-prefix monolito | grep '"correlationId":"<id>"'
+```
+
+### Salud
+
+La salud gRPC tiene dos servicios: `liveness` (el proceso responde) y `readiness` (además PostgreSQL).
+
+### Idempotencia
+
+Los consumidores de Kafka que se agreguen deduplican con Redis (`REDIS_HOST`, por defecto `127.0.0.1`; `REDIS_PUERTO`, por defecto `16379`). Todavía no hay ninguno.
 
 Cómo usar estas piezas desde otro módulo: [docs/integracion-operacion.md](docs/integracion-operacion.md). Qué hacer cuando algo falla: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Pruebas contra el sistema en ejecución
 
-Con la infraestructura y el monolito arriba, y el `.env` presente. Usan Docker para `grpcurl` y `k6`.
+Con `docker compose up -d` (monolito en `127.0.0.1:19090`) y el `.env` presente. Usan Docker para `grpcurl` y `k6`; `GRPC_DIRECCION` cambia la dirección.
 
 ```
+./pruebas/sembrar_asientos.sh            # solo pruebas: copia los asientos de Catálogo al inventario si falta la semilla
 ./pruebas/flujo/flujo_compra.py          # flujo de compra; los servicios que no existan salen como BLOQUEADO
 ./pruebas/concurrencia/ejecutar.sh       # 200 solicitudes por el mismo asiento; guarda la evidencia en docs/evidencias/
 ./pruebas/concurrencia/completar_compra.py <carpeta>   # compra la reserva ganadora y verifica un solo boleto

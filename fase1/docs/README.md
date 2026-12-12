@@ -2,7 +2,7 @@
 
 Software Avanzado, USAC. Grupo 23. Variante de dominio: **estadio con asientos numerados**.
 
-> **Documento en construcción** (2026-12-10). Las secciones marcadas como *Pendiente* dependen de trabajo que aún no está integrado.
+> **Documento en construcción** (2026-12-11). Las secciones marcadas como *Pendiente* dependen de trabajo que aún no está integrado.
 
 ## Índice
 
@@ -29,11 +29,12 @@ Una ticketera tiene que resolver que muchas personas pidan el mismo asiento en e
 | Esqueleto, contratos `.proto`, infraestructura en Compose | En `develop` |
 | Seguridad con Keycloak (JWT y roles) | En `develop` |
 | Catálogo | En `develop` |
-| Notificaciones, esquemas Avro, idempotencia, correlación, salud | Implementado (Operación), pendiente de PR |
-| Inventario (dominio, casos de uso, persistencia) | Rama `feature/inventario-nucleo`, sin integrar; falta su servicio gRPC |
-| Órdenes y Pagos | Pendiente |
-| Publicador (relay) de la Outbox a Kafka | Pendiente |
-| Monolito como contenedor en Compose (Dockerfile) | Pendiente |
+| Notificaciones, esquemas Avro, idempotencia, correlación, salud | En `develop` |
+| Publicador (relay) de la Outbox a Kafka | En `develop` ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) |
+| Monolito en Compose: Dockerfile multi-stage y healthcheck de `readiness` | En `develop` |
+| Inventario, con su servicio gRPC y la expiración de reservas | Rama `feature/inventario-nucleo`, **sin fusionar** en `develop`. Probado integrado el 2026-12-11 |
+| Semilla de asientos del inventario | Pendiente (las pruebas usan [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh)) |
+| Órdenes (orquestador de la Saga) y Pagos | Pendiente |
 
 ## 3. Contexto y contenedores (C4)
 
@@ -47,7 +48,7 @@ Fuente editable de todos los diagramas: [diagramas-arquitectura-ticketera.drawio
 
 ![Diagrama C4 de contenedores](diagramas/C4-Contenedores.png)
 
-Las líneas punteadas son conexiones pendientes.
+Las líneas punteadas eran conexiones pendientes al dibujarlo. La publicación a Kafka y la serialización Avro ya funcionan con el publicador de la Outbox; hoy no hay ningún consumidor.
 
 ### Componentes del monolito
 
@@ -61,6 +62,8 @@ Ejemplo, el módulo Notificaciones:
 
 ![Arquitectura hexagonal del módulo Notificaciones](diagramas/Hexagonal-Notificaciones.png)
 
+El de Catálogo está en [hexagonal-catalogo.drawio](diagramas/hexagonal-catalogo.drawio).
+
 ## 5. Secuencia de compra y compensación
 
 *Propuesta de integración: Órdenes y Pagos todavía no están implementados.*
@@ -71,7 +74,7 @@ Ejemplo, el módulo Notificaciones:
 
 Seis eventos en Avro, registrados en Schema Registry al levantar Compose. Productores, consumidores, campos y convenciones en el [catálogo de eventos](catalogo-eventos.md).
 
-Cada evento se guarda en la Outbox del módulo en la misma transacción que el cambio de estado. Los consumidores deduplican con Redis y además aplican efectos idempotentes en PostgreSQL ([ADR-005](adr/ADR-005-idempotencia-de-consumidores.md)).
+Cada evento se guarda en la Outbox del módulo en la misma transacción que el cambio de estado. Un publicador único de Plataforma las recorre todas, convierte cada fila a Avro y la envía a Kafka con los headers `x-correlation-id` y `eventId`; la marca como publicada solo cuando el broker confirma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)). Los consumidores, cuando existan, deduplican con Redis y además aplican efectos idempotentes en PostgreSQL ([ADR-005](adr/ADR-005-idempotencia-de-consumidores.md)).
 
 ## 7. Observabilidad
 
@@ -79,31 +82,34 @@ Cada evento se guarda en la Outbox del módulo en la misma transacción que el c
 - **Correlación:** el `x-correlation-id` llega en la metadata gRPC (o se genera), se devuelve en la respuesta, se guarda en la Outbox y viaja como header de Kafka. Solo se aceptan hasta 64 caracteres `A-Z a-z 0-9 _ : -`; cualquier otro valor se reemplaza.
 - **Salud gRPC:** `liveness` (el proceso responde) y `readiness` (además PostgreSQL). Kafka, Redis y Keycloak quedan fuera a propósito.
 
-Ejemplo real:
+Ejemplo real de la prueba de concurrencia: la llamada ganadora y la publicación de su evento comparten el `correlationId`, que también llegó como header al mensaje de Kafka ([evidencia](evidencias/concurrencia/rafaga-20261211T164524Z/kafka.txt)).
 
 ```json
-{"@timestamp":"2026-12-10T19:12:15.55307177Z","@version":"1","message":"Llamada gRPC terminada","logger_name":"ticketera.plataforma.observabilidad.InterceptorDeCorrelacion","thread_name":"grpc-default-executor-54","level":"INFO","level_value":20000,"correlationId":"rafaga-20261210T191152Z-131","modulo":"inventario","operacion":"ticketera.v1.InventarioService/ReservarAsiento","resultado":"OK","duracionMs":2010}
+{"@timestamp":"2026-12-11T16:45:42.306418483Z","@version":"1","message":"Llamada gRPC terminada","logger_name":"ticketera.plataforma.observabilidad.InterceptorDeCorrelacion","thread_name":"grpc-default-executor-34","level":"INFO","level_value":20000,"correlationId":"rafaga-20261211T164524Z-112","modulo":"inventario","operacion":"ticketera.v1.InventarioService/ReservarAsiento","resultado":"OK","duracionMs":2161}
+{"@timestamp":"2026-12-11T16:45:46.027668052Z","@version":"1","message":"Evento publicado desde inventario.outbox en reserva-creada","logger_name":"ticketera.plataforma.outbox.PublicadorDeOutbox","thread_name":"publicador-outbox","level":"INFO","level_value":20000,"correlationId":"rafaga-20261211T164524Z-112","modulo":"inventario","operacion":"publicarEvento","resultado":"OK","tabla":"inventario.outbox","topico":"reserva-creada","clave":"b8be6005-3409-4752-9be6-bd528ba3e832","eventId":"111d40a4-3093-4e96-b1d0-a1d869710e20","particion":2,"offset":0,"duracionMs":2954}
 ```
 
 ## 8. Decisiones de arquitectura (ADR)
 
 | ADR | Tema | Responsable | Estado |
 |---|---|---|---|
-| 001 | Estilo de arquitectura (monolito modular hexagonal) | Plataforma | *Pendiente de redactar* |
-| 002 | Estrategia contra la sobreventa | Aplicación | Borrador en la rama `feature/inventario-nucleo` (`docs/adr/`): actualización condicional atómica más restricciones únicas |
+| [001](adr/ADR-001-estilo-de-arquitectura.md) | Estilo de arquitectura (monolito modular hexagonal) | Plataforma | Propuesto |
+| 002 | Estrategia contra la sobreventa | Aplicación | Propuesto, en la rama `feature/inventario-nucleo` (`fase1/docs/adr/ADR-002-estrategia-contra-sobreventa.md`): actualización condicional atómica más restricciones únicas |
 | 003 | Tipo de Saga | Aplicación | *Pendiente de redactar* |
 | [004](adr/ADR-004-extraccion-fase2.md) | Módulos a extraer en la Fase 2 | Conjunta | Propuesto |
 | [005](adr/ADR-005-idempotencia-de-consumidores.md) | Idempotencia de los consumidores | Operación | Propuesto |
+| [006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md) | Publicación de eventos con un publicador único sobre una Outbox por esquema | Plataforma | Propuesto |
 
 ## 9. Pruebas y evidencia
 
-| Prueba | Cómo se ejecuta | Resultado al 2026-12-10 |
+| Prueba | Cómo se ejecuta | Resultado |
 |---|---|---|
-| Automáticas | `./mvnw verify` | 144 pasan ([salida](evidencias/pruebas-automaticas.txt)) |
+| Automáticas | `./mvnw verify` | 184 pasan en `develop` con los cambios de Operación; 245 con Inventario integrado ([salida](evidencias/pruebas-automaticas.txt)) |
 | Eventos duplicados (Kafka, Redis, PostgreSQL reales) | `EventosDuplicadosTest` | Un solo boleto con duplicados, Redis vacío, Redis caído y 20 hilos |
-| 200 solicitudes por un asiento | `pruebas/concurrencia/ejecutar.sh` | Solo [ensayo](evidencias/ensayo-concurrencia/LEEME.md): 1 éxito, 199 rechazos. **Falta la corrida oficial** |
+| 200 solicitudes por un asiento | `pruebas/concurrencia/ejecutar.sh` | **Pasa** con Inventario integrado (2026-12-11): 1 éxito, 199 `FAILED_PRECONDITION`, 0 inesperadas, una reserva viva ([evidencia](evidencias/concurrencia/rafaga-20261211T164524Z/LEEME.md)). Repetirla cuando Inventario esté en `develop` |
 | Compra de la reserva ganadora: una venta y un boleto | `pruebas/concurrencia/completar_compra.py <carpeta>` | **Sin ejecutar:** necesita Órdenes y Pagos |
-| Flujo de compra con grpcurl | `pruebas/flujo/flujo_compra.py` | En `develop` más Operación: 5 casos pasan, 5 bloqueados, 2 omitidos. **Falta compra, rechazo, expiración, pago tardío y cobro o boleto duplicado** |
+| Flujo de compra con grpcurl | `pruebas/flujo/flujo_compra.py --con-expiracion` | Con Inventario integrado: 9 pasan (incluida la expiración a los 10 minutos), 0 fallan, 4 bloqueados por Órdenes, 2 omitidos por Pagos ([salida](evidencias/flujo/flujo-2026-12-11.txt)). **Falta compra, rechazo, pago tardío y cobro o boleto duplicado** |
+| Kafka detenido | [guía, sección 1](troubleshooting.md#1-kafka-detenido) | Evento retenido en la Outbox y publicado una sola vez al volver ([evidencia](evidencias/troubleshooting/kafka-outbox.txt)) |
 
 ## 10. Troubleshooting
 
@@ -111,7 +117,9 @@ Detección, diagnóstico, recuperación y verificación de cada falla en la [gu�
 
 ## 11. Conclusiones
 
-- Separar un esquema por módulo y comunicarlos solo por puertos permitió que cada bloque avanzara por separado: el núcleo de Inventario compiló dentro del monolito sin cambios en el ensayo de integración.
+- Separar un esquema por módulo y comunicarlos solo por puertos permitió que cada bloque avanzara por separado: al juntar Inventario con `develop`, el único conflicto fue una fila de una tabla del README, y las 245 pruebas pasaron sin tocar código.
+- Con un `UPDATE` condicional y un índice único parcial, 200 solicitudes simultáneas por el mismo asiento dejaron exactamente una reserva, sin que ningún error de infraestructura se contara como rechazo.
+- La Outbox hizo que una caída de Kafka solo atrase los eventos: la reserva se creó con Kafka detenido y su evento se publicó una sola vez al volver, con la misma correlación.
 - La protección contra duplicados y sobreventa tiene que vivir en PostgreSQL. Redis acelera el caso normal, pero las pruebas con Redis vacío y caído muestran que la corrección no depende de él.
 - Definir qué cuenta para la salud evita reinicios inútiles: con Kafka o Redis detenidos las consultas siguen funcionando.
 - *Pendiente:* conclusiones sobre la Saga y el flujo completo, cuando Órdenes y Pagos estén integrados.

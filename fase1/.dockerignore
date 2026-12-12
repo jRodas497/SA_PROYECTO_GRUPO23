@@ -1,0 +1,26 @@
+# Variables de entorno y llaves que no deben llegar a ninguna capa
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+
+# Salidas de compilación, historial y archivos de editores
+**/target
+**/.git
+**/.idea
+**/*.iml
+**/.vscode
+**/.classpath
+**/.project
+**/.settings
+
+# Carpetas y archivos que la compilación no necesita
+docs
+pruebas
+infra
+keycloak
+scripts
+**/*.md
+docker-compose.yml
