@@ -47,6 +47,8 @@ Abre `.env` y llena los datos de acceso, que vienen vacíos a propósito:
 
 Los puertos ya traen su valor por defecto; cámbialos solo si alguno está ocupado en tu máquina.
 
+`TICKETERA_PAGOS_MODO` elige cómo responde la pasarela de pagos simulada: `APROBAR` (por defecto), `RECHAZAR`, `RECHAZAR_FONDOS` o `APROBAR_TARDE`. Los detalles están en `nucleo-aplicacion/README.md`.
+
 Usa contraseñas **sin espacios** y sin caracteres como `$`, comillas (`"` o `'`) o `#`. Docker Compose y el shell los interpretan de forma especial y la contraseña llegaría cambiada.
 
 El archivo `.env` está en `.gitignore` y no se sube al repositorio.
@@ -107,7 +109,7 @@ docker compose logs -f monolito
 ./scripts/prueba_humo.sh
 ```
 
-Las direcciones internas (`postgres:5432`, `kafka:9092`, `http://schema-registry:8081`, `redis:6379`, las llaves en `keycloak:8080`) están fijas en `docker-compose.yml`. Del `.env` solo toma los datos de PostgreSQL, los puertos y `KEYCLOAK_HOSTNAME`: las variables `TICKETERA_...` que pongas ahí no llegan al contenedor.
+Las direcciones internas (`postgres:5432`, `kafka:9092`, `http://schema-registry:8081`, `redis:6379`, las llaves en `keycloak:8080`) están fijas en `docker-compose.yml`. Del `.env` solo toma los datos de PostgreSQL, los puertos, `KEYCLOAK_HOSTNAME` y `TICKETERA_PAGOS_MODO`: las demás variables `TICKETERA_...` que pongas ahí no llegan al contenedor.
 
 La comprobación de salud pregunta por `readiness` al servicio gRPC de salud, que incluye PostgreSQL: con la base caída el servicio responde `NOT_SERVING` en menos de un minuto y el contenedor pasa a `unhealthy` en un par de minutos, aunque Docker no lo reinicia por eso. Kafka, Redis y Keycloak no cuentan.
 

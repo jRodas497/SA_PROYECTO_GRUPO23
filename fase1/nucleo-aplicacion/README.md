@@ -1,8 +1,8 @@
 # Núcleo de Aplicación: Inventario, Órdenes y Pagos
 
-Módulo Maven del bloque de Aplicación (Integrante 2): dominio, casos de uso, puertos y adaptadores de persistencia, con sus pruebas. Hoy contiene **Inventario** (T09, T10 y T11) y el núcleo de **Órdenes** (T12): crear y consultar la orden de una reserva. Pagos (T13) y la Saga (T14) vienen después.
+Módulo Maven del bloque de Aplicación (Integrante 2): dominio, casos de uso, puertos y adaptadores de persistencia, con sus pruebas. Hoy contiene **Inventario** (T09, T10 y T11), el núcleo de **Órdenes** (T12), que crea y consulta la orden de una reserva, y **Pagos** (T13), una pasarela simulada que cobra órdenes. La Saga (T14), que une los tres, viene después.
 
-Sigue las convenciones del esqueleto: paquetes `dominio`, `aplicacion` y `adaptador` por módulo; migraciones en `src/main/resources/db/migration/<modulo>/`; los esquemas los crea la infraestructura. El monolito depende de este módulo, así que al arrancar aplica las migraciones de `inventario` y `ordenes`, y las reglas de ArchUnit revisan sus clases. Los adaptadores gRPC y la configuración de Spring de cada módulo están en el monolito (`ticketera.<modulo>.adaptador.grpc` y `ticketera.plataforma.configuracion`).
+Sigue las convenciones del esqueleto: paquetes `dominio`, `aplicacion` y `adaptador` por módulo; migraciones en `src/main/resources/db/migration/<modulo>/`; los esquemas los crea la infraestructura. El monolito depende de este módulo, así que al arrancar aplica las migraciones de `inventario`, `ordenes` y `pagos`, y las reglas de ArchUnit revisan sus clases. Los adaptadores gRPC y la configuración de Spring de cada módulo están en el monolito (`ticketera.<modulo>.adaptador.grpc` y `ticketera.plataforma.configuracion`).
 
 ## Cómo correr las pruebas
 
@@ -49,6 +49,20 @@ ticketera/ordenes/
 └── adaptador/
     ├── persistencia/           PostgreSQL con JdbcClient; OrdenCreada en ordenes.outbox
     └── inventario/             ReservasEnInventario: el puerto sobre GestionReservas, en el mismo proceso
+
+ticketera/pagos/
+├── dominio/
+│   ├── Pago                    APROBADO, RECHAZADO o PENDIENTE al cobrarse; REVERTIDO si la Saga lo compensa
+│   ├── ModoDeCobro             cómo responde la pasarela simulada: APROBAR, RECHAZAR, RECHAZAR_FONDOS, APROBAR_TARDE
+│   ├── MotivoRechazo           TARJETA_RECHAZADA o FONDOS_INSUFICIENTES
+│   ├── PagoAprobado, PagoRechazado   eventos de dominio
+│   └── ErrorPagos              errores de negocio con su motivo
+├── aplicacion/
+│   ├── CobrarOrden             un pago por orden; el resultado depende del modo
+│   ├── AprobarPagosTardios     tarea periódica que aprueba los pagos PENDIENTE cuya hora ya llegó
+│   ├── RevertirPago            puerto del orquestador para compensar un pago aprobado
+│   └── puertos/                RepositorioPagos, PublicadorEventos, Transacciones
+└── adaptador/persistencia/    PostgreSQL con JdbcClient; PagoAprobado y PagoRechazado en pagos.outbox
 ```
 
 El precio lo toma `PreciosEnCatalogo`, que está en el monolito porque es el único módulo Maven que ve a la vez Catálogo y Órdenes.
@@ -57,6 +71,7 @@ Migraciones:
 
 - `db/migration/inventario/V1__esquema_inventario.sql`: tablas `asientos_evento`, `reservas` y `outbox`.
 - `db/migration/ordenes/V1__esquema_ordenes.sql`: tablas `ordenes` y `outbox`.
+- `db/migration/pagos/V1__esquema_pagos.sql`: tablas `pagos` y `outbox`.
 
 Los esquemas los crea la infraestructura, igual que en el monolito.
 
@@ -74,17 +89,38 @@ Los esquemas los crea la infraestructura, igual que en el monolito.
 | El total no lo envía el cliente | `CrearOrden` lo toma de Catálogo por la zona de la reserva |
 | Una reserva u orden de otro comprador no se revela | `CrearOrden` y `ConsultarOrden` responden `NO_ENCONTRADO` |
 | Solo una orden COMPLETADA tiene boleto | `CHECK completada_con_boleto` y el constructor de `Orden` |
+| Una orden se cobra una sola vez, aunque `OrdenCreada` llegue repetida | `UNIQUE (orden_id)` con `INSERT ... ON CONFLICT DO NOTHING`; el repetido no vuelve a emitir eventos |
+| Un pago rechazado siempre dice por qué | `CHECK rechazado_con_motivo` y el constructor de `Pago` |
+| Un pago tardío se aprueba una sola vez | `UPDATE pagos ... WHERE estado = 'PENDIENTE'` y `PagoAprobado` en la misma transacción |
+| Solo se revierte un pago aprobado, y una vez | `UPDATE pagos ... WHERE estado = 'APROBADO'`; repetir la compensación responde otra vez `REVERTIDO` sin cambiar nada, y si no hubo pago aprobado responde `SIN_PAGO_APROBADO` |
 
 ## Puntos de integración con el resto del equipo
 
 | Qué | Estado | Cómo se conecta |
 |---|---|---|
 | Servicios gRPC | listos | `ServicioDeInventario` y `ServicioDeOrdenes` en el monolito; el `compradorId` es el `sub` de `ContextoDeSeguridad.principalActual()` |
-| Beans | listos | `ConfiguracionDeInventario` y `ConfiguracionDeOrdenes`, aparte de `RaizDeComposicion` |
+| Beans | listos | `ConfiguracionDeInventario`, `ConfiguracionDeOrdenes` y `ConfiguracionDePagos`, aparte de `RaizDeComposicion` |
 | Expiración de reservas | lista | `TareaDeExpiracion` cada 15 s |
-| Publicación de las Outbox | lista (Plataforma) | el publicador único encuentra `inventario.outbox` y `ordenes.outbox` por `information_schema` |
+| Pagos tardíos | lista | `TareaDePagosTardios` cada 5 s (`ticketera.pagos.intervalo-tardios`) |
+| Modo de la pasarela | listo | `TICKETERA_PAGOS_MODO` en Compose; ver abajo |
+| Publicación de las Outbox | lista (Plataforma) | el publicador único encuentra `inventario.outbox`, `ordenes.outbox` y `pagos.outbox` por `information_schema` |
 | Semilla del estadio | pendiente (Plataforma) | llamar a `InicializarAsientos.ejecutar(eventoId, asientos)`, que es idempotente. Para pruebas: `pruebas/sembrar_asientos.sh` |
-| Pagos y Saga | pendiente (T13 y T14) | Pagos cobra cada orden creada; el orquestador confirma la reserva con `GestionReservas` y pide el boleto con `EmitirBoleto` de Notificaciones |
+| Saga | pendiente (T14) | Pagos consumirá `orden-creada` y llamará a `CobrarOrden`; el orquestador confirma la reserva con `GestionReservas`, pide el boleto con `EmitirBoleto` de Notificaciones y compensa con `liberar` y `RevertirPago` |
+
+### Modos de la pasarela simulada
+
+| `TICKETERA_PAGOS_MODO` | Resultado del cobro | Evento |
+|---|---|---|
+| `APROBAR` (por defecto) | `APROBADO` | `PagoAprobado` en el momento |
+| `RECHAZAR` | `RECHAZADO` con `TARJETA_RECHAZADA` | `PagoRechazado` |
+| `RECHAZAR_FONDOS` | `RECHAZADO` con `FONDOS_INSUFICIENTES` | `PagoRechazado` |
+| `APROBAR_TARDE` | `PENDIENTE` hasta `ticketera.pagos.retraso-tardio` (10 min 30 s) | `PagoAprobado` cuando la tarea lo aprueba |
+
+`APROBAR_TARDE` sirve para el caso de pago tardío: la aprobación llega después de que la reserva venció a los 10 minutos, y la Saga tiene que compensar. El modo se lee al arrancar y queda en el registro (`Pasarela de pagos simulada`, con `modo` y `retrasoTardio`), así que cambiarlo requiere reiniciar el monolito:
+
+```bash
+TICKETERA_PAGOS_MODO=APROBAR_TARDE docker compose up -d monolito
+```
 
 ## Consultas útiles para diagnóstico
 
@@ -102,4 +138,11 @@ SELECT tipo_evento, count(*) FROM inventario.outbox WHERE publicado_en IS NULL G
 -- La orden de una reserva y si su OrdenCreada ya se publicó
 SELECT orden_id, estado, total_centavos, moneda FROM ordenes.ordenes WHERE reserva_id = :r;
 SELECT tipo_evento, publicado_en IS NOT NULL AS publicado, intentos FROM ordenes.outbox WHERE clave = :r;
+
+-- El pago de una orden y sus eventos
+SELECT estado, motivo, aprobar_en FROM pagos.pagos WHERE orden_id = :o;
+SELECT tipo_evento, publicado_en IS NOT NULL AS publicado FROM pagos.outbox WHERE payload->>'ordenId' = :o;
+
+-- Pagos tardíos que la tarea todavía no aprobó aunque ya les tocaba (debería ser 0 o casi 0)
+SELECT count(*) FROM pagos.pagos WHERE estado = 'PENDIENTE' AND aprobar_en <= now();
 ```

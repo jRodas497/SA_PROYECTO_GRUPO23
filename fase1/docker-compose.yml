@@ -202,6 +202,8 @@ services:
       TICKETERA_EVENTOS_REGISTRO_URL: http://schema-registry:8081
       REDIS_HOST: redis
       REDIS_PUERTO: "6379"
+      # Pasarela de pagos simulada: APROBAR, RECHAZAR, RECHAZAR_FONDOS o APROBAR_TARDE
+      TICKETERA_PAGOS_MODO: ${TICKETERA_PAGOS_MODO:-APROBAR}
     ports:
       - "127.0.0.1:${MONOLITO_PUERTO:-19090}:9090"
     # La sonda consulta readiness en el servicio de salud gRPC, que no exige token
