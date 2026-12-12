@@ -2,7 +2,7 @@
 
 Los esquemas están en [`../avro/`](../avro/), en el espacio de nombres `ticketera.eventos.v1`.
 
-**Estado:** los seis esquemas se registran solos con `docker compose up`, y el publicador único de Plataforma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) lleva a Kafka lo que dejan las Outbox. Los seis productores existen. Órdenes consume `pago-aprobado`, `pago-rechazado` y `reserva-expirada` con el grupo `ordenes-saga` (rama `feature/ordenes-saga`); los demás consumidores de la tabla no están implementados, porque la Saga no los necesita.
+**Estado:** los seis esquemas se registran solos con `docker compose up`, y el publicador único de Plataforma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) lleva a Kafka lo que dejan las Outbox. Los seis productores existen. Órdenes consume `pago-aprobado`, `pago-rechazado` y `reserva-expirada` con el grupo `ordenes-saga` ([ADR-003](adr/ADR-003-saga-orquestada.md)); los demás consumidores de la tabla no están implementados, porque la Saga no los necesita.
 
 La Saga es **orquestada**: el coordinador vive en Órdenes, da cada orden por un puerto y recibe los resultados. Ningún módulo inicia un paso de la compra por haber visto un evento de otro.
 

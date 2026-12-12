@@ -77,7 +77,7 @@ Algunas piezas de Órdenes están en el monolito, porque es el único módulo Ma
 
 ## La Saga de compra
 
-El orquestador vive en Órdenes y da cada orden por un puerto en el mismo proceso. Las respuestas que pueden tardar, el resultado del cobro y el vencimiento de la reserva, llegan como eventos de Kafka:
+El orquestador vive en Órdenes y da cada orden por un puerto en el mismo proceso. Las respuestas que pueden tardar, el resultado del cobro y el vencimiento de la reserva, llegan como eventos de Kafka. Por qué se decidió así, las alternativas descartadas y la evidencia están en el [ADR-003](../docs/adr/ADR-003-saga-orquestada.md).
 
 ```
 CrearOrden ─▶ PENDIENTE_PAGO ──(tarea, cada 1 s)──▶ Pagos.cobrar

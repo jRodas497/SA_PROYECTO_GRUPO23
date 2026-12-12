@@ -32,9 +32,9 @@ Una ticketera tiene que resolver que muchas personas pidan el mismo asiento en e
 | Notificaciones, esquemas Avro, idempotencia, correlación, salud | En `develop` |
 | Publicador (relay) de la Outbox a Kafka | En `develop` ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) |
 | Monolito en Compose: Dockerfile multi-stage y healthcheck de `readiness` | En `develop` |
-| Inventario, con su servicio gRPC y la expiración de reservas | Rama `feature/inventario-nucleo`, **sin fusionar** en `develop`. Probado integrado el 2026-12-11 |
+| Inventario, con su servicio gRPC y la expiración de reservas | En `develop` ([ADR-002](adr/ADR-002-estrategia-contra-sobreventa.md)) |
 | Semilla de asientos del inventario | Pendiente (las pruebas usan [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh)) |
-| Órdenes (orquestador de la Saga) y Pagos | Pendiente |
+| Órdenes (orquestador de la Saga) y Pagos con su pasarela simulada | En `develop` ([ADR-003](adr/ADR-003-saga-orquestada.md)) |
 
 ## 3. Contexto y contenedores (C4)
 
@@ -48,7 +48,7 @@ Fuente editable de todos los diagramas: [diagramas-arquitectura-ticketera.drawio
 
 ![Diagrama C4 de contenedores](diagramas/C4-Contenedores.png)
 
-Las líneas punteadas eran conexiones pendientes al dibujarlo. La publicación a Kafka y la serialización Avro ya funcionan con el publicador de la Outbox; hoy no hay ningún consumidor.
+Las líneas punteadas eran conexiones pendientes al dibujarlo. La publicación a Kafka y la serialización Avro ya funcionan con el publicador de la Outbox. El único consumidor es el orquestador de la Saga en Órdenes, que escucha `pago-aprobado`, `pago-rechazado` y `reserva-expirada` ([ADR-003](adr/ADR-003-saga-orquestada.md)).
 
 ### Componentes del monolito
 
@@ -66,7 +66,7 @@ El de Catálogo está en [hexagonal-catalogo.drawio](diagramas/hexagonal-catalog
 
 ## 5. Secuencia de compra y compensación
 
-*Propuesta de integración: Órdenes y Pagos todavía no están implementados.*
+El diagrama muestra los tres caminos de la compra. En el código, el cobro lo pide una tarea y su resultado llega por Kafka (`pago-aprobado` o `pago-rechazado`); la compensación revierte el pago y además libera la reserva. Los estados, los disparadores y la secuencia con Kafka están en el [ADR-003](adr/ADR-003-saga-orquestada.md).
 
 ![Secuencia de compra y compensación](diagramas/Secuencia-compra.png)
 
@@ -74,7 +74,7 @@ El de Catálogo está en [hexagonal-catalogo.drawio](diagramas/hexagonal-catalog
 
 Seis eventos en Avro, registrados en Schema Registry al levantar Compose. Productores, consumidores, campos y convenciones en el [catálogo de eventos](catalogo-eventos.md).
 
-Cada evento se guarda en la Outbox del módulo en la misma transacción que el cambio de estado. Un publicador único de Plataforma las recorre todas, convierte cada fila a Avro y la envía a Kafka con los headers `x-correlation-id` y `eventId`; la marca como publicada solo cuando el broker confirma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)). Los consumidores, cuando existan, deduplican con Redis y además aplican efectos idempotentes en PostgreSQL ([ADR-005](adr/ADR-005-idempotencia-de-consumidores.md)).
+Cada evento se guarda en la Outbox del módulo en la misma transacción que el cambio de estado. Un publicador único de Plataforma las recorre todas, convierte cada fila a Avro y la envía a Kafka con los headers `x-correlation-id` y `eventId`; la marca como publicada solo cuando el broker confirma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)). Los consumidores deduplican con Redis y además aplican efectos idempotentes en PostgreSQL ([ADR-005](adr/ADR-005-idempotencia-de-consumidores.md)). El de la Saga es el grupo `ordenes-saga`, que da cada paso con un `UPDATE` condicionado ([ADR-003](adr/ADR-003-saga-orquestada.md)).
 
 ## 7. Observabilidad
 
@@ -94,8 +94,8 @@ Ejemplo real de la prueba de concurrencia: la llamada ganadora y la publicación
 | ADR | Tema | Responsable | Estado |
 |---|---|---|---|
 | [001](adr/ADR-001-estilo-de-arquitectura.md) | Estilo de arquitectura (monolito modular hexagonal) | Plataforma | Propuesto |
-| 002 | Estrategia contra la sobreventa | Aplicación | Propuesto, en la rama `feature/inventario-nucleo` (`fase1/docs/adr/ADR-002-estrategia-contra-sobreventa.md`): actualización condicional atómica más restricciones únicas |
-| 003 | Tipo de Saga | Aplicación | *Pendiente de redactar* |
+| [002](adr/ADR-002-estrategia-contra-sobreventa.md) | Estrategia contra la sobreventa (actualización condicional atómica más restricciones únicas) | Aplicación | Propuesto |
+| [003](adr/ADR-003-saga-orquestada.md) | Tipo de Saga (orquestada desde Órdenes, con el estado de cada paso en PostgreSQL) | Aplicación | Propuesto |
 | [004](adr/ADR-004-extraccion-fase2.md) | Módulos a extraer en la Fase 2 | Conjunta | Propuesto |
 | [005](adr/ADR-005-idempotencia-de-consumidores.md) | Idempotencia de los consumidores | Operación | Propuesto |
 | [006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md) | Publicación de eventos con un publicador único sobre una Outbox por esquema | Plataforma | Propuesto |
