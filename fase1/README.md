@@ -47,6 +47,8 @@ Abre `.env` y llena los datos de acceso, que vienen vacíos a propósito:
 
 Los puertos ya traen su valor por defecto; cámbialos solo si alguno está ocupado en tu máquina.
 
+`TICKETERA_PAGOS_MODO` elige cómo responde la pasarela de pagos simulada: `APROBAR` (por defecto), `RECHAZAR`, `RECHAZAR_FONDOS` o `APROBAR_TARDE`. Los detalles están en `nucleo-aplicacion/README.md`.
+
 Usa contraseñas **sin espacios** y sin caracteres como `$`, comillas (`"` o `'`) o `#`. Docker Compose y el shell los interpretan de forma especial y la contraseña llegaría cambiada.
 
 El archivo `.env` está en `.gitignore` y no se sube al repositorio.
@@ -107,7 +109,7 @@ docker compose logs -f monolito
 ./scripts/prueba_humo.sh
 ```
 
-Las direcciones internas (`postgres:5432`, `kafka:9092`, `http://schema-registry:8081`, `redis:6379`, las llaves en `keycloak:8080`) están fijas en `docker-compose.yml`. Del `.env` solo toma los datos de PostgreSQL, los puertos y `KEYCLOAK_HOSTNAME`: las variables `TICKETERA_...` que pongas ahí no llegan al contenedor.
+Las direcciones internas (`postgres:5432`, `kafka:9092`, `http://schema-registry:8081`, `redis:6379`, las llaves en `keycloak:8080`) están fijas en `docker-compose.yml`. Del `.env` solo toma los datos de PostgreSQL, los puertos, `KEYCLOAK_HOSTNAME` y `TICKETERA_PAGOS_MODO`: las demás variables `TICKETERA_...` que pongas ahí no llegan al contenedor.
 
 La comprobación de salud pregunta por `readiness` al servicio gRPC de salud, que incluye PostgreSQL: con la base caída el servicio responde `NOT_SERVING` en menos de un minuto y el contenedor pasa a `unhealthy` en un par de minutos, aunque Docker no lo reinicia por eso. Kafka, Redis y Keycloak no cuentan.
 
@@ -381,6 +383,24 @@ grpcurl -plaintext -import-path proto -proto inventario.proto \
 ```
 
 El mismo `ReservarAsiento` con el token de `organizador1` responde `PERMISSION_DENIED`. En los errores, `grpcurl` muestra el detalle `ErrorInfo` codificado en base64 porque no tiene su definición. El token vence a los 5 minutos: si empiezas a recibir `UNAUTHENTICATED`, pide otro.
+
+Crear la orden de esa reserva y consultarla. Repetir `CrearOrden` con la misma reserva devuelve la misma orden; el total lo pone Catálogo según la zona del asiento:
+
+```
+grpcurl -plaintext -import-path proto -proto ordenes.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  -d '{"reserva_id": "<reserva>", "clave_idempotencia": "<uuid>"}' \
+  127.0.0.1:9090 ticketera.v1.OrdenesService/CrearOrden
+
+grpcurl -plaintext -import-path proto -proto ordenes.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  -d '{"orden_id": "<orden>"}' \
+  127.0.0.1:9090 ticketera.v1.OrdenesService/ConsultarOrden
+```
+
+Con una reserva vencida, `CrearOrden` responde `FAILED_PRECONDITION` (`RESERVA_NO_VIGENTE`); la orden de otro comprador responde `NOT_FOUND`.
+
+Con Pagos en `APROBAR`, la Saga completa la orden en uno o dos segundos: `ConsultarOrden` pasa a `ESTADO_ORDEN_COMPLETADA` con `boletoId` y `codigoQr`. Cómo avanza y cómo se compensa está en `nucleo-aplicacion/README.md`, sección "La Saga de compra".
 
 ### Simular fallas
 

@@ -1,0 +1,48 @@
+Registros del monolito desde docker start (2026-12-12T04:41:57.559Z) de las órdenes detenidas,
+buscados por ordenId o por su correlationId:
+@timestamp=2026-12-12T04:42:15.452842797Z level=INFO message=Paso de la Saga desde una tarea operacion=retomarDetenidas resultado=COMPLETADA ordenId=fc2d646b-31ac-4af4-9469-e11a52246a17 correlationId=8a3e30fc-4b61-4493-80b2-c5dde3ec6235
+@timestamp=2026-12-12T04:42:15.794698673Z level=INFO message=Evento publicado desde notificaciones.outbox en boleto-emitido operacion=publicarEvento topico=boleto-emitido resultado=OK eventId=c1c13c69-9034-4f28-9988-cc843550e7e5 correlationId=8a3e30fc-4b61-4493-80b2-c5dde3ec6235
+@timestamp=2026-12-12T04:42:21.855794655Z level=INFO message=Evento de la Saga atendido operacion=saga topico=pago-aprobado resultado=COMPLETADA eventId=cef02355-5add-44d0-b62b-d8c5834782a4 correlationId=8a3e30fc-4b61-4493-80b2-c5dde3ec6235
+@timestamp=2026-12-12T04:42:21.856396119Z level=INFO message=Evento revisado resultado=PROCESADO eventId=cef02355-5add-44d0-b62b-d8c5834782a4 correlationId=8a3e30fc-4b61-4493-80b2-c5dde3ec6235
+
+Todos los registros JSON desde el arranque, por mensaje y operación:
+  18  Evento publicado desde notificaciones.outbox en boleto-emitido [publicarEvento]
+  13  Evento revisado [-]
+  12  Evento de la Saga atendido [saga]
+   5  Database: jdbc:postgresql://postgres:5432/ticketera (PostgreSQL 18.7) [-]
+   3  Outbox de notificaciones: sin pendientes [revisarOutbox]
+   1  Starting Aplicacion v0.1.0-SNAPSHOT using Java 21.0.10 with PID 1 (/app/app.jar started by nonroot in /app) [-]
+   1  No active profile set, falling back to 1 default profile: "default" [-]
+   1  Multiple Spring Data modules found, entering strict repository configuration mode [-]
+   1  Bootstrapping Spring Data Redis repositories in DEFAULT mode. [-]
+   1  Finished Spring Data repository scanning in 13 ms. Found 0 Redis repository interfaces. [-]
+   1  HikariPool-1 - Starting... [-]
+   1  HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@5d508d22 [-]
+   1  HikariPool-1 - Start completed. [-]
+   1  Successfully validated 2 migrations (execution time 00:00.028s) [-]
+   1  Current version of schema "catalogo": 2 [-]
+   1  Schema "catalogo" is up to date. No migration necessary. [-]
+   1  Successfully validated 1 migration (execution time 00:00.004s) [-]
+   1  Current version of schema "inventario": 1 [-]
+   1  Schema "inventario" is up to date. No migration necessary. [-]
+   1  Successfully validated 2 migrations (execution time 00:00.004s) [-]
+   1  Current version of schema "ordenes": 2 [-]
+   1  Schema "ordenes" is up to date. No migration necessary. [-]
+   1  Successfully validated 1 migration (execution time 00:00.003s) [-]
+   1  Current version of schema "pagos": 1 [-]
+   1  Schema "pagos" is up to date. No migration necessary. [-]
+   1  Successfully validated 1 migration (execution time 00:00.002s) [-]
+   1  Current version of schema "notificaciones": 1 [-]
+   1  Schema "notificaciones" is up to date. No migration necessary. [-]
+   1  Pasarela de pagos simulada [-]
+   1  Registered gRPC service: ticketera.v1.InventarioService [-]
+   1  Registered gRPC service: ticketera.v1.OrdenesService [-]
+   1  Registered gRPC service: ticketera.v1.CatalogoService [-]
+   1  Registered gRPC service: grpc.reflection.v1.ServerReflection [-]
+   1  Registered gRPC service: grpc.health.v1.Health [-]
+   1  gRPC Server started, listening on address: [/[0:0:0:0:0:0:0:0]:9090], port: 9090 [-]
+   1  Started Aplicacion in 2.579 seconds (process running for 2.85) [-]
+   1  Outbox de notificaciones: 6 pendientes, el más antiguo de hace 24 s [revisarOutbox]
+   1  Paso de la Saga desde una tarea [retomarDetenidas]
+   1  Outbox de notificaciones: 1 pendientes, el más antiguo de hace 0 s [revisarOutbox]
+   1  Outbox de notificaciones: 11 pendientes, el más antiguo de hace 0 s [revisarOutbox]

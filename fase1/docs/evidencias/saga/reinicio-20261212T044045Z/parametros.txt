@@ -1,0 +1,9 @@
+corrida:      reinicio-20261212T044045Z
+commit:       3591bfe
+comando:      pruebas/saga/reinicio_a_mitad.py 20
+compras:      20 simultáneas, cada una con su asiento, su reserva y su clave de idempotencia
+usuario:      comprador1 (JWT de Keycloak; el token no se guarda)
+evento:       28034012-fc1d-45dd-b034-1b324758f0dc
+pasarela:     APROBAR
+caída:        SIGKILL al contenedor del monolito en cuanto 2 órdenes de la corrida dejan PENDIENTE_PAGO
+abajo:        20 s, luego docker start

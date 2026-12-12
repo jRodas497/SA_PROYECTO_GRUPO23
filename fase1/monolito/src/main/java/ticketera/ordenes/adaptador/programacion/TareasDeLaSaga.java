@@ -1,0 +1,98 @@
+package ticketera.ordenes.adaptador.programacion;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import ticketera.ordenes.aplicacion.OrquestadorDeCompra;
+import ticketera.ordenes.dominio.EstadoOrden;
+import ticketera.ordenes.dominio.Orden;
+import ticketera.plataforma.observabilidad.Correlacion;
+
+/**
+ * TareasDeLaSaga mueve lo que no llega por un evento:
+ *
+ * <ul>
+ *   <li>pedirCobros, cada segundo: pide a Pagos el cobro de las órdenes nuevas.</li>
+ *   <li>retomarDetenidas, cada 15 s: retoma las órdenes que quedaron en un paso intermedio, por ejemplo porque el
+ *       monolito se reinició a la mitad o porque Inventario o Notificaciones fallaron.</li>
+ * </ul>
+ *
+ * <p>Cada orden se trabaja con el id de correlación de la petición CrearOrden, y la falla de una no detiene a las demás.
+ */
+public class TareasDeLaSaga {
+
+    /** LOTE es cuántas órdenes atiende cada pasada como máximo */
+    private static final int LOTE = 50;
+
+    /** LOG registra cada cobro pedido, cada orden retomada y las fallas */
+    private static final Logger LOG = LoggerFactory.getLogger(TareasDeLaSaga.class);
+
+    private final OrquestadorDeCompra saga;
+    private final Duration detenidaTras;
+
+    /**
+     * @param detenidaTras cuánto tiempo sin cambios hace falta para considerar detenida una orden; menos que eso puede
+     *     ser un consumidor que la está trabajando
+     */
+    public TareasDeLaSaga(OrquestadorDeCompra saga, Duration detenidaTras) {
+        this.saga = saga;
+        this.detenidaTras = detenidaTras;
+    }
+
+    /** pedirCobros pide el cobro de cada orden nueva; el resultado llega después por pago-aprobado o pago-rechazado */
+    @Scheduled(initialDelayString = "${ticketera.ordenes.saga.intervalo-cobros:PT1S}",
+            fixedDelayString = "${ticketera.ordenes.saga.intervalo-cobros:PT1S}")
+    public void pedirCobros() {
+        for (Orden orden : leer("pedirCobros", () -> saga.pendientesDeCobro(LOTE))) {
+            conCorrelacion(orden, "pedirCobros", () -> {
+                saga.solicitarCobro(orden);
+                return "COBRO_PEDIDO";
+            });
+        }
+    }
+
+    /** retomarDetenidas avanza cada orden detenida desde el paso que tiene guardado */
+    @Scheduled(initialDelayString = "${ticketera.ordenes.saga.intervalo-recuperacion:PT15S}",
+            fixedDelayString = "${ticketera.ordenes.saga.intervalo-recuperacion:PT15S}")
+    public void retomarDetenidas() {
+        for (Orden orden : leer("retomarDetenidas", () -> saga.detenidas(detenidaTras, LOTE))) {
+            conCorrelacion(orden, "retomarDetenidas",
+                    () -> saga.avanzar(orden.ordenId()).map(EstadoOrden::name).orElse("SIN_ORDEN"));
+        }
+    }
+
+    /** leer consulta las órdenes pendientes; si la base no responde, lo registra y espera a la pasada siguiente */
+    private static List<Orden> leer(String operacion, Supplier<List<Orden>> consulta) {
+        try {
+            return consulta.get();
+        } catch (RuntimeException falla) {
+            LOG.atError().addKeyValue("modulo", "ordenes").addKeyValue("operacion", operacion)
+                    .setCause(falla).log("No se pudieron leer las órdenes de la Saga");
+            return List.of();
+        }
+    }
+
+    /** conCorrelacion trabaja la orden con la correlación de su compra y registra el resultado o la falla */
+    private void conCorrelacion(Orden orden, String operacion, Supplier<String> trabajo) {
+        Optional<String> correlacion = Optional.empty();
+        try {
+            correlacion = saga.correlacionDe(orden.ordenId());
+        } catch (RuntimeException sinCorrelacion) {
+            // se trabaja con una correlación nueva
+        }
+        try (Correlacion.Ambito ambito = Correlacion.abrir(Correlacion.normalizar(correlacion.orElse(null)))) {
+            String resultado = trabajo.get();
+            LOG.atInfo().addKeyValue("modulo", "ordenes").addKeyValue("operacion", operacion)
+                    .addKeyValue("ordenId", orden.ordenId()).addKeyValue("resultado", resultado)
+                    .log("Paso de la Saga desde una tarea");
+        } catch (RuntimeException falla) {
+            LOG.atError().addKeyValue("modulo", "ordenes").addKeyValue("operacion", operacion)
+                    .addKeyValue("ordenId", orden.ordenId()).addKeyValue("resultado", "REINTENTO")
+                    .setCause(falla).log("Falló un paso de la Saga; la pasada siguiente lo reintenta");
+        }
+    }
+}
