@@ -321,6 +321,8 @@ Keycloak importa el realm `ticketera` desde `keycloak/import/ticketera-realm.jso
 
 Los tres usan la contraseña de `KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA`. Escríbela con los mismos cuidados que las demás contraseñas y sin barra invertida (`\`).
 
+El realm no guarda la contraseña: tiene el marcador `${KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA}`, y Compose le pasa esa variable al contenedor de Keycloak. Al importar, Keycloak reemplaza los marcadores `${VARIABLE}` por el valor de la variable de entorno (ver "Using Environment Variables within the Realm Configuration Files" en https://www.keycloak.org/server/importExport). El archivo se llama `ticketera-realm.json`, como exige la convención `<realm>-realm.json` de la importación al arrancar.
+
 El cliente `ticketera-web` es público y solo permite código de autorización con PKCE (S256), que es obligatorio; el inicio de sesión enviando usuario y contraseña al endpoint de tokens está desactivado.
 
 **Keycloak no vuelve a importar un realm que ya existe.** Un cambio en el archivo del realm o en la contraseña de prueba no se aplica solo. Hay dos formas de reimportar.
@@ -558,7 +560,7 @@ Cómo usar estas piezas desde otro módulo: [docs/integracion-operacion.md](docs
 Con `docker compose up -d` (monolito en `127.0.0.1:19090`) y el `.env` presente. Usan Docker para `grpcurl` y `k6`; `GRPC_DIRECCION` cambia la dirección.
 
 ```
-./pruebas/sembrar_asientos.sh            # solo pruebas: copia los asientos de Catálogo al inventario si falta la semilla
+./pruebas/sembrar_asientos.sh            # opcional: el monolito ya siembra al arrancar; respaldo manual de la semilla
 ./pruebas/flujo/flujo_compra.py          # flujo de compra; los servicios que no existan salen como BLOQUEADO
 ./pruebas/concurrencia/ejecutar.sh       # 200 solicitudes por el mismo asiento; guarda la evidencia en docs/evidencias/
 ./pruebas/concurrencia/completar_compra.py <carpeta>   # compra la reserva ganadora y verifica un solo boleto
