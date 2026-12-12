@@ -16,3 +16,6 @@ nbproject/
 
 # Archivos de Visual Studio Code
 .vscode/
+
+# Cache de python
+__pycache__/
