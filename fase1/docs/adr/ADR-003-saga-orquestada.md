@@ -1,6 +1,6 @@
 # ADR-003: Saga orquestada desde Órdenes para la compra
 
-- **Estado:** propuesto (Aplicación, pendiente de revisión del equipo)
+- **Estado:** aceptado (revisado por el equipo el 2026-12-12)
 - **Fecha:** 2026-12-11
 - **Responsable:** Integrante 2 (Aplicación)
 - **Tareas:** T12, T13, T14 y T16
@@ -250,6 +250,6 @@ FROM ordenes.saga_pasos WHERE orden_id = '<orden>' ORDER BY id;
   - Con varias instancias del monolito, las tareas corren en todas. El `UPDATE` condicionado y el `UNIQUE (orden_id)` de Pagos mantienen el resultado correcto, pero se repite trabajo.
 - **Para la Fase 2:** los puertos pasan a ser clientes gRPC o comandos por Kafka. El orquestador, los estados y `saga_pasos` no cambian, y como cada llamada ya es idempotente, se puede reintentar por red.
 
-## Pendiente
+## Seguimiento
 
-- La revisión del equipo antes de marcarlo como aceptado.
+- Revisado y aceptado por el equipo el 2026-12-12.

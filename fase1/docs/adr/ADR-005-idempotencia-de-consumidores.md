@@ -1,6 +1,6 @@
 # ADR-005: Idempotencia de los consumidores
 
-- **Estado:** propuesto (Operación). Falta acordar los TTL con el equipo.
+- **Estado:** aceptado (revisado por el equipo el 2026-12-12). TTL acordados: 30 s para `EN_PROCESO` y 7 días para `PROCESADO`, configurables en `ticketera.idempotencia`.
 - **Fecha:** 2026-12-10
 
 ## Contexto

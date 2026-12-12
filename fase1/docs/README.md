@@ -33,7 +33,7 @@ Una ticketera tiene que resolver que muchas personas pidan el mismo asiento en e
 | Publicador (relay) de la Outbox a Kafka | En `develop` ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) |
 | Monolito en Compose: Dockerfile multi-stage y healthcheck de `readiness` | En `develop` |
 | Inventario, con su servicio gRPC y la expiración de reservas | En `develop` ([ADR-002](adr/ADR-002-estrategia-contra-sobreventa.md)) |
-| Semilla de asientos del inventario | Pendiente (las pruebas usan [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh)) |
+| Semilla de asientos del inventario | En `develop`: el monolito copia los asientos de Catálogo al inventario en cada arranque (`SemillaDeInventario`) |
 | Órdenes (orquestador de la Saga) y Pagos con su pasarela simulada | En `develop` ([ADR-003](adr/ADR-003-saga-orquestada.md)) |
 
 ## 3. Contexto y contenedores (C4)
@@ -93,12 +93,12 @@ Ejemplo real de la prueba de concurrencia: la llamada ganadora y la publicación
 
 | ADR | Tema | Responsable | Estado |
 |---|---|---|---|
-| [001](adr/ADR-001-estilo-de-arquitectura.md) | Estilo de arquitectura (monolito modular hexagonal) | Plataforma | Propuesto |
-| [002](adr/ADR-002-estrategia-contra-sobreventa.md) | Estrategia contra la sobreventa (actualización condicional atómica más restricciones únicas) | Aplicación | Propuesto |
-| [003](adr/ADR-003-saga-orquestada.md) | Tipo de Saga (orquestada desde Órdenes, con el estado de cada paso en PostgreSQL) | Aplicación | Propuesto |
-| [004](adr/ADR-004-extraccion-fase2.md) | Módulos a extraer en la Fase 2 | Conjunta | Propuesto |
-| [005](adr/ADR-005-idempotencia-de-consumidores.md) | Idempotencia de los consumidores | Operación | Propuesto |
-| [006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md) | Publicación de eventos con un publicador único sobre una Outbox por esquema | Plataforma | Propuesto |
+| [001](adr/ADR-001-estilo-de-arquitectura.md) | Estilo de arquitectura (monolito modular hexagonal) | Plataforma | Aceptado |
+| [002](adr/ADR-002-estrategia-contra-sobreventa.md) | Estrategia contra la sobreventa (actualización condicional atómica más restricciones únicas) | Aplicación | Aceptado |
+| [003](adr/ADR-003-saga-orquestada.md) | Tipo de Saga (orquestada desde Órdenes, con el estado de cada paso en PostgreSQL) | Aplicación | Aceptado |
+| [004](adr/ADR-004-extraccion-fase2.md) | Módulos a extraer en la Fase 2 | Conjunta | Aceptado |
+| [005](adr/ADR-005-idempotencia-de-consumidores.md) | Idempotencia de los consumidores | Operación | Aceptado |
+| [006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md) | Publicación de eventos con un publicador único sobre una Outbox por esquema | Plataforma | Aceptado |
 
 ## 9. Pruebas y evidencia
 

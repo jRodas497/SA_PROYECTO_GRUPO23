@@ -1,6 +1,6 @@
 # ADR-002: Estrategia contra la sobreventa de asientos
 
-- **Estado:** propuesto (borrador de Aplicación, pendiente de revisión del equipo)
+- **Estado:** aceptado (revisado por el equipo el 2026-12-12)
 - **Fecha:** 2026-12-08
 - **Responsable:** Integrante 2 (Aplicación)
 - **Tareas:** T09, T10, T11 y T16
@@ -91,7 +91,6 @@ Cada barrera alcanza por sí sola contra la ráfaga, y la prueba detecta la sobr
   - Las conexiones del pool limitan cuántas solicitudes esperan a la vez. Con la ráfaga real por gRPC, un `DEADLINE_EXCEEDED` o `UNAVAILABLE` no es un conflicto de negocio: es un fallo que hay que investigar (pool, timeouts).
 - **Para la Fase 2:** si Inventario se extrae a un servicio, la estrategia no cambia, porque no depende de transacciones entre módulos.
 
-## Pendiente
+## Seguimiento
 
-- Repetir la evidencia con la prueba oficial por gRPC (T21, Integrante 3), autenticada y con `docker compose`.
-- Revisión del equipo antes de marcarlo como aceptado.
+- La prueba oficial por gRPC (T21), autenticada y con `docker compose`, ya se ejecutó: 200 solicitudes y una sola reserva en [rafaga-20261211T164524Z](../evidencias/concurrencia/rafaga-20261211T164524Z/) y [rafaga-20261212T135026Z](../evidencias/concurrencia/rafaga-20261212T135026Z/).

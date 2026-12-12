@@ -1,0 +1,7 @@
+corrida:                rafaga-20261212T135026Z
+reserva ganadora:       44f1af8c-ac2d-4d80-b514-0cd9b016350b
+orden:                  48fc296e-d71e-450d-a308-dfeddac51575
+estado del asiento:     VENDIDO  (esperado VENDIDO)
+reservas confirmadas:   1  (esperado 1)
+boletos del asiento:    1  (esperado 1)
+RESULTADO: PASA

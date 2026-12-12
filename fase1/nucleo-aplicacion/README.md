@@ -142,7 +142,7 @@ Los esquemas los crea la infraestructura, igual que en el monolito.
 | Saga | lista (T14) | `OrquestadorDeCompra` con `ConsumidorDeLaSaga` y `TareasDeLaSaga`; emite el boleto con `EmitirBoleto` de Notificaciones y lo devuelve con su QR en `ConsultarOrden` |
 | Modo de la pasarela | listo | `TICKETERA_PAGOS_MODO` en Compose; ver abajo |
 | Publicación de las Outbox | lista (Plataforma) | el publicador único encuentra `inventario.outbox`, `ordenes.outbox` y `pagos.outbox` por `information_schema` |
-| Semilla del estadio | pendiente (Plataforma) | llamar a `InicializarAsientos.ejecutar(eventoId, asientos)`, que es idempotente. Para pruebas: `pruebas/sembrar_asientos.sh` |
+| Semilla del estadio | lista (Plataforma) | `SemillaDeInventario` llama a `InicializarAsientos.ejecutar(eventoId, asientos)` en cada arranque con los asientos de Catálogo; es idempotente. Respaldo manual: `pruebas/sembrar_asientos.sh` |
 
 ### Modos de la pasarela simulada
 
