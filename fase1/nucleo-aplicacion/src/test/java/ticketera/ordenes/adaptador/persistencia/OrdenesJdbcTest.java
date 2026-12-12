@@ -24,6 +24,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import ticketera.ordenes.aplicacion.CrearOrden;
+import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario.ReservaVigente;
 import ticketera.ordenes.dominio.Dinero;
 import ticketera.ordenes.dominio.Orden;
@@ -116,8 +117,22 @@ class OrdenesJdbcTest {
     void veinteCrearOrdenSimultaneosDeLaMismaReservaDejanUnaOrdenYUnEvento() throws Exception {
         UUID reservaId = UUID.randomUUID();
         Instant vence = AHORA.plusSeconds(540).truncatedTo(ChronoUnit.MILLIS);
-        CrearOrden crearOrden = new CrearOrden(
-                (id, comprador) -> new ReservaVigente(id, "evento-1", "A-1-1", "vip", vence),
+        CrearOrden crearOrden = new CrearOrden(new ReservasDeInventario() {
+                    @Override
+                    public ReservaVigente obtenerVigente(UUID id, String comprador) {
+                        return new ReservaVigente(id, "evento-1", "A-1-1", "vip", vence);
+                    }
+
+                    @Override
+                    public Confirmacion confirmar(UUID reserva, UUID orden) {
+                        throw new UnsupportedOperationException();
+                    }
+
+                    @Override
+                    public void liberar(UUID reserva) {
+                        throw new UnsupportedOperationException();
+                    }
+                },
                 (evento, zona) -> Optional.of(PRECIO),
                 ordenes, new OutboxJdbc(jdbc, () -> null), PostgresDePrueba.transacciones(),
                 Clock.fixed(AHORA, ZoneOffset.UTC));

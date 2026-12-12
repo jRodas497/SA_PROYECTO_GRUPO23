@@ -8,7 +8,7 @@ import ticketera.ordenes.dominio.ErrorOrdenes;
 import ticketera.ordenes.dominio.ErrorOrdenes.Motivo;
 
 /**
- * Puerto de Órdenes sobre los casos de uso de Inventario, en el mismo proceso. Inventario abre y cierra su propia
+ * Puerto de Órdenes sobre GestionReservas de Inventario, en el mismo proceso: validar, confirmar y liberar. Inventario abre y cierra su propia
  * transacción; este adaptador solo traduce la respuesta y los errores al lenguaje de Órdenes.
  */
 public class ReservasEnInventario implements ReservasDeInventario {
@@ -24,6 +24,27 @@ public class ReservasEnInventario implements ReservasDeInventario {
         try {
             GestionReservas.ReservaVigente r = gestionReservas.obtenerVigente(reservaId, compradorId);
             return new ReservaVigente(r.reservaId(), r.eventoId(), r.asientoId(), r.zonaId(), r.expiresAt());
+        } catch (ErrorInventario e) {
+            throw new ErrorOrdenes(motivo(e.motivo()), e.getMessage());
+        }
+    }
+
+    @Override
+    public Confirmacion confirmar(UUID reservaId, UUID ordenId) {
+        try {
+            return switch (gestionReservas.confirmar(reservaId, ordenId)) {
+                case CONFIRMADA -> Confirmacion.CONFIRMADA;
+                case NO_VIGENTE -> Confirmacion.NO_VIGENTE;
+            };
+        } catch (ErrorInventario e) {
+            throw new ErrorOrdenes(motivo(e.motivo()), e.getMessage());
+        }
+    }
+
+    @Override
+    public void liberar(UUID reservaId) {
+        try {
+            gestionReservas.liberar(reservaId);
         } catch (ErrorInventario e) {
             throw new ErrorOrdenes(motivo(e.motivo()), e.getMessage());
         }

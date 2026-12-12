@@ -182,5 +182,15 @@ class CrearOrdenTest {
             }
             return new ReservaVigente(reservaId, "evento-1", "A-1-1", r.zonaId(), vence);
         }
+
+        @Override
+        public Confirmacion confirmar(UUID reservaId, UUID ordenId) {
+            throw new UnsupportedOperationException("CrearOrden no confirma reservas");
+        }
+
+        @Override
+        public void liberar(UUID reservaId) {
+            throw new UnsupportedOperationException("CrearOrden no libera reservas");
+        }
     }
 }
