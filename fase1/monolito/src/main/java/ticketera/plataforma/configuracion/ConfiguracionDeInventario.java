@@ -1,11 +1,14 @@
 package ticketera.plataforma.configuracion;
 
 import java.time.Clock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.transaction.PlatformTransactionManager;
+import ticketera.catalogo.aplicacion.ListarAsientosDeEvento;
+import ticketera.catalogo.aplicacion.ListarEventos;
 import ticketera.inventario.adaptador.grpc.ServicioDeInventario;
 import ticketera.inventario.adaptador.persistencia.AsientosJdbc;
 import ticketera.inventario.adaptador.persistencia.OutboxJdbc;
@@ -83,6 +86,17 @@ public class ConfiguracionDeInventario {
     @Bean
     InicializarAsientos inicializarAsientos(RepositorioAsientos asientos, Transacciones transacciones) {
         return new InicializarAsientos(asientos, transacciones);
+    }
+
+    /**
+     * semillaDeInventario copia en cada arranque los asientos de Catálogo al inventario, de modo que
+     * {@code docker compose up} deja el sistema listo para vender. Se apaga con ticketera.inventario.semilla.habilitada.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "ticketera.inventario.semilla.habilitada", havingValue = "true", matchIfMissing = true)
+    SemillaDeInventario semillaDeInventario(ListarEventos listarEventos, ListarAsientosDeEvento listarAsientos,
+            InicializarAsientos inicializarAsientos) {
+        return new SemillaDeInventario(listarEventos, listarAsientos, inicializarAsientos);
     }
 
     /** servicioDeInventario crea el servicio gRPC de Inventario, que el servidor publica por ser un bean */
