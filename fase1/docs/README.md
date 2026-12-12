@@ -33,7 +33,7 @@ Una ticketera tiene que resolver que muchas personas pidan el mismo asiento en e
 | Publicador (relay) de la Outbox a Kafka | En `develop` ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) |
 | Monolito en Compose: Dockerfile multi-stage y healthcheck de `readiness` | En `develop` |
 | Inventario, con su servicio gRPC y la expiración de reservas | En `develop` ([ADR-002](adr/ADR-002-estrategia-contra-sobreventa.md)) |
-| Semilla de asientos del inventario | Pendiente (las pruebas usan [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh)) |
+| Semilla de asientos del inventario | En `develop`: el monolito copia los asientos de Catálogo al inventario en cada arranque (`SemillaDeInventario`) |
 | Órdenes (orquestador de la Saga) y Pagos con su pasarela simulada | En `develop` ([ADR-003](adr/ADR-003-saga-orquestada.md)) |
 
 ## 3. Contexto y contenedores (C4)

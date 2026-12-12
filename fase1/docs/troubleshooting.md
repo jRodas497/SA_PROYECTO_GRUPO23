@@ -140,7 +140,7 @@ Evidencia: [keycloak.txt](evidencias/troubleshooting/keycloak.txt).
 **Comando.**
 
 ```
-./pruebas/sembrar_asientos.sh            # solo en un entorno de prueba, mientras no exista la semilla oficial
+./pruebas/sembrar_asientos.sh            # opcional: el monolito ya siembra los asientos al arrancar
 ./pruebas/concurrencia/ejecutar.sh
 ```
 

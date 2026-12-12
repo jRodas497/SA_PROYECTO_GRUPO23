@@ -29,7 +29,7 @@ no_se_puede() {
     || no_se_puede "no existe inventario.asientos_evento: falta integrar el módulo de Inventario"
 
 ASIENTO_ID=${1:-$(sql "SELECT asiento_id FROM inventario.asientos_evento WHERE evento_id = '$EVENTO_ID' AND estado = 'DISPONIBLE' ORDER BY asiento_id LIMIT 1")}
-[ -n "$ASIENTO_ID" ] || no_se_puede "el evento $EVENTO_ID no tiene asientos DISPONIBLE: falta la semilla del inventario (en un entorno de prueba: pruebas/sembrar_asientos.sh)"
+[ -n "$ASIENTO_ID" ] || no_se_puede "el evento $EVENTO_ID no tiene asientos DISPONIBLE: el monolito los siembra al arrancar; revise su registro (operacion=sembrarAsientos) o use pruebas/sembrar_asientos.sh"
 [[ "$ASIENTO_ID" =~ ^[0-9A-Za-z-]+$ ]] || no_se_puede "ASIENTO_ID tiene caracteres no permitidos"
 
 FILTRO="evento_id = '$EVENTO_ID' AND asiento_id = '$ASIENTO_ID'"

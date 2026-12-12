@@ -2,9 +2,10 @@
 # Preparación de pruebas: copia los asientos de un evento de Catálogo al inventario, todos DISPONIBLE.
 # Uso: pruebas/sembrar_asientos.sh [EVENTO_ID]
 #
-# Solo para un entorno de prueba mientras no exista la semilla oficial del estadio (que debe usar el puerto
-# InicializarAsientos). Hace lo mismo que ese puerto: INSERT ... ON CONFLICT DO NOTHING, así que repetirlo no
-# duplica ni libera nada. Nunca cambia el estado de un asiento que ya existe.
+# El monolito ya siembra el inventario en cada arranque (SemillaDeInventario, por el puerto InicializarAsientos).
+# Este script queda como respaldo manual, por ejemplo para un evento que se agregue a Catálogo sin reiniciar el
+# monolito. Hace lo mismo que ese puerto: INSERT ... ON CONFLICT DO NOTHING, así que repetirlo no duplica ni libera
+# nada. Nunca cambia el estado de un asiento que ya existe.
 # Códigos de salida: 0 listo, 2 no se puede ejecutar.
 set -euo pipefail
 

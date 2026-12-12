@@ -50,7 +50,7 @@ Un módulo nuevo no tiene que registrar nada para publicar: el publicador único
 
 ## Plataforma: semilla del inventario
 
-Falta llamar a `InicializarAsientos.ejecutar(eventoId, asientos)` con los asientos de Catálogo de cada evento. Mientras no exista, las pruebas preparan su entorno con [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh), que hace el mismo `INSERT ... ON CONFLICT DO NOTHING` por SQL. Ese script es solo para pruebas.
+Lista. `SemillaDeInventario` (en `ticketera.plataforma.configuracion`) recorre en cada arranque los eventos de Catálogo y llama a `InicializarAsientos.ejecutar(eventoId, asientos)` con sus asientos. Corre después de las migraciones y antes de que el servidor gRPC acepte llamadas, y es idempotente: un asiento que ya existe no cambia. Deja una línea por evento con `operacion=sembrarAsientos`. Se apaga con `ticketera.inventario.semilla.habilitada=false`. [`pruebas/sembrar_asientos.sh`](../pruebas/sembrar_asientos.sh) queda como respaldo manual con el mismo `INSERT ... ON CONFLICT DO NOTHING`.
 
 ## Registros
 
