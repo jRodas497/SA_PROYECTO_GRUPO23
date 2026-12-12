@@ -1,0 +1,7 @@
+orden_id               |        desde        |        hacia        |      motivo       |          ocurrido_en          |            correlation_id            
+--------------------------------------+---------------------+---------------------+-------------------+-------------------------------+--------------------------------------
+ 190953b3-58bb-4b33-b5d6-c86131ff6d8e | PENDIENTE_PAGO      | PAGO_APROBADO       | PAGO_APROBADO     | 2026-12-12 04:39:57.33825+00  | c97af915-4b84-4e36-8015-ec610fe9c79d
+ 190953b3-58bb-4b33-b5d6-c86131ff6d8e | PAGO_APROBADO       | CONFIRMANDO_ASIENTO | CONFIRMAR_ASIENTO | 2026-12-12 04:39:57.340347+00 | c97af915-4b84-4e36-8015-ec610fe9c79d
+ 190953b3-58bb-4b33-b5d6-c86131ff6d8e | CONFIRMANDO_ASIENTO | PENDIENTE_BOLETO    | ASIENTO_VENDIDO   | 2026-12-12 04:40:36.268481+00 | c97af915-4b84-4e36-8015-ec610fe9c79d
+ 190953b3-58bb-4b33-b5d6-c86131ff6d8e | PENDIENTE_BOLETO    | COMPLETADA          | BOLETO_EMITIDO    | 2026-12-12 04:40:36.291927+00 | c97af915-4b84-4e36-8015-ec610fe9c79d
+(4 rows)
