@@ -7,6 +7,13 @@ spring:
   main:
     banner-mode: off
 
+  # Hilos de las tareas programadas: expiración de reservas, pagos tardíos y los cobros y la recuperación de la Saga.
+  # Con uno solo, una tarea lenta retrasaría a las demás
+  task:
+    scheduling:
+      pool:
+        size: 4
+
   # Dirección de escucha del servidor gRPC, solo local si no se indica otra
   grpc:
     server:
