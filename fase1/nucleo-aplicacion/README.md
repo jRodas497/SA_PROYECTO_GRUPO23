@@ -1,8 +1,8 @@
 # Núcleo de Aplicación: Inventario, Órdenes y Pagos
 
-Módulo Maven del bloque de Aplicación (Integrante 2): dominio, casos de uso, puertos y adaptadores de persistencia, con sus pruebas. Hoy contiene el módulo **Inventario** (T09, T10 y T11).
+Módulo Maven del bloque de Aplicación (Integrante 2): dominio, casos de uso, puertos y adaptadores de persistencia, con sus pruebas. Hoy contiene **Inventario** (T09, T10 y T11) y el núcleo de **Órdenes** (T12): crear y consultar la orden de una reserva. Pagos (T13) y la Saga (T14) vienen después.
 
-Sigue las convenciones del esqueleto: paquetes `dominio`, `aplicacion` y `adaptador` por módulo; migraciones en `src/main/resources/db/migration/inventario/`; el esquema lo crea la infraestructura. El monolito depende de este módulo, así que al arrancar aplica la migración de `inventario` y las reglas de ArchUnit revisan sus clases.
+Sigue las convenciones del esqueleto: paquetes `dominio`, `aplicacion` y `adaptador` por módulo; migraciones en `src/main/resources/db/migration/<modulo>/`; los esquemas los crea la infraestructura. El monolito depende de este módulo, así que al arrancar aplica las migraciones de `inventario` y `ordenes`, y las reglas de ArchUnit revisan sus clases. Los adaptadores gRPC y la configuración de Spring de cada módulo están en el monolito (`ticketera.<modulo>.adaptador.grpc` y `ticketera.plataforma.configuracion`).
 
 ## Cómo correr las pruebas
 
@@ -34,9 +34,31 @@ ticketera/inventario/
 │   ├── ExpirarReservas         tarea periódica de expiración
 │   └── puertos/                interfaces que implementan los adaptadores
 └── adaptador/persistencia/    PostgreSQL con JdbcClient y transacciones de Spring
+
+ticketera/ordenes/
+├── dominio/
+│   ├── Orden                   PENDIENTE_PAGO al crearse; tiene boleto solo si está COMPLETADA
+│   ├── EstadoOrden             estados de la orden, que también son los pasos de la Saga
+│   ├── Dinero                  monto en centavos y moneda
+│   ├── OrdenCreada             evento de dominio: la solicitud de pago
+│   └── ErrorOrdenes            errores de negocio con los mismos motivos que la tabla de proto/README.md
+├── aplicacion/
+│   ├── CrearOrden              RPC CrearOrden: una orden por reserva, con el precio de Catálogo
+│   ├── ConsultarOrden          RPC ConsultarOrden: solo las órdenes del comprador
+│   └── puertos/                ReservasDeInventario, PreciosDeCatalogo, RepositorioOrdenes, PublicadorEventos, Transacciones
+└── adaptador/
+    ├── persistencia/           PostgreSQL con JdbcClient; OrdenCreada en ordenes.outbox
+    └── inventario/             ReservasEnInventario: el puerto sobre GestionReservas, en el mismo proceso
 ```
 
-Migración: `src/main/resources/db/migration/inventario/V1__esquema_inventario.sql` (tablas `asientos_evento`, `reservas` y `outbox`). El esquema `inventario` lo crea la infraestructura, igual que en el monolito.
+El precio lo toma `PreciosEnCatalogo`, que está en el monolito porque es el único módulo Maven que ve a la vez Catálogo y Órdenes.
+
+Migraciones:
+
+- `db/migration/inventario/V1__esquema_inventario.sql`: tablas `asientos_evento`, `reservas` y `outbox`.
+- `db/migration/ordenes/V1__esquema_ordenes.sql`: tablas `ordenes` y `outbox`.
+
+Los esquemas los crea la infraestructura, igual que en el monolito.
 
 ## Reglas que garantiza
 
@@ -48,19 +70,21 @@ Migración: `src/main/resources/db/migration/inventario/V1__esquema_inventario.s
 | Una expiración atrasada no libera la reserva de otro comprador | liberación condicionada a `reserva_id = :reservaId` |
 | El cambio de estado y su evento se guardan juntos | la Outbox se escribe en la misma transacción |
 | El asiento apunta a una reserva si y solo si no está DISPONIBLE | `CHECK asiento_estado_coherente` |
+| Una reserva tiene una sola orden, aunque `CrearOrden` se repita o compita | `UNIQUE (reserva_id)` con `INSERT ... ON CONFLICT DO NOTHING`; el perdedor lee la orden ganadora |
+| El total no lo envía el cliente | `CrearOrden` lo toma de Catálogo por la zona de la reserva |
+| Una reserva u orden de otro comprador no se revela | `CrearOrden` y `ConsultarOrden` responden `NO_ENCONTRADO` |
+| Solo una orden COMPLETADA tiene boleto | `CHECK completada_con_boleto` y el constructor de `Orden` |
 
 ## Puntos de integración con el resto del equipo
 
-| Lo que falta | De quién | Cómo se conecta |
+| Qué | Estado | Cómo se conecta |
 |---|---|---|
-| Beans en la raíz de composición | Integrante 2 (C3), sobre el esqueleto de T01 | crear `JdbcClient`, `TransaccionesJdbc` y los casos de uso como beans en `RaizDeComposicion`; programar `ExpirarReservas.ejecutar()` cada pocos segundos. La migración ya se aplica al arrancar |
-| Adaptador gRPC de `InventarioService` | Integrante 2 (C3), sobre el `.proto` de T02 | llamar a `ReservarAsiento` y `ConsultarDisponibilidad` y traducir `ErrorInventario.Motivo` con la tabla de errores de `proto/README.md` (los nombres de motivo ya coinciden con los `reason`) |
-| `compradorId` desde el JWT | Integrante 1 (T04, ya en `develop`) | el adaptador gRPC toma `ContextoDeSeguridad.principalActual()` (el `sub` del token) y lo pasa a `ReservarAsiento.Solicitud`; la matriz de permisos ya cubre `ReservarAsiento` y `ObtenerDisponibilidad` |
-| Semilla del estadio | Integrante 1 (T03/T05) | llamar a `InicializarAsientos.ejecutar(eventoId, asientos)`; es idempotente |
-| Disponibilidad en Catálogo | Integrante 1 (T05) | llamar a `ConsultarDisponibilidad.disponiblesPorZona(eventoId)` |
-| Relay de la Outbox | Integrante 1 (T06) | leer `inventario.outbox WHERE publicado_en IS NULL`; el `id` es el `eventId` y `clave` es la clave Kafka |
-| Esquemas Avro | Integrante 3 (T17) | campos del payload; los tópicos `reserva-creada` y `reserva-expirada` ya son los de `fase1/infra/kafka/topicos.txt` |
-| Correlation ID | Integrante 3 (T20) | el `Supplier<String>` del constructor de `OutboxJdbc` |
+| Servicios gRPC | listos | `ServicioDeInventario` y `ServicioDeOrdenes` en el monolito; el `compradorId` es el `sub` de `ContextoDeSeguridad.principalActual()` |
+| Beans | listos | `ConfiguracionDeInventario` y `ConfiguracionDeOrdenes`, aparte de `RaizDeComposicion` |
+| Expiración de reservas | lista | `TareaDeExpiracion` cada 15 s |
+| Publicación de las Outbox | lista (Plataforma) | el publicador único encuentra `inventario.outbox` y `ordenes.outbox` por `information_schema` |
+| Semilla del estadio | pendiente (Plataforma) | llamar a `InicializarAsientos.ejecutar(eventoId, asientos)`, que es idempotente. Para pruebas: `pruebas/sembrar_asientos.sh` |
+| Pagos y Saga | pendiente (T13 y T14) | Pagos cobra cada orden creada; el orquestador confirma la reserva con `GestionReservas` y pide el boleto con `EmitirBoleto` de Notificaciones |
 
 ## Consultas útiles para diagnóstico
 
@@ -74,4 +98,8 @@ SELECT count(*) FROM inventario.reservas WHERE estado = 'ACTIVA' AND expires_at 
 
 -- Eventos pendientes de publicar (sube si Kafka está caído)
 SELECT tipo_evento, count(*) FROM inventario.outbox WHERE publicado_en IS NULL GROUP BY 1;
+
+-- La orden de una reserva y si su OrdenCreada ya se publicó
+SELECT orden_id, estado, total_centavos, moneda FROM ordenes.ordenes WHERE reserva_id = :r;
+SELECT tipo_evento, publicado_en IS NOT NULL AS publicado, intentos FROM ordenes.outbox WHERE clave = :r;
 ```

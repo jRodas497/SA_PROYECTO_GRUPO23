@@ -382,6 +382,22 @@ grpcurl -plaintext -import-path proto -proto inventario.proto \
 
 El mismo `ReservarAsiento` con el token de `organizador1` responde `PERMISSION_DENIED`. En los errores, `grpcurl` muestra el detalle `ErrorInfo` codificado en base64 porque no tiene su definición. El token vence a los 5 minutos: si empiezas a recibir `UNAUTHENTICATED`, pide otro.
 
+Crear la orden de esa reserva y consultarla. Repetir `CrearOrden` con la misma reserva devuelve la misma orden; el total lo pone Catálogo según la zona del asiento:
+
+```
+grpcurl -plaintext -import-path proto -proto ordenes.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  -d '{"reserva_id": "<reserva>", "clave_idempotencia": "<uuid>"}' \
+  127.0.0.1:9090 ticketera.v1.OrdenesService/CrearOrden
+
+grpcurl -plaintext -import-path proto -proto ordenes.proto \
+  -H "authorization: Bearer $(cat ~/token_comprador)" \
+  -d '{"orden_id": "<orden>"}' \
+  127.0.0.1:9090 ticketera.v1.OrdenesService/ConsultarOrden
+```
+
+Con una reserva vencida, `CrearOrden` responde `FAILED_PRECONDITION` (`RESERVA_NO_VIGENTE`); la orden de otro comprador responde `NOT_FOUND`.
+
 ### Simular fallas
 
 `scripts/simular_fallas.sh` provoca fallas en el realm `ticketera` para ver cómo responde la plataforma, y las restaura. **Salvo `estado` y `--ayuda`, modifica el Keycloak en ejecución.** Usa la cuenta administradora dentro del contenedor, sin mostrarla, y necesita `python3`.
