@@ -92,4 +92,30 @@ class OrdenTest {
         assertEquals(PRECIO, evento.total());
         assertEquals(AHORA, evento.ocurridoEn());
     }
+
+    @Test
+    void pasarAValidaElPasoYConservaLosDatos() {
+        Orden orden = nueva("comprador-1");
+
+        Orden aprobada = orden.pasarA(EstadoOrden.PAGO_APROBADO);
+
+        assertEquals(EstadoOrden.PAGO_APROBADO, aprobada.estado());
+        assertEquals(orden.ordenId(), aprobada.ordenId());
+        assertEquals(orden.total(), aprobada.total());
+        ErrorOrdenes error = assertThrows(ErrorOrdenes.class, () -> orden.pasarA(EstadoOrden.COMPLETADA));
+        assertEquals(Motivo.TRANSICION_INVALIDA, error.motivo());
+    }
+
+    @Test
+    void completarSoloDesdePendienteBoletoYConBoleto() {
+        Orden lista = nueva("comprador-1").pasarA(EstadoOrden.PAGO_APROBADO)
+                .pasarA(EstadoOrden.CONFIRMANDO_ASIENTO).pasarA(EstadoOrden.PENDIENTE_BOLETO);
+
+        Orden completada = lista.completar("boleto-1");
+
+        assertEquals(EstadoOrden.COMPLETADA, completada.estado());
+        assertEquals("boleto-1", completada.boletoId());
+        assertThrows(ErrorOrdenes.class, () -> nueva("comprador-1").completar("boleto-1"));
+        assertThrows(ErrorOrdenes.class, () -> lista.completar(" "));
+    }
 }

@@ -48,6 +48,20 @@ public record Orden(
                 EstadoOrden.PENDIENTE_PAGO, reservaExpiraEn, ahora, null);
     }
 
+    /** La misma orden en el paso siguiente de la Saga; lanza TRANSICION_INVALIDA si ese paso no existe. */
+    public Orden pasarA(EstadoOrden destino) {
+        estado.validarPasoA(destino);
+        return new Orden(ordenId, reservaId, compradorId, claveIdempotencia, eventoId, asientoId, total, destino,
+                reservaExpiraEn, creadaEn, null);
+    }
+
+    /** La orden COMPLETADA con su boleto; solo desde PENDIENTE_BOLETO. */
+    public Orden completar(String boleto) {
+        estado.validarPasoA(EstadoOrden.COMPLETADA);
+        return new Orden(ordenId, reservaId, compradorId, claveIdempotencia, eventoId, asientoId, total,
+                EstadoOrden.COMPLETADA, reservaExpiraEn, creadaEn, requerido(boleto, "boletoId"));
+    }
+
     public boolean perteneceA(String comprador) {
         return compradorId.equals(comprador);
     }
