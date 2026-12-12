@@ -1,7 +1,8 @@
 # ADR-001: Monolito modular con arquitectura hexagonal
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 2026-12-10
+- **Aceptado:** 2026-12-12, por el equipo
 
 ## Contexto
 
@@ -54,7 +55,7 @@ Usar la **alternativa B**.
   - Hay más clases de ensamblado y puertos que en un monolito en capas.
 - **Para la Fase 2:** un módulo que se extraiga se lleva su esquema, sus migraciones y sus eventos. Los puertos que hoy son llamadas en memoria pasan a ser llamadas de red (ADR-004).
 
-## Pendiente
+## Seguimiento
 
-- Integrar Inventario y construir Órdenes y Pagos siguiendo la misma estructura.
-- Evaluar un usuario de base de datos por módulo para que el propio PostgreSQL impida leer esquemas ajenos.
+- Inventario, Órdenes, Pagos y Notificaciones ya siguen la misma estructura y pasan las reglas de ArchUnit.
+- Para la Fase 2: evaluar un usuario de base de datos por módulo para que el propio PostgreSQL impida leer esquemas ajenos.

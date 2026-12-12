@@ -1,6 +1,6 @@
 # ADR-006: Publicación de eventos con un publicador único sobre una Outbox por esquema
 
-- **Estado:** propuesto
+- **Estado:** aceptado (revisado por el equipo el 2026-12-12)
 - **Fecha:** 2026-12-10
 
 ## Contexto
@@ -72,7 +72,7 @@ Comprobaciones con la infraestructura local (2026-12-10):
   - Está pensado para **una sola instancia**: con dos, `SKIP LOCKED` evita enviar la misma fila a la vez, pero no conserva el orden.
 - **Para la Fase 2:** cada servicio extraído publica solo su propio esquema con la misma lógica.
 
-## Pendiente
+## Seguimiento
 
-- Que algún módulo consuma estos eventos, deduplicando con Redis y con un efecto idempotente en PostgreSQL, como define el [ADR-005](ADR-005-idempotencia-de-consumidores.md).
-- Revisar cuánto se acumula en la tabla y definir cuándo borrar las filas ya publicadas.
+- Órdenes ya consume `pago-aprobado`, `pago-rechazado` y `reserva-expirada` con `ConsumidorDeLaSaga`, deduplicando con Redis y con un efecto idempotente en PostgreSQL, como define el [ADR-005](ADR-005-idempotencia-de-consumidores.md).
+- Para la Fase 2: medir cuánto se acumula en la tabla y definir cuándo borrar las filas ya publicadas.

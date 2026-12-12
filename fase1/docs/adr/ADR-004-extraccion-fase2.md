@@ -1,6 +1,6 @@
 # ADR-004: Módulos a extraer en la Fase 2
 
-- **Estado:** propuesto (borrador de Operación). Es una decisión conjunta: falta que el equipo la revise.
+- **Estado:** aceptado. Decisión conjunta, revisada por el equipo el 2026-12-12.
 - **Fecha:** 2026-12-10
 - **Alcance:** solo la decisión. En la Fase 1 no se extrae nada.
 
@@ -31,7 +31,7 @@ La Fase 1 es un monolito modular: un despliegue, un esquema PostgreSQL por módu
 - **B. Extraer Pagos e Inventario.** Tiene más sentido si en la Fase 2 entra un proveedor de pagos real; hoy el cobro es simulado.
 - **C. Extraer los cinco.** Multiplica despliegues y fallas distribuidas sin un motivo para la mayoría.
 
-## Decisión propuesta
+## Decisión
 
 Alternativa **A**: primero **Notificaciones** y después **Inventario**. Catálogo, Órdenes y Pagos se quedan en el monolito.
 
