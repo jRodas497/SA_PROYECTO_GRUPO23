@@ -49,13 +49,19 @@ public class ServicioDeOrdenes extends OrdenesServiceGrpc.OrdenesServiceImplBase
         });
     }
 
-    /** consultarOrden devuelve una orden del sub del token; la de otro comprador responde NOT_FOUND */
+    /**
+     * consultarOrden devuelve una orden del sub del token, con el boleto y su código QR si está COMPLETADA; la de otro
+     * comprador responde NOT_FOUND. El QR viaja solo en la respuesta, nunca en los registros.
+     */
     @Override
     public void consultarOrden(ConsultarOrdenRequest peticion, StreamObserver<ConsultarOrdenResponse> respuesta) {
         responder("ConsultarOrden", respuesta, () -> {
             String compradorId = comprador();
-            Orden orden = consultarOrden.ejecutar(uuid(peticion.getOrdenId(), "orden_id"), compradorId);
-            return ConsultarOrdenResponse.newBuilder().setOrden(orden(orden)).build();
+            ConsultarOrden.Consulta consulta = consultarOrden.ejecutar(uuid(peticion.getOrdenId(), "orden_id"),
+                    compradorId);
+            ticketera.v1.Orden.Builder orden = orden(consulta.orden()).toBuilder();
+            consulta.codigoQr().ifPresent(orden::setCodigoQr);
+            return ConsultarOrdenResponse.newBuilder().setOrden(orden).build();
         });
     }
 

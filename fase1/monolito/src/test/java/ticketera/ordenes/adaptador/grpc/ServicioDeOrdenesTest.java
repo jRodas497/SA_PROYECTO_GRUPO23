@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import ticketera.ordenes.aplicacion.ConsultarOrden;
 import ticketera.ordenes.aplicacion.CrearOrden;
+import ticketera.ordenes.aplicacion.puertos.BoletosDeNotificaciones;
 import ticketera.ordenes.aplicacion.puertos.RepositorioOrdenes;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario.ReservaVigente;
@@ -67,6 +69,7 @@ class ServicioDeOrdenesTest {
 
     private final Map<UUID, ReservaVigente> vigentes = new HashMap<>();
     private final Map<UUID, Orden> ordenes = new HashMap<>();
+    private final Map<UUID, String> codigos = new HashMap<>();
     private final List<OrdenCreada> publicados = new ArrayList<>();
     private final List<AutoCloseable> recursos = new ArrayList<>();
 
@@ -148,6 +151,25 @@ class ServicioDeOrdenesTest {
         assertEquals(EstadoOrden.ESTADO_ORDEN_PENDIENTE_PAGO, orden.getEstado());
     }
 
+    /** unaOrdenCompletadaTraeBoletoYCodigoQr verifica lo que la prueba de flujo espera de una compra terminada */
+    @Test
+    void unaOrdenCompletadaTraeBoletoYCodigoQr() throws IOException {
+        UUID reservaId = reservaVigente();
+        ManagedChannel canal = servir();
+        String ordenId = con(canal, "comprador", COMPRADOR).crearOrden(crear(reservaId)).getOrden().getOrdenId();
+        UUID id = UUID.fromString(ordenId);
+        ordenes.put(id, ordenes.get(id).pasarA(ticketera.ordenes.dominio.EstadoOrden.PAGO_APROBADO)
+                .pasarA(ticketera.ordenes.dominio.EstadoOrden.CONFIRMANDO_ASIENTO)
+                .pasarA(ticketera.ordenes.dominio.EstadoOrden.PENDIENTE_BOLETO).completar("boleto-1"));
+        codigos.put(id, "TKT1.qr-de-prueba");
+
+        ticketera.v1.Orden orden = con(canal, "comprador", COMPRADOR).consultarOrden(consultar(ordenId)).getOrden();
+
+        assertEquals(EstadoOrden.ESTADO_ORDEN_COMPLETADA, orden.getEstado());
+        assertEquals("boleto-1", orden.getBoletoId());
+        assertEquals("TKT1.qr-de-prueba", orden.getCodigoQr());
+    }
+
     /** laOrdenDeOtroCompradorRespondeNotFound verifica que no se revela una orden ajena */
     @Test
     void laOrdenDeOtroCompradorRespondeNotFound() throws IOException {
@@ -202,9 +224,9 @@ class ServicioDeOrdenesTest {
     /** unaFallaInesperadaRespondeErrorInternoSinLaCausa verifica que el detalle interno no llega al cliente */
     @Test
     void unaFallaInesperadaRespondeErrorInternoSinLaCausa() throws IOException {
-        ReservasDeInventario rotas = (reservaId, compradorId) -> {
+        ReservasDeInventario rotas = soloVigentes((reservaId, compradorId) -> {
             throw new IllegalStateException("Connection to db.ejemplo.interno:5432 refused");
-        };
+        });
 
         StatusRuntimeException falla = assertThrows(StatusRuntimeException.class,
                 () -> con(servir(rotas), "comprador", COMPRADOR).crearOrden(crear(UUID.randomUUID())));
@@ -223,9 +245,29 @@ class ServicioDeOrdenesTest {
 
     /** servir levanta el servicio con el puerto de Inventario que responde las reservas vigentes de la prueba */
     private ManagedChannel servir() throws IOException {
-        return servir((reservaId, compradorId) -> Optional.ofNullable(vigentes.get(reservaId))
+        return servir(soloVigentes((reservaId, compradorId) -> Optional.ofNullable(vigentes.get(reservaId))
                 .filter(r -> COMPRADOR.equals(compradorId))
-                .orElseThrow(() -> new ErrorOrdenes(Motivo.RESERVA_NO_VIGENTE, "la reserva venció")));
+                .orElseThrow(() -> new ErrorOrdenes(Motivo.RESERVA_NO_VIGENTE, "la reserva venció"))));
+    }
+
+    /** soloVigentes arma un puerto de Inventario que solo valida reservas, que es lo único que usa CrearOrden */
+    private static ReservasDeInventario soloVigentes(BiFunction<UUID, String, ReservaVigente> vigente) {
+        return new ReservasDeInventario() {
+            @Override
+            public ReservaVigente obtenerVigente(UUID reservaId, String compradorId) {
+                return vigente.apply(reservaId, compradorId);
+            }
+
+            @Override
+            public Confirmacion confirmar(UUID reservaId, UUID ordenId) {
+                throw new UnsupportedOperationException("el servicio gRPC no confirma reservas");
+            }
+
+            @Override
+            public void liberar(UUID reservaId) {
+                throw new UnsupportedOperationException("el servicio gRPC no libera reservas");
+            }
+        };
     }
 
     /** servir levanta el servicio con los casos de uso reales sobre dobles en memoria */
@@ -246,6 +288,48 @@ class ServicioDeOrdenesTest {
             public Optional<Orden> buscarPorReserva(UUID reservaId) {
                 return ordenes.values().stream().filter(o -> o.reservaId().equals(reservaId)).findFirst();
             }
+
+            @Override
+            public boolean transicionar(UUID ordenId, ticketera.ordenes.dominio.EstadoOrden desde,
+                    ticketera.ordenes.dominio.EstadoOrden hacia, String motivo, Instant ahora) {
+                throw new UnsupportedOperationException("el servicio gRPC no mueve la Saga");
+            }
+
+            @Override
+            public boolean completar(UUID ordenId, String boletoId, Instant ahora) {
+                throw new UnsupportedOperationException("el servicio gRPC no mueve la Saga");
+            }
+
+            @Override
+            public void marcarCobroSolicitado(UUID ordenId, Instant ahora) {
+                throw new UnsupportedOperationException("el servicio gRPC no pide cobros");
+            }
+
+            @Override
+            public List<Orden> sinCobroSolicitado(int limite) {
+                return List.of();
+            }
+
+            @Override
+            public List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
+                return List.of();
+            }
+
+            @Override
+            public Optional<String> correlacion(UUID ordenId) {
+                return Optional.empty();
+            }
+        };
+        BoletosDeNotificaciones boletos = new BoletosDeNotificaciones() {
+            @Override
+            public String emitir(Orden orden) {
+                throw new UnsupportedOperationException("el servicio gRPC no emite boletos");
+            }
+
+            @Override
+            public Optional<String> codigoQr(UUID ordenId) {
+                return Optional.ofNullable(codigos.get(ordenId));
+            }
         };
         Transacciones transacciones = new Transacciones() {
             /** ejecutar corre el trabajo sin transacción, porque los dobles en memoria no la necesitan */
@@ -257,7 +341,7 @@ class ServicioDeOrdenesTest {
         ServicioDeOrdenes servicio = new ServicioDeOrdenes(
                 new CrearOrden(reservas, (evento, zona) -> Optional.of(new Dinero("GTQ", 45_000)), repositorio,
                         publicados::add, transacciones, reloj),
-                new ConsultarOrden(repositorio));
+                new ConsultarOrden(repositorio, boletos));
         InterceptorDeSeguridad interceptor = new InterceptorDeSeguridad(new ValidadorDeToken(emisor.propiedades()));
         String nombre = InProcessServerBuilder.generateName();
         Server servidor = InProcessServerBuilder.forName(nombre)
