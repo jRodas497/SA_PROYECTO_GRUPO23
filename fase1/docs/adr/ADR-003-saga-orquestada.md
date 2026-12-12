@@ -177,7 +177,7 @@ sequenceDiagram
 
 1. **Ningún paso se da dos veces.** Dos procesos que intentan el mismo paso compiten por la misma fila. PostgreSQL los pone en fila, el segundo vuelve a evaluar `estado = :desde` y no cambia nada.
 2. **Un evento repetido no hace daño, aunque Redis se vacíe.** Redis evita repetir trabajo en el caso normal. Si el evento pasa igual, la orden ya no está en el estado que el evento esperaba, así que no se mueve, y las llamadas que se repitan son idempotentes.
-3. **Una caída a mitad de una compra no la pierde.** El paso quedó guardado antes de la llamada siguiente. Si la caída fue atendiendo un evento, el offset no se confirmó y Kafka lo vuelve a entregar. Si no queda ningún evento por llegar, `retomarDetenidas` sigue desde el paso guardado.
+3. **Una caída a mitad de una compra no la pierde.** El paso quedó guardado antes de la llamada siguiente, y `retomarDetenidas` sigue desde ahí. Si la caída fue atendiendo un evento, el offset no se confirmó y Kafka lo vuelve a entregar. Pero eso pasa hasta que el grupo recupera sus particiones, unos 45 s después en la prueba de reinicio. Para entonces la tarea ya terminó la orden, y el evento repetido no da ningún paso.
 4. **No hay boleto sin asiento vendido.** `EstadoOrden` no permite pasar de `PAGO_APROBADO` a `PENDIENTE_BOLETO`. El único camino pasa por `CONFIRMANDO_ASIENTO` con la respuesta `CONFIRMADA`, y Inventario solo confirma una reserva activa y vigente ([ADR-002](ADR-002-estrategia-contra-sobreventa.md)).
 
 ## Evidencia
@@ -204,6 +204,30 @@ sequenceDiagram
 | `APROBAR_TARDE` | 10 pasan, 0 fallan, 2 omitidos | `EXPIRADA` (03:11:21.620), `COMPENSANDO` por `PAGO_TARDIO` (03:11:46.660) y `COMPENSADA` por `PAGO_REVERTIDO` (03:11:46.665). Pago `REVERTIDO`, asiento `DISPONIBLE`, 0 boletos |
 | `APROBAR`, con Kafka detenido de 03:12:30 a 03:13:38 | la prueba de compra falla por tiempo, como se esperaba | La orden espera en `PENDIENTE_PAGO` con 1 fila sin publicar en `pagos.outbox`. A las 03:13:57 queda `COMPLETADA`, con sus cuatro pasos y 0 filas sin publicar |
 
+**Reinicio del monolito a mitad de una compra en Compose** (2026-12-12, [evidencia](../evidencias/saga/LEEME.md)). El script `pruebas/saga/reinicio_a_mitad.py` hace lo siguiente:
+
+1. Lanza 20 o 30 compras a la vez.
+2. Manda `SIGKILL` al monolito cuando la segunda orden deja `PENDIENTE_PAGO`.
+3. Deja el monolito abajo 20 s y lo vuelve a arrancar.
+4. Verifica cada orden en PostgreSQL.
+
+De 6 corridas, en 3 la caída dejó una orden a la mitad. En las otras 3 cayó entre dos órdenes y se reportan como no concluyentes. La única de esas que verificó el estado final, 044045Z, terminó bien.
+
+| Corrida | Al caer el monolito | La orden cortada | Después del arranque |
+|---|---|---|---|
+| 043458Z, 30 compras | 7 `COMPLETADA`, 1 `PENDIENTE_BOLETO`, 22 `PENDIENTE_PAGO` | último paso 04:35:00.825 | `retomarDetenidas` la completa a las 04:35:40.147. Kafka entrega otra vez su evento a las 04:35:46.172 y no da ningún paso |
+| 043954Z, 20 compras | 3 `COMPLETADA`, 1 `CONFIRMANDO_ASIENTO`, 16 `PENDIENTE_PAGO` | último paso 04:39:57.340 | `retomarDetenidas` vende el asiento y la completa a las 04:40:36.291. Kafka entrega otra vez su evento a las 04:40:42.708 y no da ningún paso |
+| 044134Z, 20 compras | 8 `COMPLETADA`, 1 `CONFIRMANDO_ASIENTO`, 11 `PENDIENTE_PAGO` | último paso 04:41:36.572 | `retomarDetenidas` vende el asiento y la completa a las 04:42:15.450. Kafka entrega otra vez su evento a las 04:42:21.855 y no da ningún paso |
+
+En las tres corridas, todas las órdenes quedaron `COMPLETADA`. Cada una tiene:
+
+- un pago `APROBADO`;
+- una reserva `CONFIRMADA` y un asiento `VENDIDO`;
+- un boleto;
+- cuatro pasos sin repetir, con la correlación de su compra.
+
+Las órdenes que esperaban en `PENDIENTE_PAGO` las completó el consumidor con sus eventos sin offset confirmado.
+
 Para ver los pasos de una compra:
 
 ```sql
@@ -221,11 +245,11 @@ FROM ordenes.saga_pasos WHERE orden_id = '<orden>' ORDER BY id;
 - **Negativas:**
   - Órdenes depende de los puertos de los otros tres módulos. El [ADR-004](ADR-004-extraccion-fase2.md) lo cuenta como el módulo más difícil de extraer.
   - Hay latencia: hasta 1 s hasta que se pide el cobro, más el viaje del resultado por Kafka. La compra aprobada medida tardó 1.1 s de `CrearOrden` a `COMPLETADA`.
+  - Una orden cortada por una caída espera la primera pasada de `retomarDetenidas`, 15 s después del arranque. En la prueba de reinicio fueron unos 18 s desde `docker start`.
   - Dos tareas consultan PostgreSQL periódicamente, cada 1 s y cada 15 s. Cada una usa un índice parcial (`ordenes_sin_cobro` y `ordenes_en_proceso`) que solo contiene las órdenes que le interesan.
   - Con varias instancias del monolito, las tareas corren en todas. El `UPDATE` condicionado y el `UNIQUE (orden_id)` de Pagos mantienen el resultado correcto, pero se repite trabajo.
 - **Para la Fase 2:** los puertos pasan a ser clientes gRPC o comandos por Kafka. El orquestador, los estados y `saga_pasos` no cambian, y como cada llamada ya es idempotente, se puede reintentar por red.
 
 ## Pendiente
 
-- La evidencia de reiniciar el monolito a mitad de una compra, en Compose (T16). Las pruebas `laRecuperacionRetomaUnaOrdenQueSeDetuvoEnMedio` y `siFallaLaEmisionLaOrdenEsperaEnPendienteBoletoYLaRecuperacionLaTermina` ya cubren la lógica.
 - La revisión del equipo antes de marcarlo como aceptado.

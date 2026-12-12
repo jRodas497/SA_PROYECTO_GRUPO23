@@ -16,6 +16,7 @@ Desde `fase1/`:
 - Requiere JDK 21; el wrapper descarga Maven.
 - Las pruebas de `adaptador/persistencia` levantan un PostgreSQL 18.7 (la misma imagen que la infraestructura) con Testcontainers, así que necesitan Docker. Sin Docker se omiten y el resto corre igual.
 - `ConcurrenciaReservaTest` imprime el resultado de la ráfaga, por ejemplo: `200 solicitudes simultaneas por evento-…/A-1-1 en 110 ms: {ASIENTO_NO_DISPONIBLE=199, OK=1}`.
+- `pruebas/saga/reinicio_a_mitad.py 20` necesita la pila de Compose arriba, con asientos sembrados. Corta el monolito con `SIGKILL` a mitad de una ráfaga de compras, lo vuelve a levantar y verifica que cada orden termina una sola vez ([evidencia](../docs/evidencias/saga/LEEME.md)).
 
 ## Estructura (arquitectura hexagonal)
 
