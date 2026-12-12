@@ -47,7 +47,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="cnt" name="C4-Contenedores">
-    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1100" pageHeight="640" math="0" shadow="0">
+    <mxGraphModel dx="1084" dy="597" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="640" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -94,10 +94,10 @@
         <mxCell id="cnt-12" edge="1" parent="1" source="cnt-3" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="cnt-6" value="SET NX / TTL">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cnt-13" edge="1" parent="1" source="cnt-3" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" target="cnt-7" value="publica desde la Outbox y consume - pendiente">
+        <mxCell id="cnt-13" edge="1" parent="1" source="cnt-3" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" target="cnt-7" value="publica desde la Outbox y consume - pendiente">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cnt-14" edge="1" parent="1" source="cnt-3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" target="cnt-8" value="serializa Avro - pendiente">
+        <mxCell id="cnt-14" edge="1" parent="1" source="cnt-3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" target="cnt-8" value="serializa Avro - pendiente">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="920" y="240" />
@@ -109,9 +109,6 @@
         </mxCell>
         <mxCell id="cnt-17" edge="1" parent="1" source="cnt-8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cnt-7" value="">
           <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="cnt-18" parent="1" style="shape=note;size=12;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;align=left;spacingLeft=6;" value="Línea punteada: pendiente de integrar" vertex="1">
-          <mxGeometry height="40" width="260" x="780" y="20" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
@@ -139,19 +136,19 @@
         <mxCell id="cmp-6" parent="cmp-2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashPattern=5 5;" value="ConsumidorIdempotente" vertex="1">
           <mxGeometry height="60" width="170" x="650" y="70" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-7" parent="cmp-2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;dashPattern=5 5;" value="Relay de Outbox" vertex="1">
+        <mxCell id="cmp-7" parent="cmp-2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="Relay de Outbox" vertex="1">
           <mxGeometry height="60" width="180" x="860" y="70" as="geometry" />
         </mxCell>
         <mxCell id="cmp-8" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="Catálogo" vertex="1">
           <mxGeometry height="70" width="170" x="40" y="320" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-9" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;dashPattern=5 5;" value="Inventario" vertex="1">
+        <mxCell id="cmp-9" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="Inventario" vertex="1">
           <mxGeometry height="70" width="170" x="280" y="320" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-10" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;dashPattern=5 5;" value="Órdenes&lt;br&gt;orquestador de la Saga" vertex="1">
+        <mxCell id="cmp-10" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="Órdenes&lt;br&gt;orquestador de la Saga" vertex="1">
           <mxGeometry height="70" width="170" x="540" y="320" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-11" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;dashed=1;dashPattern=5 5;" value="Pagos" vertex="1">
+        <mxCell id="cmp-11" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="Pagos" vertex="1">
           <mxGeometry height="70" width="170" x="430" y="500" as="geometry" />
         </mxCell>
         <mxCell id="cmp-12" parent="cmp-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="Notificaciones" vertex="1">
@@ -163,25 +160,25 @@
         <mxCell id="cmp-14" edge="1" parent="1" source="cmp-4" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-8" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-15" edge="1" parent="1" source="cmp-4" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-9" value="">
+        <mxCell id="cmp-15" edge="1" parent="1" source="cmp-4" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-9" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-16" edge="1" parent="1" source="cmp-4" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-10" value="">
+        <mxCell id="cmp-16" edge="1" parent="1" source="cmp-4" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-10" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="cmp-17" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-9" value="puerto GestionReservas">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-18" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-11" value="puerto de cobro">
+        <mxCell id="cmp-18" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-11" value="puerto de cobro">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-19" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-12" value="puerto EmitirBoleto">
+        <mxCell id="cmp-19" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-12" value="puerto EmitirBoleto">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-20" edge="1" parent="1" source="cmp-10" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-6" value="">
+        <mxCell id="cmp-20" edge="1" parent="1" source="cmp-10" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-6" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="cmp-21" edge="1" parent="1" source="cmp-9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-7" value="outbox">
+        <mxCell id="cmp-21" edge="1" parent="1" source="cmp-9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-7" value="outbox">
           <mxGeometry relative="1" x="0.0158" as="geometry">
             <Array as="points">
               <mxPoint x="385" y="430" />
@@ -189,7 +186,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cmp-22" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-7" value="outbox">
+        <mxCell id="cmp-22" edge="1" parent="1" source="cmp-10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-7" value="outbox">
           <mxGeometry relative="1" x="-0.1429" as="geometry">
             <mxPoint as="offset" />
             <Array as="points">
@@ -197,7 +194,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cmp-23" edge="1" parent="1" source="cmp-11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-7" value="outbox">
+        <mxCell id="cmp-23" edge="1" parent="1" source="cmp-11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-7" value="outbox">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="555" y="610" />
@@ -205,21 +202,18 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cmp-24" edge="1" parent="1" source="cmp-12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="cmp-7" value="outbox">
+        <mxCell id="cmp-24" edge="1" parent="1" source="cmp-12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="cmp-7" value="outbox">
           <mxGeometry relative="1" x="0.0019" as="geometry">
             <Array as="points">
               <mxPoint x="1040" y="555" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cmp-25" parent="1" style="shape=note;size=12;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;align=left;spacingLeft=6;" value="Línea continua: en develop o en los cambios de Operación. Punteada: pendiente de integrar" vertex="1">
-          <mxGeometry height="50" width="520" x="20" y="660" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
   <diagram id="hex" name="Hexagonal-Notificaciones">
-    <mxGraphModel dx="1717" dy="945" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="820" math="0" shadow="0">
+    <mxGraphModel dx="2146" dy="1181" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="820" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -323,16 +317,16 @@
         <mxCell id="hex-30" edge="1" parent="1" source="hex-7" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" target="hex-9" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="hex-31" edge="1" parent="1" source="hex-17" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="hex-9" value="implementa">
+        <mxCell id="hex-31" edge="1" parent="1" source="hex-17" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;" target="hex-9" value="implementa">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="hex-32" edge="1" parent="1" source="hex-18" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="hex-10" value="implementa">
+        <mxCell id="hex-32" edge="1" parent="1" source="hex-18" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;" target="hex-10" value="implementa">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="hex-33" edge="1" parent="1" source="hex-20" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="hex-12" value="implementa">
+        <mxCell id="hex-33" edge="1" parent="1" source="hex-20" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;" target="hex-12" value="implementa">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="hex-34" edge="1" parent="1" source="hex-19" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;dashed=1;" target="hex-11" value="implementa">
+        <mxCell id="hex-34" edge="1" parent="1" source="hex-19" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=0;labelBackgroundColor=#ffffff;fontSize=11;" target="hex-11" value="implementa">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="hex-35" edge="1" parent="1" source="hex-17" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.3;" target="hex-21" value="">
@@ -340,9 +334,6 @@
         </mxCell>
         <mxCell id="hex-36" edge="1" parent="1" source="hex-18" style="rounded=1;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.7;" target="hex-21" value="">
           <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="hex-37" parent="1" style="shape=note;size=12;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;align=left;spacingLeft=6;" value="Las flechas son dependencias de código: todas apuntan hacia adentro" vertex="1">
-          <mxGeometry height="70" width="240" x="1440" y="420" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
