@@ -2,7 +2,7 @@
 
 Los esquemas están en [`../avro/`](../avro/), en el espacio de nombres `ticketera.eventos.v1`.
 
-**Estado:** los seis esquemas se registran solos con `docker compose up`, y el publicador único de Plataforma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) lleva a Kafka lo que dejan las Outbox. De los productores, Notificaciones está en `develop` e Inventario en la rama `feature/inventario-nucleo`; Órdenes y Pagos no existen todavía. Los consumidores de la tabla son la **propuesta** a acordar con Aplicación y Plataforma; hoy ninguno está implementado.
+**Estado:** los seis esquemas se registran solos con `docker compose up`, y el publicador único de Plataforma ([ADR-006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md)) lleva a Kafka lo que dejan las Outbox. Los seis productores existen. Órdenes consume `pago-aprobado`, `pago-rechazado` y `reserva-expirada` con el grupo `ordenes-saga` (rama `feature/ordenes-saga`); los demás consumidores de la tabla no están implementados, porque la Saga no los necesita.
 
 La Saga es **orquestada**: el coordinador vive en Órdenes, da cada orden por un puerto y recibe los resultados. Ningún módulo inicia un paso de la compra por haber visto un evento de otro.
 
@@ -13,7 +13,7 @@ La Saga es **orquestada**: el coordinador vive en Órdenes, da cada orden por un
 | `OrdenCreada` | `orden-creada` | Órdenes | Ninguno obligatorio: el cobro lo pide el orquestador por puerto | [OrdenCreada.avsc](../avro/OrdenCreada.avsc) |
 | `PagoAprobado` | `pago-aprobado` | Pagos | Órdenes, la Saga (confirma la reserva y pide el boleto) | [PagoAprobado.avsc](../avro/PagoAprobado.avsc) |
 | `PagoRechazado` | `pago-rechazado` | Pagos | Órdenes, la Saga (compensa: libera el asiento) | [PagoRechazado.avsc](../avro/PagoRechazado.avsc) |
-| `BoletoEmitido` | `boleto-emitido` | Notificaciones | Órdenes (completa la orden) | [BoletoEmitido.avsc](../avro/BoletoEmitido.avsc) |
+| `BoletoEmitido` | `boleto-emitido` | Notificaciones | Ninguno obligatorio: el orquestador recibe el boleto como respuesta de `EmitirBoleto` y completa la orden con él | [BoletoEmitido.avsc](../avro/BoletoEmitido.avsc) |
 
 ## Órdenes de la Saga
 
@@ -22,11 +22,11 @@ Viajan por puertos en proceso; no son eventos adicionales.
 | Paso | El orquestador pide | A |
 |---|---|---|
 | Validar la reserva | `obtenerVigente` | Inventario |
-| Cobrar | cobro (puerto por definir con Pagos) | Pagos |
+| Cobrar | `CobrarOrden`; el resultado vuelve como `PagoAprobado` o `PagoRechazado` | Pagos |
 | Vender el asiento | `confirmar` | Inventario |
 | Emitir el boleto, solo si quedó `CONFIRMADA` | `EmitirBoleto` | Notificaciones |
 | Compensar un rechazo | `liberar` | Inventario |
-| Compensar un pago tardío | reversión simulada (puerto por definir con Pagos) | Pagos |
+| Compensar un pago tardío | `RevertirPago` y `liberar` | Pagos e Inventario |
 
 ## Campos
 

@@ -400,6 +400,8 @@ grpcurl -plaintext -import-path proto -proto ordenes.proto \
 
 Con una reserva vencida, `CrearOrden` responde `FAILED_PRECONDITION` (`RESERVA_NO_VIGENTE`); la orden de otro comprador responde `NOT_FOUND`.
 
+Con Pagos en `APROBAR`, la Saga completa la orden en uno o dos segundos: `ConsultarOrden` pasa a `ESTADO_ORDEN_COMPLETADA` con `boletoId` y `codigoQr`. Cómo avanza y cómo se compensa está en `nucleo-aplicacion/README.md`, sección "La Saga de compra".
+
 ### Simular fallas
 
 `scripts/simular_fallas.sh` provoca fallas en el realm `ticketera` para ver cómo responde la plataforma, y las restaura. **Salvo `estado` y `--ayuda`, modifica el Keycloak en ejecución.** Usa la cuenta administradora dentro del contenedor, sin mostrarla, y necesita `python3`.
