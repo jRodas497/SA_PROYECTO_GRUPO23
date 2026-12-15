@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- Padre agregador de la fase 1 -->
+    <parent>
+        <groupId>ticketera</groupId>
+        <artifactId>ticketera-fase1</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <!-- Coordenadas del único ejecutable de la plataforma -->
+    <artifactId>monolito</artifactId>
+    <name>monolito</name>
+    <description>Ejecutable único que arranca y ensambla los módulos de la plataforma</description>
+
+    <!-- Versiones del serializador de Confluent, de la misma línea que el registro de esquemas, y del Avro que este usa -->
+    <properties>
+        <confluent.version>8.4.1</confluent.version>
+        <avro.version>1.12.1</avro.version>
+    </properties>
+
+    <!-- Repositorio donde Confluent publica el serializador -->
+    <repositories>
+        <repository>
+            <id>confluent</id>
+            <url>https://packages.confluent.io/maven/</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <!-- Dependencias mínimas para arrancar Spring Boot -->
+    <dependencies>
+        <!-- Módulo de Catálogo que el monolito ensambla -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>nucleo-plataforma</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Módulo de Notificaciones -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>nucleo-operacion</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Módulo de Aplicación: Inventario, Órdenes y Pagos -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>nucleo-aplicacion</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+
+        <!-- Redis para la idempotencia de los consumidores -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- Headers y cliente de Kafka -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+
+        <!-- Comprobaciones de salud que alimentan liveness y readiness del servicio de salud gRPC -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-health</artifactId>
+        </dependency>
+        <!-- Servidor gRPC y bibliotecas para compilar el código generado de los contratos -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-grpc-server</artifactId>
+        </dependency>
+
+        <!-- Validación de tokens JWT firmados con las llaves publicadas en un JWKS -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
+        <!-- Interceptores de gRPC y estados de error con el detalle estándar ErrorInfo -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-protobuf</artifactId>
+        </dependency>
+
+        <!-- Fuente de datos y soporte de Flyway; las migraciones las ejecuta una clase propia -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Motor de pruebas de JUnit -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Servidor gRPC en memoria para probar interceptores sin abrir puertos -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-inprocess</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- PostgreSQL real en contenedor para probar las migraciones -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Kafka real en contenedor para probar eventos duplicados -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Lectura del payload JSON de la Outbox -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- Serializador Avro que consulta el id del esquema en el registro -->
+        <dependency>
+            <groupId>io.confluent</groupId>
+            <artifactId>kafka-avro-serializer</artifactId>
+            <version>${confluent.version}</version>
+        </dependency>
+        <!-- Registros Avro genéricos construidos a partir de los esquemas compartidos -->
+        <dependency>
+            <groupId>org.apache.avro</groupId>
+            <artifactId>avro</artifactId>
+            <version>${avro.version}</version>
+        </dependency>
+        <!-- Reglas de arquitectura sobre las clases compiladas -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <!-- Empaquetado del jar ejecutable -->
+    <build>
+        <plugins>
+            <!-- Generación de las clases Java a partir de los contratos compartidos, sin la referencia de salud -->
+            <plugin>
+                <groupId>io.github.ascopes</groupId>
+                <artifactId>protobuf-maven-plugin</artifactId>
+                <configuration>
+                    <sourceDirectories>
+                        <sourceDirectory>${project.basedir}/../proto</sourceDirectory>
+                    </sourceDirectories>
+                    <excludes>
+                        <exclude>health.proto</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+            <!-- Copia de los esquemas Avro compartidos al classpath, sin duplicarlos en el repositorio -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copiar-esquemas-avro</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/avro</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../avro</directory>
+                                    <includes>
+                                        <include>*.avsc</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

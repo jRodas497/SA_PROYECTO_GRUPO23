@@ -1,0 +1,19 @@
+docker start:                 2026-12-12T04:35:22.028Z
+monolito sano:                2026-12-12T04:35:32.243Z
+todas las órdenes terminadas: 2026-12-12T04:35:47.090Z (visto por un sondeo de cada segundo)
+
+órdenes creadas:                         30   (esperado 30)
+órdenes COMPLETADA:                      30   (esperado 30)
+pagos:                                   30   (esperado 30)
+pagos APROBADO:                          30   (esperado 30)
+reservas CONFIRMADA:                     30   (esperado 30)
+asientos VENDIDO:                        30   (esperado 30)
+boletos:                                 30   (esperado 30)
+órdenes con pasos de más o repetidos:     0   (esperado 0)
+pasos con otra correlación:               0   (esperado 0)
+
+Órdenes de la corrida por estado:
+estado   | ordenes 
+------------+---------
+ COMPLETADA |      30
+(1 row)

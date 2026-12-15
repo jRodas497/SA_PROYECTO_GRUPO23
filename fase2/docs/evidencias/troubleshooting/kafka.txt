@@ -1,0 +1,31 @@
+# Kafka detenido
+
+### antes  [19:08:07Z]
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}
+  tópico boleto-emitido
+  tópico orden-creada
+  tópico pago-aprobado
+  tópico pago-rechazado
+  tópico reserva-creada
+  tópico reserva-expirada
+
+### docker compose stop kafka  [19:08:12Z]
+  liveness   {"status":"SERVING"}
+  readiness  {"status":"SERVING"}
+  ListarEventos: OK (3 eventos)
+kafka: Exited (143) 12 seconds ago
+kafka-topicos: Exited (0) 3 minutes ago
+schema-registry: Up 4 minutes (healthy)
+
+### docker compose start kafka  [19:08:27Z]
+  tópico boleto-emitido
+  tópico orden-creada
+  tópico pago-aprobado
+  tópico pago-rechazado
+  tópico reserva-creada
+  tópico reserva-expirada
+  sujetos en Schema Registry: ["boleto-emitido-value","orden-creada-value","pago-aprobado-value","pago-rechazado-value","reserva-creada-value","reserva-expirada-value"]
+kafka: Up 24 seconds (healthy)
+kafka-topicos: Exited (0) 3 minutes ago
+schema-registry: Up 5 minutes (healthy)

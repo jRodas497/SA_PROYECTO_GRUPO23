@@ -1,0 +1,2 @@
+la caída no dejó ninguna orden en un paso intermedio; hay que repetir la prueba
+RESULTADO: NO CONCLUYENTE

@@ -1,0 +1,43 @@
+package ticketera.ordenes.aplicacion.puertos;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import ticketera.ordenes.dominio.EstadoOrden;
+import ticketera.ordenes.dominio.Orden;
+
+/**
+ * Órdenes guardadas en el esquema ordenes. Hay como máximo una orden por reserva. El estado de la orden es el
+ * estado de su Saga: cada cambio es condicional, así que dos procesos que intentan el mismo paso no lo repiten.
+ */
+public interface RepositorioOrdenes {
+
+    /** Guarda la orden si su reserva todavía no tiene una; devuelve false si ya la tenía (otra solicitud ganó). */
+    boolean insertarSiNoExiste(Orden orden);
+
+    Optional<Orden> buscar(UUID ordenId);
+
+    Optional<Orden> buscarPorReserva(UUID reservaId);
+
+    /**
+     * Cambia el estado solo si la orden sigue en {@code desde} y deja el paso en el historial de la Saga, en la misma
+     * sentencia. Devuelve false si otro proceso ya la movió.
+     */
+    boolean transicionar(UUID ordenId, EstadoOrden desde, EstadoOrden hacia, String motivo, Instant ahora);
+
+    /** PENDIENTE_BOLETO pasa a COMPLETADA con su boleto, con las mismas reglas que transicionar. */
+    boolean completar(UUID ordenId, String boletoId, Instant ahora);
+
+    /** Anota que el cobro ya se pidió, para que la tarea de cobros no lo vuelva a pedir. */
+    void marcarCobroSolicitado(UUID ordenId, Instant ahora);
+
+    /** Órdenes PENDIENTE_PAGO cuyo cobro todavía no se pidió, las más antiguas primero. */
+    List<Orden> sinCobroSolicitado(int limite);
+
+    /** Órdenes en un paso intermedio de la Saga que no cambian desde antes de {@code sinCambiosDesde}. */
+    List<Orden> detenidas(Instant sinCambiosDesde, int limite);
+
+    /** El id de correlación de la petición que creó la orden, si se guardó. */
+    Optional<String> correlacion(UUID ordenId);
+}
