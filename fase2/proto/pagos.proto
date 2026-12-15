@@ -1,0 +1,87 @@
+// Sintaxis de las definiciones
+syntax = "proto3";
+
+// Paquete compartido por todos los servicios
+package ticketera.v1;
+
+// Dependencias del tipo de dinero y de fecha
+import "comun.proto";
+import "google/protobuf/timestamp.proto";
+
+// Se genera una clase Java por cada mensaje y servicio
+option java_multiple_files = true;
+
+// PagosService cobra, consulta y revierte el pago simulado de una orden; solo lo llama el orquestador de Órdenes, nunca el cliente
+service PagosService {
+  rpc CobrarOrden(CobrarOrdenRequest) returns (CobrarOrdenResponse);
+  rpc ConsultarPago(ConsultarPagoRequest) returns (ConsultarPagoResponse);
+  rpc RevertirPago(RevertirPagoRequest) returns (RevertirPagoResponse);
+}
+
+// EstadoPago enumera los estados de un pago; PENDIENTE solo existe con la aprobación tardía y REVERTIDO es la compensación de un pago aprobado
+enum EstadoPago {
+  ESTADO_PAGO_NO_ESPECIFICADO = 0;
+  ESTADO_PAGO_PENDIENTE = 1;
+  ESTADO_PAGO_APROBADO = 2;
+  ESTADO_PAGO_RECHAZADO = 3;
+  ESTADO_PAGO_REVERTIDO = 4;
+}
+
+// MotivoRechazo es la causa de un pago rechazado, con los mismos valores que el enum del evento PagoRechazado
+enum MotivoRechazo {
+  MOTIVO_RECHAZO_NO_ESPECIFICADO = 0;
+  MOTIVO_RECHAZO_TARJETA_RECHAZADA = 1;
+  MOTIVO_RECHAZO_FONDOS_INSUFICIENTES = 2;
+}
+
+// ResultadoReversion dice si el pago de la orden quedó revertido o si no había un pago aprobado que revertir
+enum ResultadoReversion {
+  RESULTADO_REVERSION_NO_ESPECIFICADO = 0;
+  RESULTADO_REVERSION_REVERTIDO = 1;
+  RESULTADO_REVERSION_SIN_PAGO_APROBADO = 2;
+}
+
+// Pago describe el único cobro de una orden; motivo solo tiene valor cuando el estado es RECHAZADO
+message Pago {
+  string pago_id = 1;
+  string orden_id = 2;
+  string reserva_id = 3;
+  Dinero monto = 4;
+  EstadoPago estado = 5;
+  MotivoRechazo motivo = 6;
+  google.protobuf.Timestamp creado_en = 7;
+}
+
+// CobrarOrdenRequest pide el cobro del total de una orden; orden_id es la clave de idempotencia, así que repetir la petición devuelve el mismo pago sin cobrar otra vez
+message CobrarOrdenRequest {
+  string orden_id = 1;
+  string reserva_id = 2;
+  Dinero monto = 3;
+}
+
+// CobrarOrdenResponse devuelve el pago de la orden; creado es falso cuando la orden ya tenía pago y esta llamada no cobró
+message CobrarOrdenResponse {
+  Pago pago = 1;
+  bool creado = 2;
+}
+
+// ConsultarPagoRequest identifica la orden cuyo pago se consulta
+message ConsultarPagoRequest {
+  string orden_id = 1;
+}
+
+// ConsultarPagoResponse devuelve el pago de la orden; si la orden no tiene pago la llamada falla con NOT_FOUND
+message ConsultarPagoResponse {
+  Pago pago = 1;
+}
+
+// RevertirPagoRequest pide compensar el pago aprobado de una orden
+message RevertirPagoRequest {
+  string orden_id = 1;
+}
+
+// RevertirPagoResponse devuelve el resultado y el pago tal como quedó; pago va vacío si la orden no tiene pago
+message RevertirPagoResponse {
+  ResultadoReversion resultado = 1;
+  Pago pago = 2;
+}
