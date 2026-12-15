@@ -1,0 +1,42 @@
+# ./mvnw clean verify sobre develop edefab2 más los cambios de Operación sin commit (2026-12-11)
+# Ejecutado con maven:3.9-eclipse-temurin-21 y Docker para Testcontainers
+
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.429 s -- in ticketera.catalogo.dominio.ValidacionesDeDominioTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.039 s -- in ticketera.catalogo.aplicacion.ListarEventosTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.037 s -- in ticketera.catalogo.aplicacion.ListarAsientosDeEventoTest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.161 s -- in ticketera.notificaciones.aplicacion.EmitirBoletoTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.064 s -- in ticketera.notificaciones.adaptador.qr.GeneradorQrZxingTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.893 s -- in ticketera.plataforma.outbox.PublicadorDeOutboxTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.909 s -- in ticketera.plataforma.outbox.ProductorKafkaAvroTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.123 s -- in ticketera.plataforma.outbox.PendientesJdbcTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.309 s -- in ticketera.plataforma.observabilidad.InterceptorDeCorrelacionTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.741 s -- in ticketera.plataforma.observabilidad.CorrelacionConSeguridadTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.026 s -- in ticketera.plataforma.idempotencia.ConsumidorIdempotenteTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 14.68 s -- in ticketera.plataforma.eventos.EventosDuplicadosTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in ticketera.plataforma.eventos.EsquemasAvroTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.166 s -- in ticketera.plataforma.eventos.ConversorDeEventosTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in ticketera.plataforma.configuracion.VariablesDeBaseDeDatosTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.485 s -- in ticketera.plataforma.configuracion.MigracionesPorModuloTest
+[INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.283 s -- in ticketera.plataforma.seguridad.ValidadorDeTokenTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.496 s -- in ticketera.plataforma.seguridad.OrdenDeInterceptoresTest
+[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in ticketera.plataforma.seguridad.MatrizDePermisosTest
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.881 s -- in ticketera.plataforma.seguridad.InterceptorDeSeguridadTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.368 s -- in ticketera.catalogo.adaptador.grpc.ServicioDeCatalogoTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.190 s -- in ticketera.plataforma.arquitectura.ReglasArquitecturaTest
+[INFO] Tests run: 157, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Reactor Summary for ticketera-fase1 0.1.0-SNAPSHOT:
+[INFO] ticketera-fase1 .................................... SUCCESS [  0.156 s]
+[INFO] nucleo-plataforma .................................. SUCCESS [  5.870 s]
+[INFO] nucleo-operacion ................................... SUCCESS [  1.932 s]
+[INFO] monolito ........................................... SUCCESS [ 50.744 s]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  59.265 s
+
+# Integración con feature/inventario-nucleo (192eb16) fusionada sin commit: ./mvnw verify
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 52, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 166, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

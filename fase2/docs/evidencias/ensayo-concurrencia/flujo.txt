@@ -1,0 +1,14 @@
+PASA       Salud: liveness y readiness responden SERVING sin token
+PASA       Identidad: sin token responde Unauthenticated
+PASA       Identidad: un token alterado responde Unauthenticated
+PASA       Catálogo: ListarEventos devuelve eventos — 3 eventos
+PASA       Correlación: el x-correlation-id enviado vuelve en la respuesta — flujo-ad3e4429-ec97-448a-87e3-9510ae96937f
+PASA       Roles: organizador-staff no puede reservar
+PASA       Errores: reservar un asiento inexistente responde NotFound
+PASA       Reserva: se crea, el reintento no la duplica y otro pedido es rechazado — reservaId=d3696773-f912-4d71-87df-7e15c6db5c84
+BLOQUEADO  Compra exitosa: la orden se completa, hay boleto y repetir CrearOrden no la duplica — ticketera.v1.OrdenesService/CrearOrden responde Unimplemented
+OMITIDO    Pago rechazado — configure Pagos para rechazar y use --pagos-rechaza
+BLOQUEADO  Errores: consultar una orden inexistente responde NotFound — ticketera.v1.OrdenesService/ConsultarOrden responde Unimplemented
+OMITIDO    Expiración — tarda 10 minutos; use --con-expiracion
+
+PASA=8  FALLA=0  BLOQUEADO=2  OMITIDO=2

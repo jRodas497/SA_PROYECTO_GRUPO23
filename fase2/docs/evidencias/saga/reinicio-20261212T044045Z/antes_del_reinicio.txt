@@ -1,0 +1,23 @@
+primera CrearOrden:             2026-12-12T04:40:46.101Z
+SIGKILL al monolito:            2026-12-12T04:40:47.253Z
+contenedor después del SIGKILL: exited unhealthy
+CrearOrden sin respuesta:       0 de 20 (la caída las cortó)
+
+Órdenes de la corrida por estado, con el monolito abajo:
+estado     | ordenes 
+----------------+---------
+ COMPLETADA     |       7
+ PENDIENTE_PAGO |      13
+(2 rows)
+
+Órdenes en un paso intermedio (las que la caída dejó a la mitad):
+orden_id | estado | actualizada_en 
+----------+--------+----------------
+(0 rows)
+
+Pagos y boletos de la corrida en ese momento:
+tabla  |  estado  | count 
+---------+----------+-------
+ pagos   | APROBADO |    20
+ boletos | -        |     7
+(2 rows)
