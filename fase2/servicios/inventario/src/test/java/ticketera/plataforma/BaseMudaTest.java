@@ -65,6 +65,7 @@ class BaseMudaTest {
         contexto = new SpringApplicationBuilder(Aplicacion.class).run(
                 "--spring.grpc.server.address=127.0.0.1",
                 "--spring.grpc.server.port=0",
+                "--ticketera.inventario.interno.puerto=0",
                 "--spring.grpc.server.health.schedule.delay=600",
                 "--POSTGRES_HOST=" + baseMuda.getInetAddress().getHostAddress(),
                 "--POSTGRES_PUERTO=" + baseMuda.getLocalPort(),

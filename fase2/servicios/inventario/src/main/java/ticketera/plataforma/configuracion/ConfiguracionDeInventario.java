@@ -1,11 +1,16 @@
 package ticketera.plataforma.configuracion;
 
+import io.grpc.ServerInterceptors;
+import java.net.InetSocketAddress;
 import java.time.Clock;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import ticketera.inventario.adaptador.grpc.ServicioDeInventario;
+import ticketera.inventario.adaptador.grpc.ServicioDeInventarioInterno;
 import ticketera.inventario.adaptador.persistencia.AsientosJdbc;
 import ticketera.inventario.adaptador.persistencia.OutboxJdbc;
 import ticketera.inventario.adaptador.persistencia.ReservasJdbc;
@@ -19,7 +24,9 @@ import ticketera.inventario.aplicacion.puertos.PublicadorEventos;
 import ticketera.inventario.aplicacion.puertos.RepositorioAsientos;
 import ticketera.inventario.aplicacion.puertos.RepositorioReservas;
 import ticketera.inventario.aplicacion.puertos.Transacciones;
+import ticketera.plataforma.grpc.ServidorInterno;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
 
 /** ConfiguracionDeInventario ensambla los casos de uso de Inventario con su persistencia en PostgreSQL */
 @Configuration(proxyBeanMethods = false)
@@ -70,6 +77,20 @@ public class ConfiguracionDeInventario {
     ServicioDeInventario servicioDeInventario(ConsultarDisponibilidad consultarDisponibilidad,
             ReservarAsiento reservarAsiento) {
         return new ServicioDeInventario(consultarDisponibilidad, reservarAsiento);
+    }
+
+    /** servidorInterno publica InventarioInternoService en su propio puerto, sin token y con la correlación */
+    @Bean
+    ServidorInterno servidorInterno(GestionReservas gestionReservas, InterceptorDeCorrelacion correlacion,
+            @Value("${spring.grpc.server.address}") String direccion,
+            @Value("${ticketera.inventario.interno.puerto}") int puerto,
+            @Value("${ticketera.inventario.interno.espera-apagado}") Duration esperaDeApagado) {
+        InetSocketAddress escucha = "*".equals(direccion)
+                ? new InetSocketAddress(puerto)
+                : new InetSocketAddress(direccion, puerto);
+        return new ServidorInterno(escucha,
+                ServerInterceptors.intercept(new ServicioDeInventarioInterno(gestionReservas), correlacion),
+                esperaDeApagado);
     }
 
     /** expirarReservas crea el caso de uso que vence las reservas pasadas de tiempo */

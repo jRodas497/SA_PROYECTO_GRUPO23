@@ -120,6 +120,7 @@ class ArranqueDelContextoTest {
         List<String> argumentos = new ArrayList<>(List.of(
                 "--spring.grpc.server.address=127.0.0.1",
                 "--spring.grpc.server.port=0",
+                "--ticketera.inventario.interno.puerto=0",
                 "--spring.grpc.server.health.schedule.delay=0",
                 "--spring.grpc.server.health.schedule.period=1",
                 "--POSTGRES_HOST=127.0.0.1",

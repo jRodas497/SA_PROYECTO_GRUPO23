@@ -52,6 +52,11 @@
             <groupId>io.grpc</groupId>
             <artifactId>grpc-protobuf</artifactId>
         </dependency>
+        <!-- Servidor gRPC sobre Netty del puerto interno -->
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-netty</artifactId>
+        </dependency>
         <!-- Mapeo JSON de Protobuf -->
         <dependency>
             <groupId>com.google.protobuf</groupId>

@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package ticketera.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+
+// InventarioInternoService expone las operaciones sobre una reserva que usa la Saga de Órdenes
+service InventarioInternoService {
+  // ObtenerReservaVigente devuelve una reserva activa y sin vencer de un comprador
+  rpc ObtenerReservaVigente(ObtenerReservaVigenteRequest) returns (ObtenerReservaVigenteResponse);
+  // ConfirmarReserva vende el asiento de una reserva vigente a una orden
+  rpc ConfirmarReserva(ConfirmarReservaRequest) returns (ConfirmarReservaResponse);
+  // LiberarReserva deja libre el asiento de una reserva que no se vendió
+  rpc LiberarReserva(LiberarReservaRequest) returns (LiberarReservaResponse);
+}
+
+// ObtenerReservaVigenteRequest identifica la reserva y el comprador que debe ser su dueño
+message ObtenerReservaVigenteRequest {
+  string reserva_id = 1;
+  string comprador_id = 2;
+}
+
+// ObtenerReservaVigenteResponse lleva los datos que Órdenes necesita para crear la orden
+message ObtenerReservaVigenteResponse {
+  string reserva_id = 1;
+  string evento_id = 2;
+  string asiento_id = 3;
+  string zona_id = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+// ConfirmarReservaRequest identifica la reserva y la orden que la compra
+message ConfirmarReservaRequest {
+  string reserva_id = 1;
+  string orden_id = 2;
+}
+
+// ConfirmarReservaResponse dice si el asiento quedó vendido a esa orden
+message ConfirmarReservaResponse {
+  ResultadoConfirmacion resultado = 1;
+}
+
+// LiberarReservaRequest identifica la reserva que se libera
+message LiberarReservaRequest {
+  string reserva_id = 1;
+}
+
+// LiberarReservaResponse dice si la llamada liberó el asiento o si ya estaba libre
+message LiberarReservaResponse {
+  ResultadoLiberacion resultado = 1;
+}
+
+// ResultadoConfirmacion enumera las respuestas de una confirmación
+enum ResultadoConfirmacion {
+  // RESULTADO_CONFIRMACION_NO_ESPECIFICADO es el valor por defecto y no se usa en respuestas
+  RESULTADO_CONFIRMACION_NO_ESPECIFICADO = 0;
+  // RESULTADO_CONFIRMACION_CONFIRMADA indica que el asiento está vendido a la orden pedida
+  RESULTADO_CONFIRMACION_CONFIRMADA = 1;
+  // RESULTADO_CONFIRMACION_NO_VIGENTE indica que la reserva ya no se puede vender a esa orden
+  RESULTADO_CONFIRMACION_NO_VIGENTE = 2;
+}
+
+// ResultadoLiberacion enumera las respuestas de una liberación
+enum ResultadoLiberacion {
+  // RESULTADO_LIBERACION_NO_ESPECIFICADO es el valor por defecto y no se usa en respuestas
+  RESULTADO_LIBERACION_NO_ESPECIFICADO = 0;
+  // RESULTADO_LIBERACION_LIBERADA indica que esta llamada liberó el asiento
+  RESULTADO_LIBERACION_LIBERADA = 1;
+  // RESULTADO_LIBERACION_YA_LIBRE indica que la reserva ya estaba liberada o vencida
+  RESULTADO_LIBERACION_YA_LIBRE = 2;
+}

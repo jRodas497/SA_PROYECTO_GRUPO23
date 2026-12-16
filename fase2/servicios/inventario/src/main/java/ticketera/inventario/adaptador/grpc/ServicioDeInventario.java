@@ -70,7 +70,7 @@ public class ServicioDeInventario extends InventarioServiceGrpc.InventarioServic
     }
 
     /** responder ejecuta el caso de uso y envía su resultado, o el error del contrato que corresponde a la falla */
-    private static <T> void responder(String metodo, StreamObserver<T> respuesta, Supplier<T> caso) {
+    static <T> void responder(String metodo, StreamObserver<T> respuesta, Supplier<T> caso) {
         T resultado;
         try {
             resultado = caso.get();
@@ -132,7 +132,7 @@ public class ServicioDeInventario extends InventarioServiceGrpc.InventarioServic
     }
 
     /** marca convierte un instante en la marca de tiempo del contrato */
-    private static Timestamp marca(Instant instante) {
+    static Timestamp marca(Instant instante) {
         return Timestamp.newBuilder()
                 .setSeconds(instante.getEpochSecond())
                 .setNanos(instante.getNano())
