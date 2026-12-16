@@ -1,0 +1,216 @@
+# Acuerdos de infraestructura (Fase 2)
+
+- **Estado:** propuesta de Plataforma (Integrante 3, T17) para el acuerdo H0 del 15/12. Aplicación (Integrante 1) y Operación (Integrante 2) la revisan en el PR; lo que no se objete queda congelado para H1.
+- **Base:** `fase2/` copiada de `v1.0.0` (`c298f91`), con el contrato de Pagos de `docs/contratos/pagos.md` (T09).
+- **Regla de cambio:** nombres, puertos, claves de Secrets y nombres de métricas no se cambian sin avisar en el canal del equipo y actualizar este archivo en el mismo PR.
+
+## 1. Clúster
+
+| Tema | Acuerdo |
+|---|---|
+| Instalación | kubeadm, un nodo de control y dos workers creados a mano (sin Terraform, sin kind, minikube ni K3s). Detalle en [`infra/kubeadm/README.md`](../infra/kubeadm/README.md) |
+| Versión | Kubernetes v1.36.8, containerd del sistema operativo con `SystemdCgroup = true` |
+| CNI | Calico v3.33.1 (operador) con VXLAN; soporta NetworkPolicy, necesario para la decisión D3 de Pagos |
+| DNS | CoreDNS de kubeadm, dominio `cluster.local` |
+| Almacenamiento | `local-path` v0.0.39 como StorageClass por defecto (`WaitForFirstConsumer`). Un PVC queda atado al nodo donde se creó: ver §6 |
+| Métricas para HPA | metrics-server v0.9.1 |
+| Nodos propuestos | 3 VMs Ubuntu 24.04 con 50 GB de disco. Prueba gratuita de GCP (tope de 8 vCPU a la vez): control `e2-standard-4` (4 vCPU, 16 GB), que además aloja la capa de datos, un broker de Kafka y Prometheus; dos workers `e2-standard-2` (2 vCPU, 8 GB) para las aplicaciones. Presupuesto en §1.1. Pendiente de confirmar quién crea las VMs y en qué cuenta |
+
+### 1.1 Capacidad (requests mínimos, a confirmar con `kubectl describe nodes` en el clúster real)
+
+| Nodo | Asignable aprox. | Requests de CPU con las réplicas mínimas |
+|---|---|---|
+| Control (4 vCPU) | 3.9 CPU, 14.5 GiB | plano de control 0.65, Calico 0.1, PostgreSQL 0.25, Redis 0.1, broker 0.25, operador Strimzi y topic operator 0.25, Prometheus 0.2: **≈ 1.8 CPU** |
+| Cada worker (2 vCPU) | 1.9 CPU, 6.5 GiB | monolito 0.25, inventario 0.25, pagos 0.05, fachada 0.1, Keycloak 0.1, Schema Registry 0.1, broker 0.25, Calico y node-exporter 0.12, Grafana o kube-state-metrics 0.1: **≈ 1.3 CPU** |
+
+Consecuencia que hay que conocer: **durante el drain de un worker, el que queda no tiene CPU para recibir todas las réplicas desalojadas**. Cada servicio sigue con al menos una réplica lista (PDB `minAvailable: 1`) y sigue vendiendo, pero algunas réplicas quedan `Pending` y el HPA no puede crecer hasta el `uncordon`. Si la cuota lo permite, un tercer worker resuelve ambas cosas sin cambiar ningún manifiesto.
+
+## 2. Namespaces (uno por capa)
+
+| Namespace | Contenido |
+|---|---|
+| `aplicacion` | `monolito`, `inventario`, `pagos` |
+| `datos` | PostgreSQL y Redis (StatefulSets) |
+| `plataforma` | Strimzi y Kafka, Schema Registry, Keycloak, fachada Envoy, agentes de Jenkins |
+| `observabilidad` | Prometheus, Grafana, kube-state-metrics, node-exporter |
+
+Cada namespace lleva la etiqueta `ticketera.io/capa=<nombre>`.
+
+## 3. Nombres, DNS y puertos
+
+| Componente | Service (DNS interno) | Puertos | Expuesto fuera del clúster |
+|---|---|---|---|
+| Fachada (Envoy) | `fachada.plataforma.svc.cluster.local` | gRPC 8080, métricas 9902 | NodePort **30090** (gRPC). Es el único punto de entrada de los clientes |
+| Monolito | `monolito.aplicacion.svc.cluster.local` | gRPC 9090, métricas 8081 | No |
+| Inventario | `inventario.aplicacion.svc.cluster.local` | gRPC 9090, métricas 8081 | No |
+| Pagos | `pagos.aplicacion.svc.cluster.local` | gRPC 9090, métricas 8081 | No (contrato de Pagos §2) |
+| PostgreSQL | `postgres.datos.svc.cluster.local` | 5432 | No |
+| Redis | `redis.datos.svc.cluster.local` | 6379 | No |
+| Kafka | `ticketera-kafka-bootstrap.plataforma.svc.cluster.local` | 9092 (sin TLS, interno) | No |
+| Schema Registry | `schema-registry.plataforma.svc.cluster.local` | 8081 | No |
+| Keycloak | `keycloak.plataforma.svc.cluster.local` | 8080 (HTTP), 9000 (salud) | NodePort **30180**, porque los clientes piden tokens y el emisor (`iss`) debe ser una URL pública fija |
+| Grafana / Prometheus | `monitoreo-grafana` / `monitoreo-kube-prometheus-prometheus` en `observabilidad` | 80 / 9090 | No: `kubectl port-forward` |
+
+Además de su Service `ClusterIP`, cada servicio gRPC tiene un Service *headless* `<nombre>-pods` (por ejemplo `monolito-pods.aplicacion.svc.cluster.local`). **Todo cliente gRPC interno debe usar el headless con balanceo `round_robin`** (`dns:///inventario-pods.aplicacion.svc.cluster.local:9090` en grpc-java y grpc-go). Con el `ClusterIP`, HTTP/2 mantiene una sola conexión y todas las llamadas caen en el mismo pod: las réplicas nuevas del HPA no recibirían tráfico. La fachada ya resuelve el headless.
+
+## 4. Imágenes
+
+| Tema | Acuerdo |
+|---|---|
+| Registro | Propuesta: GitHub Container Registry, `ghcr.io/isaacloarca/<repositorio>`. Lo confirma Operación en T12 |
+| Repositorios | `ticketera-monolito`, `ticketera-inventario`, `ticketera-pagos` |
+| Tag | SHA corto del commit, 12 caracteres (`git rev-parse --short=12 HEAD`). Nunca `latest` en el clúster |
+| Credencial de descarga | Secret `registro-imagenes` (tipo `kubernetes.io/dockerconfigjson`) en `aplicacion`, creado con `infra/secretos/crear-secretos.sh`. Si el paquete es público no hace falta |
+| Base | Sin shell y sin root: `gcr.io/distroless/java21-debian12:nonroot` (Java) y `gcr.io/distroless/static-debian12:nonroot` (Go). Usuario 65532 |
+| Sistema de archivos | El chart monta la raíz en solo lectura y un `emptyDir` en `/tmp`. Si un servicio necesita escribir en otra ruta, se agrega en sus values |
+
+## 5. Contrato de los charts
+
+Hay una librería común, [`charts/ticketera-lib`](../charts/ticketera-lib), y un chart por servicio (`charts/monolito`, `charts/inventario`, `charts/pagos`, `charts/fachada`) que solo la incluye y fija sus valores. Cada chart se instala como su propio release, para desplegar y hacer `helm rollback` de un servicio sin tocar los otros:
+
+```bash
+helm dependency build charts/pagos
+helm upgrade --install pagos charts/pagos -n aplicacion --set imagen.tag=<sha12> --wait --timeout 5m
+helm rollback pagos 0 -n aplicacion --wait   # 0 = versión anterior
+```
+
+| Release | Namespace | Dueño de los values |
+|---|---|---|
+| `monolito` | `aplicacion` | Aplicación (T06); Plataforma dejó el esqueleto |
+| `inventario` | `aplicacion` | Aplicación (T06); Plataforma dejó el esqueleto |
+| `pagos` | `aplicacion` | Operación (T11); Plataforma dejó el esqueleto con lo del contrato §10 |
+| `fachada` | `plataforma` | Plataforma (T22) |
+
+Lo que la librería ya resuelve y no hay que repetir: Deployment con `RollingUpdate` (`maxUnavailable: 0`), sondas gRPC *startup*, *liveness* y *readiness*, requests y limits, `PodDisruptionBudget` (`minAvailable: 1`), antiafinidad **preferida** por nodo más `topologySpreadConstraints` con `ScheduleAnyway`, HPA por CPU, Service `ClusterIP` + headless, `ServiceMonitor`, `NetworkPolicy` opcional, contexto de seguridad (no root, sin capacidades, `seccomp RuntimeDefault`, raíz de solo lectura) y una pausa `preStop` para que el pod salga de los endpoints antes de cerrar.
+
+La antiafinidad es preferida y no obligatoria a propósito: con dos workers, una regla obligatoria dejaría la réplica desalojada en `Pending` durante un drain. Con la preferida, las dos réplicas conviven en el worker que queda y el PDB evita que el drain las saque a la vez.
+
+### Values que cada dueño debe revisar
+
+| Clave | Para qué |
+|---|---|
+| `imagen.repositorio`, `imagen.tag` | Imagen; Jenkins pasa `--set imagen.tag=<sha12>` |
+| `salud.servicioLiveness`, `salud.servicioReadiness` | Nombre del servicio en `grpc.health.v1`. Monolito e Inventario (Spring): `liveness` y `readiness`. Pagos (Go): `""` y `ticketera.v1.PagosService` |
+| `salud.startup.fallas` × `salud.startup.periodo` | Tiempo máximo de arranque. Java: 36 × 5 s = 180 s. Go: 12 × 5 s |
+| `metricas.ruta` | `/actuator/prometheus` (Spring) o `/metrics` (Go) |
+| `recursos` | requests y limits; el HPA mide contra el request de CPU |
+| `autoescalado` | mínimo 2, máximo y CPU objetivo |
+| `entorno` | Variables literales (van a un ConfigMap propio del release) |
+| `secretos` | Variables tomadas de un Secret: `{variable, secreto, clave}` |
+
+## 6. Datos y ubicación de los servicios con estado
+
+Resumen del [ADR-010](adr/ADR-010-topologia-del-cluster-y-servicios-con-estado.md):
+
+- **PostgreSQL:** una instancia (StatefulSet `postgres`, PVC de 10 Gi) con **una base y un rol exclusivos por dueño**. Si el tutor exige instancias separadas (INC-04) se despliega una instancia por servicio con los mismos nombres de Secret.
+
+  | Base | Rol (dueño) | Esquemas | Usa |
+  |---|---|---|---|
+  | `ticketera` | `monolito` | `catalogo`, `ordenes`, `notificaciones`, y `inventario` y `pagos` hasta su corte | Monolito |
+  | `inventario` | `inventario` | `inventario` | Servicio de Inventario |
+  | `pagos` | `pagos` | `pagos` | Servicio de Pagos |
+  | `keycloak` | `keycloak` | `public` | Keycloak |
+
+  `CONNECT` está revocado para `PUBLIC` en las cuatro bases: cada rol solo entra a la suya. El corte de cada servicio quita al rol `monolito` el acceso al esquema copiado con `infra/datos/postgres/corte/corte.sh <esquema> revocar`, y lo devuelve con `restaurar` (rollback). La copia de datos y el orden del corte son de T03 (Inventario) y T11 (Pagos).
+- **Redis:** una instancia (StatefulSet `redis`, AOF, PVC de 1 Gi) con contraseña. Solo guarda claves de idempotencia; su pérdida no puede causar un segundo cobro porque la barrera es la base (contrato de Pagos §5).
+- **Ubicación:** PostgreSQL y Redis corren en el nodo etiquetado `ticketera.io/datos=si`, que por defecto es el nodo de control (con la tolerancia a su *taint*). Así, drenar cualquiera de los dos workers no toca los datos. **Límite:** si se cae o se drena ese nodo, PostgreSQL y Redis no se mueven (su PVC es local) y la venta se detiene hasta que vuelva. No se afirma HA de datos.
+- **Kafka:** tres nodos KRaft con rol doble (controlador y broker), uno por nodo del clúster (antiafinidad obligatoria). Factor de replicación 3 y `min.insync.replicas = 2`: drenar un worker deja dos réplicas en ISR y los productores con `acks=all` siguen escribiendo.
+
+## 7. Secrets (nombres y claves; ningún valor en Git)
+
+Se crean con [`infra/secretos/crear-secretos.sh`](../infra/secretos/crear-secretos.sh), que lee un archivo local fuera de Git o genera contraseñas al azar.
+
+| Namespace | Secret | Claves | Lo usa |
+|---|---|---|---|
+| `datos` | `postgres-admin` | `usuario`, `contrasena` | StatefulSet de PostgreSQL y el Job que crea bases y roles |
+| `datos` | `postgres-roles` | `monolito`, `inventario`, `pagos`, `keycloak` | Job de bases y roles (contraseña de cada rol) |
+| `datos` | `redis` | `contrasena` | Redis |
+| `aplicacion` | `monolito-bd` | `usuario`, `contrasena` | Monolito |
+| `aplicacion` | `inventario-bd` | `usuario`, `contrasena` | Inventario |
+| `aplicacion` | `pagos-bd` | `usuario`, `contrasena` | Pagos |
+| `aplicacion` | `redis` | `contrasena` | Monolito (y quien use Redis) |
+| `aplicacion` | `registro-imagenes` | `.dockerconfigjson` | Descarga de imágenes, opcional |
+| `plataforma` | `keycloak-bd` | `usuario`, `contrasena` | Keycloak |
+| `plataforma` | `keycloak-admin` | `usuario`, `contrasena` | Cuenta administradora inicial de Keycloak |
+| `plataforma` | `keycloak-usuarios-prueba` | `contrasena` | Contraseña de `comprador1`, `organizador1`, `admin1` al importar el realm |
+| `observabilidad` | `grafana-admin` | `admin-user`, `admin-password` | Grafana |
+
+## 8. Variables de entorno compartidas
+
+El ConfigMap `plataforma-direcciones` del namespace `aplicacion` trae las direcciones de la plataforma. Los charts lo cargan completo con `envFrom`; los nombres son los mismos que ya lee el monolito de la Fase 1.
+
+| Variable | Valor |
+|---|---|
+| `POSTGRES_HOST` | `postgres.datos.svc.cluster.local` |
+| `POSTGRES_PUERTO` | `5432` |
+| `REDIS_HOST` | `redis.datos.svc.cluster.local` |
+| `REDIS_PUERTO` | `6379` |
+| `TICKETERA_EVENTOS_SERVIDORES` | `ticketera-kafka-bootstrap.plataforma.svc.cluster.local:9092` |
+| `TICKETERA_EVENTOS_REGISTRO_URL` | `http://schema-registry.plataforma.svc.cluster.local:8081` |
+| `TICKETERA_SEGURIDAD_EMISOR` | `http://<IP pública del nodo>:30180/realms/ticketera` (debe ser idéntico al `KC_HOSTNAME` de Keycloak) |
+| `TICKETERA_SEGURIDAD_JWKS_URI` | `http://keycloak.plataforma.svc.cluster.local:8080/realms/ticketera/protocol/openid-connect/certs` |
+
+Cada chart agrega lo suyo: `POSTGRES_BASE`, `POSTGRES_USUARIO` y `POSTGRES_CONTRASENA` (desde `<servicio>-bd`), `SPRING_DATA_REDIS_PASSWORD` (desde `redis`) y las propias del servicio (`PAGOS_MODO`, etc.). Se propone que Pagos lea los mismos nombres `POSTGRES_*` y `TICKETERA_EVENTOS_*`.
+
+## 9. Salud
+
+- `grpc.health.v1.Health` en el mismo puerto 9090, sin token (como en la Fase 1).
+- **liveness**: solo dice que el proceso responde. Nunca depende de la base, Kafka ni Redis, para que una caída externa no reinicie todos los pods.
+- **readiness**: exige la base del servicio. Si cae, el pod sale de los endpoints (y de la fachada) sin reiniciarse.
+- **startup**: el mismo servicio que *liveness*, con margen para el arranque de la JVM.
+
+## 10. Métricas
+
+Se adopta la convención del contrato de Pagos §11, aquí obligatoria para los tres servicios:
+
+| Tema | Acuerdo |
+|---|---|
+| Exposición | HTTP en el puerto 8081 (`metricas`), formato de texto de Prometheus. Spring: `management.server.port=8081` y `micrometer-registry-prometheus` (T06). Go: `/metrics` |
+| Recolección | Un `ServiceMonitor` por release (lo crea la librería), cada 15 s. Prometheus agrega la etiqueta `servicio` desde `app.kubernetes.io/name`, así que el código no necesita ponerla |
+| RED gRPC | `grpc_server_handled_total{grpc_service, grpc_method, grpc_code}` (contador) y `grpc_server_handling_seconds_bucket{grpc_service, grpc_method, le}` (histograma) |
+| Buckets (segundos) | 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, idénticos en Java y Go |
+| Unidades | Segundos y bytes, en el nombre (`_seconds`, `_bytes`); contadores con `_total` |
+| Etiquetas permitidas | `servicio`, `resultado`, `topico`, `evento_id` y las RED de arriba. **Prohibidas:** `orden_id`, `reserva_id`, `asiento_id`, `pago_id`, comprador o cualquier id por petición |
+| Negocio, fuente única | `ticketera_asientos_vendidos_total` (contador; lo incrementa **solo** quien confirma el asiento: el módulo de Inventario del monolito antes del corte y el servicio después) y `ticketera_asientos_disponibles{evento_id}` (gauge, se agrega con `max`). Ventas por minuto = `sum(rate(ticketera_asientos_vendidos_total[1m])) * 60`. Nombres a confirmar por Aplicación en T06 |
+| Lag de Kafka | `kafka_consumergroup_lag{consumergroup, topic, partition}` lo publica Strimzi (Extra Metrics); los servicios no lo calculan |
+| Réplicas | `kube_deployment_status_replicas_available` y `kube_horizontalpodautoscaler_status_current_replicas` (kube-state-metrics) |
+| Fachada | `envoy_cluster_upstream_rq_total`, `envoy_cluster_upstream_rq_time_bucket` y `envoy_cluster_upstream_rq_pending_overflow` (rechazos por backpressure) |
+
+Los dashboards (T14) se cargan como ConfigMaps con la etiqueta `grafana_dashboard: "1"` en cualquier namespace.
+
+## 11. Fachada
+
+Envoy decide **por método** a dónde va cada llamada. Los clientes siguen usando los mismos `.proto` y solo cambian la dirección a `<IP del nodo>:30090`.
+
+| Método | Destino inicial | Destino después del corte |
+|---|---|---|
+| `ticketera.v1.CatalogoService/ListarEventos` | monolito | monolito |
+| `ticketera.v1.InventarioService/ObtenerDisponibilidad` | monolito | inventario (T03) |
+| `ticketera.v1.InventarioService/ReservarAsiento` | monolito | inventario (T03) |
+| `ticketera.v1.OrdenesService/CrearOrden` | monolito | monolito |
+| `ticketera.v1.OrdenesService/ConsultarOrden` | monolito | monolito |
+| `grpc.health.v1.Health/Check` | monolito | monolito |
+| Cualquier otro (incluido `PagosService`) | sin ruta: `UNIMPLEMENTED` | sin ruta |
+
+Cambiar un destino es `helm upgrade fachada ... --set rutas.<clave>.destino=inventario`, y el rollback de ruteo es `helm rollback fachada`. **El rollback de ruteo no revierte datos:** después de que Inventario escribió en su base, volver al monolito exige el procedimiento de datos de T03. El detalle está en el [ADR-011](adr/ADR-011-fachada-envoy-por-metodo.md).
+
+## 12. Jenkins
+
+- Los agentes corren como pods en `plataforma` con la ServiceAccount `jenkins` ([`infra/k8s/rbac-jenkins.yaml`](../infra/k8s/rbac-jenkins.yaml)): puede crear pods de agente en `plataforma` y desplegar con Helm en `aplicacion` y la fachada en `plataforma`. No tiene permisos de clúster ni sobre `datos`.
+- La instalación del controlador de Jenkins, la herramienta para construir imágenes dentro de un pod y la credencial del registro son de T12 (Operación).
+
+## 13. Numeración de ADR (propuesta)
+
+Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base por servicio y migración, resiliencia), 010–011 Plataforma (topología y fachada), 012 en adelante Operación (objetivo p95, pipeline).
+
+## 14. Pendientes y dependencias
+
+| Id | Pendiente | De quién |
+|---|---|---|
+| P-1 | Crear las 3 VMs y compartir acceso (cuenta, región, IPs) | Equipo; Plataforma instala |
+| P-2 | Confirmar registro de imágenes y si es público | Operación (T12) |
+| P-3 | Exponer métricas en 8081 en monolito e Inventario | Aplicación (T06) |
+| P-4 | El monolito debe dejar de migrar (`MigracionesPorModulo`) y de usar los esquemas `inventario` y `pagos` antes de que `corte.sh revocar` le quite el acceso, o no arrancará | Aplicación (T03, T04) y Operación (T11) |
+| P-5 | Cliente interno con `round_robin` sobre los Services headless | Aplicación (T04, T05) |
+| P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
+| P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
