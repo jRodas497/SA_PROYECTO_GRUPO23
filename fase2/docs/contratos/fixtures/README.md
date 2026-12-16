@@ -19,6 +19,14 @@ Son datos de ejemplo para [inventario.md](../inventario.md) y [saga.md](../saga.
 | `saga/` | `pago_tardio_reserva_expirada.json` | pago que llega con la reserva vencida |
 | `saga/` | `evento_duplicado.json` | el mismo `PagoAprobado` dos veces |
 
+## Qué pruebas los usan
+
+| Archivos | Prueba |
+|---|---|
+| los seis de `inventario/` | `FixturesDeInventarioTest`, en el servicio: los ejecuta contra PostgreSQL real por los dos puertos, con el reloj fijo en `2027-01-15T18:00:00Z`. En `reservar_ok` solo se revisa la forma del `reservaId`, porque lo genera el servicio |
+| `obtener_vigente`, `confirmar_ok`, `confirmar_reserva_vencida`, `liberar_repetido` | `ReservasEnInventarioRemotoTest`, en el monolito: el cliente llama a un servidor de prueba que responde lo que dice el archivo |
+| los de `saga/` | ninguna prueba los lee todavía |
+
 ## Forma de una llamada
 
 Los archivos de `inventario/` tienen una sola llamada.
@@ -85,4 +93,4 @@ grpcurl -plaintext -import-path fase2/proto -proto inventario.proto \
   -d @ "$DIRECCION" ticketera.v1.InventarioService/ReservarAsiento
 ```
 
-Las llamadas a `InventarioInternoService` van al puerto interno y no llevan `authorization`. Su `.proto` está en la sección 3 de [inventario.md](../inventario.md).
+Las llamadas a `InventarioInternoService` van al puerto interno y no llevan `authorization`. Su `.proto` es [inventario_interno.proto](../../../proto/inventario_interno.proto), el mismo de la sección 3 de [inventario.md](../inventario.md).

@@ -74,7 +74,7 @@ El `eventId` es el `id` de la fila: `OutboxJdbc` usa el mismo valor en la column
 
 1. Se detienen las escrituras sobre las tablas de Inventario en la base del monolito.
 2. Se espera a que no queden filas **publicables** en `inventario.outbox`. Las abandonadas por error permanente no cuentan, porque nunca dejan de estar pendientes.
-3. El monolito quita `inventario` de su lista de esquemas.
+3. El monolito quita `inventario` de su lista de esquemas. Eso ocurre al arrancar con la propiedad `ticketera.inventario.destino` en `grpc`.
 4. Se copian todas las filas a la base nueva, también las abandonadas, con su `id`, `publicado_en`, `intentos` y `ultimo_error`.
 5. Recién entonces arrancan las réplicas de Inventario.
 
@@ -100,6 +100,6 @@ Si algo se publicara dos veces en la ventana del corte, los consumidores lo desc
 ## Seguimiento
 
 - La seguridad, el interceptor de correlación y `ErroresGrpc` están duplicados. Cualquier corrección hay que aplicarla en las dos copias; si aparece otro servicio en Java, conviene sacarlos a un módulo.
-- Falta una prueba con dos publicadores a la vez sobre `inventario.outbox`, que compruebe que cada reserva queda con un solo mensaje por tópico cuando no hay caídas.
+- La prueba con dos publicadores a la vez sobre `inventario.outbox` ya está hecha (`DosPublicadoresTest`, en el servicio): con 20 reservas y dos eventos por cada una, los dos publican, ningún mensaje se repite y cada reserva queda con uno solo por tópico. Usa PostgreSQL real y un productor de prueba en lugar de Kafka, y no simula caídas.
 - Todos los publicadores usan el mismo `client.id` de Kafka (`ticketera-relay`). Conviene distinguirlos para leer las métricas.
 - Sigue pendiente del ADR-006 definir cuándo borrar las filas ya publicadas.
