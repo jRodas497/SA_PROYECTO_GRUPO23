@@ -1,0 +1,68 @@
+# Configuración básica de la aplicación
+spring:
+  application:
+    name: ticketera-inventario
+
+  # Sin banner, para que cada línea de la consola sea un registro
+  main:
+    banner-mode: off
+
+  # Servidor gRPC público y salud: liveness sin dependencias y readiness con PostgreSQL
+  grpc:
+    server:
+      address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
+      port: ${SPRING_GRPC_SERVER_PORT:9090}
+      health:
+        enabled: true
+        service:
+          liveness:
+            include: ping
+          readiness:
+            include: db
+
+  # Conexión a PostgreSQL desde variables de entorno; base, usuario y contraseña sin valor por defecto
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:15432}/${POSTGRES_BASE}
+    username: ${POSTGRES_USUARIO}
+    password: ${POSTGRES_CONTRASENA}
+    hikari:
+      connection-timeout: ${TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS:1000}
+      maximum-pool-size: ${TICKETERA_INVENTARIO_BD_CONEXIONES:10}
+
+  # Las migraciones no se ejecutan al arrancar el servicio
+  flyway:
+    enabled: false
+
+# Puerto interno, validación de tokens y publicación de la Outbox
+ticketera:
+  inventario:
+    interno:
+      puerto: ${TICKETERA_INVENTARIO_INTERNO_PUERTO:9091}
+
+  # El emisor y las llaves van por separado porque pueden tener direcciones distintas
+  seguridad:
+    emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
+    jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}
+    audiencia: ${TICKETERA_SEGURIDAD_AUDIENCIA:ticketera-monolito}
+    jwks-tiempo-limite: ${TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE:500ms}
+
+  # El arranque no necesita que Kafka ni el registro de esquemas respondan
+  eventos:
+    servidores: ${TICKETERA_EVENTOS_SERVIDORES:127.0.0.1:${KAFKA_PUERTO:19092}}
+    registro-url: ${TICKETERA_EVENTOS_REGISTRO_URL:http://127.0.0.1:${SCHEMA_REGISTRY_PUERTO:18081}}
+    intervalo: ${TICKETERA_EVENTOS_INTERVALO:1000ms}
+    lote: ${TICKETERA_EVENTOS_LOTE:50}
+    maximo-intentos: ${TICKETERA_EVENTOS_MAXIMO_INTENTOS:20}
+    refresco-tablas: ${TICKETERA_EVENTOS_REFRESCO_TABLAS:30s}
+    tiempo-envio: ${TICKETERA_EVENTOS_TIEMPO_ENVIO:5s}
+
+# Registros en JSON, una línea por evento, sin trazas que puedan incluir partes de un token
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    org.springframework.security.oauth2.jwt: info
+    org.apache.kafka: warn
+    org.apache.kafka.clients.ClientUtils: error
+    org.apache.kafka.clients.NetworkClient: error

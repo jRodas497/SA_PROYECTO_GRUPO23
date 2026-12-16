@@ -27,6 +27,7 @@
         <module>nucleo-operacion</module>
         <module>nucleo-aplicacion</module>
         <module>comun-eventos</module>
+        <module>servicios/inventario</module>
     </modules>
 
     <!-- Versión de Java y dependencias que Spring Boot no gestiona -->
