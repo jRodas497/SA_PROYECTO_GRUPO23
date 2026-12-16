@@ -1,5 +1,6 @@
 # Fachada Strangler Fig (T22, Plataforma). Envoy decide método por método si la llamada va al monolito o al servicio extraído.
 # Cambiar un destino:   helm upgrade fachada charts/fachada -n plataforma --reuse-values --set rutas.reservarAsiento.destino=inventario
+# Pausar un método:    ... --set rutas.reservarAsiento.destino=rechazar   (responde UNAVAILABLE sin llamar a nadie)
 # Volver atrás:         helm rollback fachada 0 -n plataforma
 # El rollback de ruteo no revierte datos; ver docs/adr/ADR-011-fachada-envoy-por-metodo.md
 
@@ -115,6 +116,11 @@ destinos:
     direccion: inventario-pods.aplicacion.svc.cluster.local
     puerto: 9090
     servicioSalud: readiness
+
+# Destino reservado rechazar: pausa el método (paso 3 del corte de Inventario). El mensaje va en grpc-message:
+# sin espacios ni %, porque la cabecera se envía tal cual y Envoy interpreta % como variable
+pausa:
+  mensaje: pausado-por-corte-de-datos-reintente-en-unos-segundos
 
 # Una entrada por método público de la Fase 1. PagosService no aparece: no se publica (contrato de Pagos §2)
 rutas:

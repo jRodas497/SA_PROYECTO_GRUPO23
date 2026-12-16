@@ -13,15 +13,27 @@ imagen:
   secretosDescarga:
     - registro-imagenes
 
+# Antes del corte se instala sin réplicas: --set autoescalado.habilitado=false --set replicas=0
 replicas: 2
 
+# 9090: InventarioService y salud, con JWT; lo usa la fachada
 puertos:
   grpc: 9090
   metricas: 8081
 
+# 9091: InventarioInternoService (obtenerVigente, confirmar, liberar), sin JWT; solo el monolito llega a él
+# (contrato de Inventario §4). La fachada no lo publica
+puertosAdicionales:
+  - nombre: grpc-interno
+    puerto: 9091
+    permitirDesde:
+      - podSelector:
+          matchLabels:
+            app.kubernetes.io/name: monolito
+
 salud:
   tipo: grpc
-  # Si Inventario reutiliza la política de salud de Spring del monolito; confirmar en T02
+  # Nombres de salud del servicio (contrato de Inventario §10): liveness sin dependencias y readiness con la base
   servicioLiveness: liveness
   servicioReadiness: readiness
   startup:
@@ -58,7 +70,9 @@ pdb:
 antiafinidad: preferida
 
 metricas:
-  habilitadas: true
+  # En false hasta que T06 exponga /actuator/prometheus en 8081 (hoy el servicio no trae Actuator);
+  # así Prometheus no registra un target caído y la NetworkPolicy no abre un puerto que nadie escucha
+  habilitadas: false
   serviceMonitor: true
   ruta: /actuator/prometheus
   intervalo: 15s
@@ -67,7 +81,10 @@ entornoDesdeConfigMaps:
   - plataforma-direcciones
 
 entorno:
+  # Por defecto escucha en 127.0.0.1, en los dos puertos
   SPRING_GRPC_SERVER_ADDRESS: "0.0.0.0"
+  SPRING_GRPC_SERVER_PORT: "9090"
+  TICKETERA_INVENTARIO_INTERNO_PUERTO: "9091"
   POSTGRES_BASE: inventario
 
 secretos:
@@ -91,5 +108,41 @@ terminacion:
 
 contenedor: {}
 
+# Puerto público: solo la fachada (y su chequeo de salud). El interno tiene su regla en puertosAdicionales
 politicaRed:
-  habilitada: false
+  habilitada: true
+  permitirDesde:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: plataforma
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: fachada
+
+# Jobs con la misma imagen (contrato de Inventario §9 y §10). La base inventario, su esquema, su usuario y el
+# Secret inventario-bd ya existen antes del chart (infra/datos/postgres/crear-bases.sh e infra/secretos)
+trabajos:
+  # Flyway del módulo inventario en la base inventario, antes de instalar o actualizar. Nunca contra la base
+  # del monolito: las V1 difieren en comentarios y Flyway falla por checksum
+  migrar:
+    habilitado: true
+    hook: pre-install,pre-upgrade
+    pesoHook: -5
+    argumentos: ["migrar"]
+    reintentos: 6
+    plazoSegundos: 600
+    entorno:
+      # El servicio espera 1 s por conexión; el Job tolera una base que todavía arranca
+      TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS: "10000"
+      TICKETERA_INVENTARIO_BD_TIEMPO_SESION_S: "10"
+  # Crea los asientos que falten (idempotente). Apagado por defecto: en un sistema con datos se corre después
+  # del corte (si no, copiar_inventario.sh se niega a copiar). Encender con --set trabajos.sembrar.habilitado=true
+  sembrar:
+    habilitado: false
+    hook: post-install,post-upgrade
+    pesoHook: 0
+    argumentos: ["sembrar"]
+    reintentos: 3
+    plazoSegundos: 600
+    entorno:
+      TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS: "10000"

@@ -55,4 +55,5 @@ httpGet:
 {{ include "ticketera-lib.hpa" . }}
 {{ include "ticketera-lib.servicemonitor" . }}
 {{ include "ticketera-lib.networkpolicy" . }}
+{{ include "ticketera-lib.trabajos" . }}
 {{- end -}}

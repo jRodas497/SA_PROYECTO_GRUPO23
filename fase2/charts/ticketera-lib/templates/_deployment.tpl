@@ -15,7 +15,8 @@ metadata:
     {{- include "ticketera-lib.etiquetas" . | nindent 4 }}
 spec:
   {{- if not .Values.autoescalado.habilitado }}
-  replicas: {{ .Values.replicas | default 2 }}
+  # replicas: 0 es válido (servicio instalado sin réplicas antes de su corte); solo un valor ausente toma 2
+  replicas: {{ ternary 2 .Values.replicas (kindIs "invalid" .Values.replicas) }}
   {{- end }}
   revisionHistoryLimit: 5
   # Un pod nuevo debe estar listo antes de retirar uno viejo: nunca baja la capacidad en un despliegue
@@ -109,6 +110,11 @@ spec:
             - name: grpc
               containerPort: {{ $p.grpc }}
               protocol: TCP
+            {{- range .Values.puertosAdicionales }}
+            - name: {{ .nombre }}
+              containerPort: {{ .puerto }}
+              protocol: TCP
+            {{- end }}
             {{- if .Values.metricas.habilitadas }}
             - name: metricas
               containerPort: {{ $p.metricas }}
