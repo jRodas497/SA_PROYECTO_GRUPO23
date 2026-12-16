@@ -79,6 +79,13 @@ entorno:
   POSTGRES_BASE: ticketera
   # Pasarela simulada de la Fase 1; deja de usarse cuando Pagos sale del monolito
   TICKETERA_PAGOS_MODO: APROBAR
+  # Inventario en este proceso (en-proceso) o en el servicio extraído (grpc). El corte lo cambia con
+  #   helm upgrade monolito charts/monolito -n aplicacion --reuse-values --set entorno.TICKETERA_INVENTARIO_DESTINO=grpc
+  # y el cambio de valores reinicia los pods (anotación ticketera.io/configuracion)
+  TICKETERA_INVENTARIO_DESTINO: en-proceso
+  # Solo se usa con destino grpc: puerto interno 9091 por el Service headless, para repartir con round_robin
+  TICKETERA_INVENTARIO_GRPC_DIRECCION: dns:///inventario-pods.aplicacion.svc.cluster.local:9091
+  TICKETERA_INVENTARIO_GRPC_BALANCEO: round_robin
 
 # Credenciales: solo referencias a Secrets, nunca valores
 secretos:
