@@ -208,7 +208,7 @@ Confirmar y liberar no publican eventos. La entrega es al menos una vez y los co
 
 Pasan a la base nueva `inventario.asientos_evento`, `inventario.reservas` e `inventario.outbox`, con las mismas restricciones e índices de `V1__esquema_inventario.sql`. El servicio tiene además su propio historial de Flyway.
 
-Después del corte, el monolito **no lee ni escribe las tablas** de Inventario: no atiende `InventarioService`, no expira reservas, no siembra asientos y su publicador ya no incluye ese esquema. Flyway del monolito seguirá revisando el historial de ese esquema hasta que se borre la copia en proceso.
+Después del corte, el monolito **no lee ni escribe las tablas** de Inventario: no atiende `InventarioService`, no expira reservas, no siembra asientos y su publicador ya no incluye ese esquema. Tampoco lo migra: con `destino=grpc` arranca aunque el esquema `inventario` no exista o no tenga permisos sobre él, y no lo crea. Por eso se le pueden quitar esos permisos.
 
 Los asientos tienen dos orígenes:
 
@@ -320,8 +320,8 @@ No se replican cambios entre las dos bases ni hay doble escritura. En todo momen
 
 | Valor | Qué hace el monolito |
 |---|---|
-| `en-proceso` (por defecto) | todo como hoy |
-| `grpc` | Órdenes llama a `InventarioInternoService`; el monolito apaga su `InventarioService`, la expiración, la siembra y la publicación del esquema `inventario` |
+| `en-proceso` (por defecto) | todo como hoy, también la migración del esquema `inventario` |
+| `grpc` | Órdenes llama a `InventarioInternoService`; el monolito apaga su `InventarioService`, la expiración, la siembra y la publicación del esquema `inventario`. Tampoco migra ese esquema: no necesita que exista ni tener permisos sobre él, y no lo crea |
 
 Se fija con `TICKETERA_INVENTARIO_DESTINO`, y un valor distinto de esos dos detiene el arranque con un mensaje. Con `grpc` el cliente del monolito usa estas variables:
 
@@ -411,11 +411,14 @@ Los conteos por estado dicen dónde está una diferencia; las sumas `md5` compar
 
 1. Pausar `ReservarAsiento` en la fachada.
 2. Esperar a que la outbox de Inventario no tenga filas publicables y dejar el servicio sin réplicas.
-3. En la base vieja, quitar el disparador y cargarla desde la nueva con `copiar_inventario.sh --vaciar`, poniendo la nueva como origen y la vieja como destino. El historial de Flyway no se copia.
-4. Comprobar la equivalencia.
-5. Reiniciar el monolito con `en-proceso`, devolver la ruta en la fachada y quitar la pausa.
+3. Si al monolito se le habían quitado los permisos sobre el esquema (`inventario revocar` de [corte.sh](../../infra/datos/postgres/corte/corte.sh)), devolverlos con `inventario restaurar`: con `en-proceso` y sin esos permisos el monolito no arranca.
+4. En la base vieja, quitar el disparador y cargarla desde la nueva con `copiar_inventario.sh --vaciar`, poniendo la nueva como origen y la vieja como destino. El historial de Flyway no se copia.
+5. Comprobar la equivalencia.
+6. Reiniciar el monolito con `en-proceso`, devolver la ruta en la fachada y quitar la pausa.
 
 Las filas ya publicadas conservan `publicado_en`, así que no se vuelven a enviar. Este camino solo existe mientras el monolito tenga el código en proceso y mientras las dos bases tengan el mismo esquema.
+
+**Qué hace el monolito al volver a `en-proceso`.** Migra el esquema `inventario` como siempre. Si solo se le habían quitado los permisos, después de restaurarlos funciona sin tener que sembrar otra vez, porque las tablas siguen ahí. En una base que nunca las tuvo, porque el monolito siempre arrancó con `grpc`, las crea y siembra los asientos (el esquema sí tiene que existir antes). Esos asientos salen todos disponibles, así que esto no reemplaza la devolución de datos.
 
 ## 13. Plazos, reintentos y carga
 
@@ -469,6 +472,7 @@ Lo que todavía no:
 - La tecnología de la fachada y cómo pausa un método.
 - Que `sembrar` funcione desde el jar empaquetado y como Job en el clúster, y cuándo se activa ese Job (sección 9).
 - El recorrido completo de una compra con el monolito en `grpc` (sección 14).
+- El regreso a `en-proceso` en una base que nunca tuvo las tablas de Inventario no se probó de punta a punta: el paso de carga necesita que las tablas existan y solo las crea un arranque con `en-proceso` (sección 12) [CONFIRMAR].
 
 Por medir o verificar en el clúster: que se apliquen las NetworkPolicy, el balanceo de gRPC (`Service` *headless* con `round_robin` en el camino interno y reparto por petición en la fachada), los valores de la sección 13 y el límite de entrada.
 
