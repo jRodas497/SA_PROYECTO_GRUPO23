@@ -1,0 +1,11 @@
+# Chart del release fachada; las plantillas vienen de ticketera-lib
+apiVersion: v2
+name: fachada
+description: Fachada Envoy que enruta cada método gRPC al monolito o al servicio extraído
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: ticketera-lib
+    version: 0.1.0
+    repository: file://../ticketera-lib

@@ -1,0 +1,12 @@
+{{/* ConfigMap con la configuración de Envoy; el Deployment y los demás recursos salen de la librería común */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ticketera-lib.nombre" . }}-envoy
+  labels:
+    {{- include "ticketera-lib.etiquetas" . | nindent 4 }}
+data:
+  envoy.yaml: |
+    {{- include "fachada.envoy" . | nindent 4 }}
+---
+{{ include "ticketera-lib.todo" . }}
