@@ -51,6 +51,13 @@ spec:
       {{- if and (eq ($svc.tipo | default "ClusterIP") "NodePort") $svc.nodePort }}
       nodePort: {{ $svc.nodePort }}
       {{- end }}
+    {{- range .Values.puertosAdicionales }}
+    - name: {{ .nombre }}
+      port: {{ .puerto }}
+      targetPort: {{ .nombre }}
+      protocol: TCP
+      appProtocol: {{ .appProtocol | default "kubernetes.io/h2c" }}
+    {{- end }}
     {{- if .Values.metricas.habilitadas }}
     - name: metricas
       port: {{ $p.metricas }}
@@ -77,6 +84,13 @@ spec:
       targetPort: grpc
       protocol: TCP
       appProtocol: kubernetes.io/h2c
+    {{- range .Values.puertosAdicionales }}
+    - name: {{ .nombre }}
+      port: {{ .puerto }}
+      targetPort: {{ .nombre }}
+      protocol: TCP
+      appProtocol: {{ .appProtocol | default "kubernetes.io/h2c" }}
+    {{- end }}
 ---
 {{- end -}}
 
@@ -177,7 +191,7 @@ spec:
 {{- end }}
 {{- end -}}
 
-{{/* NetworkPolicy opcional: solo los orígenes listados llegan al puerto gRPC; observabilidad llega a métricas */}}
+{{/* NetworkPolicy opcional: solo los orígenes listados llegan al puerto gRPC y a cada puerto adicional; observabilidad llega a métricas */}}
 {{- define "ticketera-lib.networkpolicy" -}}
 {{- $np := .Values.politicaRed | default dict -}}
 {{- if $np.habilitada }}
@@ -198,6 +212,14 @@ spec:
           protocol: TCP
       from:
         {{- required "politicaRed.permitirDesde no puede estar vacío" $np.permitirDesde | toYaml | nindent 8 }}
+    {{- range .Values.puertosAdicionales }}
+    # {{ .nombre }}: sus propios orígenes; un puerto interno no hereda los del puerto público
+    - ports:
+        - port: {{ .nombre }}
+          protocol: TCP
+      from:
+        {{- required (printf "puertosAdicionales[%s].permitirDesde no puede estar vacío con politicaRed habilitada" .nombre) .permitirDesde | toYaml | nindent 8 }}
+    {{- end }}
     {{- if .Values.metricas.habilitadas }}
     - ports:
         - port: metricas
