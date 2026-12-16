@@ -1,0 +1,109 @@
+# Valores del monolito. Esqueleto de Plataforma (T17); los completa Aplicación (T06).
+# Contrato de nombres, puertos, Secrets y métricas: docs/acuerdos-infra.md
+
+nombre: monolito
+componente: monolito
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-monolito
+  # SHA corto del commit (12 caracteres); Jenkins lo pasa con --set imagen.tag=<sha12>
+  tag: ""
+  politica: IfNotPresent
+  # Secret de descarga; vaciar la lista si el registro es público
+  secretosDescarga:
+    - registro-imagenes
+
+# Sin efecto mientras el HPA esté habilitado: lo decide el HPA
+replicas: 2
+
+puertos:
+  grpc: 9090
+  # Actuator en un puerto aparte (management.server.port=8081): pendiente de T06
+  metricas: 8081
+
+salud:
+  tipo: grpc
+  # Nombres de la política de salud de application.yml (spring.grpc.server.health.service)
+  servicioLiveness: liveness
+  servicioReadiness: readiness
+  # 36 x 5 s = 180 s para arrancar la JVM y aplicar las migraciones
+  startup:
+    periodo: 5
+    fallas: 36
+  liveness:
+    periodo: 10
+    fallas: 3
+    timeout: 2
+  readiness:
+    periodo: 5
+    fallas: 2
+    timeout: 2
+
+# Medir en la prueba piloto (T13/T23) y ajustar; el HPA calcula sobre el request de CPU
+recursos:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    cpu: 1500m
+    memory: 1Gi
+
+autoescalado:
+  habilitado: true
+  minimo: 2
+  maximo: 6
+  cpuObjetivo: 60
+
+pdb:
+  habilitado: true
+  minDisponibles: 1
+
+antiafinidad: preferida
+
+metricas:
+  # En false hasta que T06 exponga /actuator/prometheus en 8081; así la sonda de Prometheus no falla
+  habilitadas: false
+  serviceMonitor: true
+  ruta: /actuator/prometheus
+  intervalo: 15s
+
+# Direcciones de PostgreSQL, Redis, Kafka, Schema Registry y Keycloak (las crea Plataforma)
+entornoDesdeConfigMaps:
+  - plataforma-direcciones
+
+# Variables literales del monolito
+entorno:
+  SPRING_GRPC_SERVER_ADDRESS: "0.0.0.0"
+  POSTGRES_BASE: ticketera
+  # Pasarela simulada de la Fase 1; deja de usarse cuando Pagos sale del monolito
+  TICKETERA_PAGOS_MODO: APROBAR
+
+# Credenciales: solo referencias a Secrets, nunca valores
+secretos:
+  - variable: POSTGRES_USUARIO
+    secreto: monolito-bd
+    clave: usuario
+  - variable: POSTGRES_CONTRASENA
+    secreto: monolito-bd
+    clave: contrasena
+  - variable: SPRING_DATA_REDIS_PASSWORD
+    secreto: redis
+    clave: contrasena
+
+seguridad:
+  usuario: 65532
+  raizSoloLectura: true
+
+volumenesTemporales:
+  - /tmp
+
+terminacion:
+  gracia: 30
+  preStopSegundos: 5
+
+contenedor: {}
+
+politicaRed:
+  habilitada: false

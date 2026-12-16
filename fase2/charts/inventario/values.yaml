@@ -1,0 +1,95 @@
+# Valores del servicio de Inventario. Esqueleto de Plataforma (T17); los completa Aplicación (T06).
+# Contrato de nombres, puertos, Secrets y métricas: docs/acuerdos-infra.md
+
+nombre: inventario
+componente: inventario
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-inventario
+  tag: ""
+  politica: IfNotPresent
+  secretosDescarga:
+    - registro-imagenes
+
+replicas: 2
+
+puertos:
+  grpc: 9090
+  metricas: 8081
+
+salud:
+  tipo: grpc
+  # Si Inventario reutiliza la política de salud de Spring del monolito; confirmar en T02
+  servicioLiveness: liveness
+  servicioReadiness: readiness
+  startup:
+    periodo: 5
+    fallas: 36
+  liveness:
+    periodo: 10
+    fallas: 3
+    timeout: 2
+  readiness:
+    periodo: 5
+    fallas: 2
+    timeout: 2
+
+# Recibe la ráfaga de ReservarAsiento después del corte: es el primer candidato a escalar
+recursos:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1500m
+    memory: 768Mi
+
+autoescalado:
+  habilitado: true
+  minimo: 2
+  maximo: 6
+  cpuObjetivo: 60
+
+pdb:
+  habilitado: true
+  minDisponibles: 1
+
+antiafinidad: preferida
+
+metricas:
+  habilitadas: true
+  serviceMonitor: true
+  ruta: /actuator/prometheus
+  intervalo: 15s
+
+entornoDesdeConfigMaps:
+  - plataforma-direcciones
+
+entorno:
+  SPRING_GRPC_SERVER_ADDRESS: "0.0.0.0"
+  POSTGRES_BASE: inventario
+
+secretos:
+  - variable: POSTGRES_USUARIO
+    secreto: inventario-bd
+    clave: usuario
+  - variable: POSTGRES_CONTRASENA
+    secreto: inventario-bd
+    clave: contrasena
+
+seguridad:
+  usuario: 65532
+  raizSoloLectura: true
+
+volumenesTemporales:
+  - /tmp
+
+terminacion:
+  gracia: 30
+  preStopSegundos: 5
+
+contenedor: {}
+
+politicaRed:
+  habilitada: false

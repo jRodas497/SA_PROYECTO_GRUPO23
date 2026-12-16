@@ -1,0 +1,37 @@
+# Un namespace por capa (enunciado §3). La etiqueta ticketera.io/capa la usan las NetworkPolicy y los dashboards
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aplicacion
+  labels:
+    ticketera.io/capa: aplicacion
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: datos
+  labels:
+    ticketera.io/capa: datos
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# Strimzi, Keycloak y los agentes de Jenkins pueden necesitar más que restricted: se avisa sin bloquear
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: plataforma
+  labels:
+    ticketera.io/capa: plataforma
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+# node-exporter necesita la red y los procesos del nodo: privileged solo en esta capa
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observabilidad
+  labels:
+    ticketera.io/capa: observabilidad
+    pod-security.kubernetes.io/enforce: privileged

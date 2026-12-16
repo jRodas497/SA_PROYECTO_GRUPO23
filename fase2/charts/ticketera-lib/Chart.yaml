@@ -1,0 +1,6 @@
+# Librería con las plantillas comunes de los servicios de la ticketera; no se instala sola
+apiVersion: v2
+name: ticketera-lib
+description: Plantillas comunes de Deployment, Services, PDB, HPA, ServiceMonitor y NetworkPolicy
+type: library
+version: 0.1.0

@@ -1,0 +1,130 @@
+# Schema Registry en el clúster (T21). Sin estado propio: guarda los esquemas en el tópico _schemas de Kafka,
+# replicado 3 veces. Dos réplicas: una es líder para escribir y la otra le reenvía; ambas leen.
+apiVersion: v1
+kind: Service
+metadata:
+  name: schema-registry
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: schema-registry
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  selector:
+    app.kubernetes.io/name: schema-registry
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: schema-registry
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: schema-registry
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: schema-registry
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: schema-registry
+        app.kubernetes.io/part-of: ticketera
+        ticketera.io/capa: plataforma
+    spec:
+      automountServiceAccountToken: false
+      # Sin esto Kubernetes inyecta SCHEMA_REGISTRY_PORT=tcp://... y la imagen de Confluent no arranca
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: schema-registry
+      containers:
+        - name: schema-registry
+          image: confluentinc/cp-schema-registry:8.4.1
+          imagePullPolicy: IfNotPresent
+          env:
+            # Cada réplica se anuncia con la IP de su pod para que la otra le reenvíe las escrituras
+            - name: SCHEMA_REGISTRY_HOST_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: SCHEMA_REGISTRY_LISTENERS
+              value: http://0.0.0.0:8081
+            - name: SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS
+              value: PLAINTEXT://ticketera-kafka-bootstrap.plataforma.svc.cluster.local:9092
+            - name: SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR
+              value: "3"
+            - name: SCHEMA_REGISTRY_LEADER_ELIGIBILITY
+              value: "true"
+            - name: SCHEMA_REGISTRY_HEAP_OPTS
+              value: -Xms256m -Xmx384m
+          ports:
+            - name: http
+              containerPort: 8081
+          startupProbe:
+            httpGet:
+              path: /subjects
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          # Vida por TCP: si Kafka se cae un momento, el registro no se reinicia en cadena
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /subjects
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            # La imagen escribe su configuración en /etc/schema-registry al arrancar
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: schema-registry
+  namespace: plataforma
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: schema-registry

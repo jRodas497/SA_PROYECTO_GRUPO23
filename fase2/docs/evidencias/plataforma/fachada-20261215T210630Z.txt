@@ -1,0 +1,46 @@
+Prueba de la fachada fachada-20261215T210630Z
+Commit: 8ce7f62ffdb1 (más cambios sin commit, si los hay)
+Imágenes: alpine/helm:4.3.3, envoyproxy/envoy:distroless-v1.40.2
+
+== 1. Estado inicial: todo al monolito
+PASA  ListarEventos va al monolito: 200 monolito 0
+PASA  ReservarAsiento va al monolito: 200 monolito 0
+PASA  CrearOrden va al monolito: 200 monolito 0
+PASA  Health/Check va al monolito: 200 monolito 0
+PASA  PagosService no se publica: 200 - 12
+PASA  Un método inexistente no se publica: 200 - 12
+PASA  Una petición GET no es gRPC y no tiene ruta: 404
+
+== 2. Corte: los dos métodos de Inventario pasan al servicio extraído
+PASA  ReservarAsiento va a inventario: 200 inventario 0
+PASA  ObtenerDisponibilidad va a inventario: 200 inventario 0
+PASA  ListarEventos sigue en el monolito: 200 monolito 0
+PASA  CrearOrden sigue en el monolito: 200 monolito 0
+
+== 3. Rollback del ruteo: valores por defecto otra vez
+PASA  ReservarAsiento vuelve al monolito: 200 monolito 0
+
+== 4. Listener de métricas: solo /ready y /stats/prometheus
+PASA  /ready responde: 200
+PASA  /stats/prometheus tiene contadores por destino: 1
+PASA  /quitquitquit no está expuesto: 404
+PASA  /config_dump no está expuesto: 404
+
+== 5. Backpressure: con 2 llamadas simultáneas como máximo, el exceso se rechaza al instante
+      grpc-status=0 1.502946
+      grpc-status=0 1.502950
+      grpc-status=14 0.001513
+      grpc-status=14 0.002762
+      grpc-status=14 0.002951
+      grpc-status=14 0.003336
+      grpc-status=14 0.005970
+      grpc-status=14 0.005970
+      aceptadas=2 rechazadas_UNAVAILABLE=6 rechazadas_sin_esperar=6 desbordes_en_metricas=2
+PASA  Hay llamadas rechazadas con UNAVAILABLE por saturación: si
+PASA  Los rechazos no esperan al backend: si
+PASA  No se aceptan más de las permitidas (2 en curso + 1 pendiente): si
+PASA  Toda llamada termina aceptada o rechazada: 8
+PASA  El desborde aparece en las métricas: si
+
+RESULTADO: PASA
+Evidencia: docs/evidencias/plataforma/fachada-20261215T210630Z.txt

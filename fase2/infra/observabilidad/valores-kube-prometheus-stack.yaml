@@ -1,0 +1,111 @@
+# Valores de kube-prometheus-stack 96.2.2 (T23). Prometheus, Grafana, kube-state-metrics y node-exporter.
+# Instalar con infra/observabilidad/instalar.sh. Memoria limitada, como pide el enunciado.
+
+# kubeadm deja etcd, scheduler, controller-manager y kube-proxy escuchando solo en 127.0.0.1: no se raspan.
+# Sus alertas se apagan para no mostrar objetivos caídos que no son fallas reales.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    windows: false
+
+# Sin Alertmanager en esta fase: el diagnóstico es con Grafana y kubectl
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Recoge todos los ServiceMonitor y PodMonitor del clúster, no solo los de este release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 3d
+    retentionSize: 6GB
+    walCompression: true
+    # En el nodo de datos: drenar un worker no deja a Grafana sin métricas en plena prueba
+    nodeSelector:
+      ticketera.io/datos: "si"
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+    resources:
+      requests:
+        cpu: 200m
+        memory: 768Mi
+      limits:
+        cpu: "1"
+        memory: 1536Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 8Gi
+
+grafana:
+  # Credenciales desde el Secret grafana-admin (infra/secretos/crear-secretos.sh)
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  # Los dashboards de T14 se cargan como ConfigMaps con la etiqueta grafana_dashboard: "1" en cualquier namespace
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  defaultDashboardsTimezone: America/Guatemala
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 192Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 64Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi

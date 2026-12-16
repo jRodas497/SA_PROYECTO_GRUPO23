@@ -1,0 +1,11 @@
+# Chart del release pagos; las plantillas vienen de ticketera-lib
+apiVersion: v2
+name: pagos
+description: Servicio de Pagos extraído del monolito (cobro simulado idempotente)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: ticketera-lib
+    version: 0.1.0
+    repository: file://../ticketera-lib

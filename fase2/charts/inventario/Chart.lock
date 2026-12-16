@@ -1,0 +1,6 @@
+dependencies:
+- name: ticketera-lib
+  repository: file://../ticketera-lib
+  version: 0.1.0
+digest: sha256:94f2d8f44eb0b2e447851c53066b3e462b2dc2f0afda791964da52ecdb79743f
+generated: "2026-12-15T20:31:04.322402828Z"

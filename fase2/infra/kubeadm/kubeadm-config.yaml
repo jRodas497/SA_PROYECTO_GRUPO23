@@ -1,0 +1,40 @@
+# Configuración de kubeadm init (T18). 02-iniciar-control.sh sustituye las variables ${...} antes de usarla.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+localAPIEndpoint:
+  advertiseAddress: ${IP_PRIVADA}
+  bindPort: 6443
+nodeRegistration:
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs:
+    - name: node-ip
+      value: ${IP_PRIVADA}
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: ticketera
+kubernetesVersion: ${K8S_VERSION}
+controlPlaneEndpoint: ${IP_PRIVADA}:6443
+networking:
+  podSubnet: ${POD_CIDR}
+  serviceSubnet: ${SERVICE_CIDR}
+  dnsDomain: cluster.local
+apiServer:
+  # El certificado también vale para la IP pública: kubectl desde las máquinas del equipo
+  certSANs:
+    - ${IP_PRIVADA}
+    - ${IP_PUBLICA}
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+# Reserva para el sistema operativo y containerd: evita que los pods dejen sin memoria al nodo
+systemReserved:
+  cpu: 100m
+  memory: 256Mi
+kubeReserved:
+  cpu: 100m
+  memory: 256Mi
+evictionHard:
+  memory.available: 200Mi
+  nodefs.available: 10%

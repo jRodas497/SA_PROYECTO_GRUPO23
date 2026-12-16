@@ -19,3 +19,10 @@ nbproject/
 
 # Cache de python
 __pycache__/
+# Credenciales del clúster (copia de infra/secretos/plantilla.env)
+infra/secretos/secretos.env
+infra/secretos/*.env
+!infra/secretos/plantilla.env
+
+# Dependencias empaquetadas por helm dependency build (Chart.lock sí se versiona)
+charts/*/charts/
