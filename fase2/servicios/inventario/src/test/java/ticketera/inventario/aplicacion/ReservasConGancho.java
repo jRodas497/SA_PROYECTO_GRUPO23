@@ -30,37 +30,44 @@ public class ReservasConGancho implements RepositorioReservas {
         this.reservas = reservas;
     }
 
+    /** insertar guarda la reserva en el repositorio real */
     @Override
     public void insertar(Reserva reserva) {
         reservas.insertar(reserva);
     }
 
+    /** buscar consulta la reserva en el repositorio real */
     @Override
     public Optional<Reserva> buscar(UUID reservaId) {
         return reservas.buscar(reservaId);
     }
 
+    /** buscarPorSolicitud consulta en el repositorio real la reserva de una solicitud anterior */
     @Override
     public Optional<Reserva> buscarPorSolicitud(String compradorId, String requestId) {
         return reservas.buscarPorSolicitud(compradorId, requestId);
     }
 
+    /** confirmarSiVigente confirma en el repositorio real */
     @Override
     public boolean confirmarSiVigente(UUID reservaId, UUID ordenId, Instant ahora) {
         return reservas.confirmarSiVigente(reservaId, ordenId, ahora);
     }
 
+    /** liberarSiActiva libera en el repositorio real */
     @Override
     public boolean liberarSiActiva(UUID reservaId, Instant ahora) {
         return reservas.liberarSiActiva(reservaId, ahora);
     }
 
+    /** expirarSiVencida avisa a la prueba y después expira en el repositorio real */
     @Override
     public boolean expirarSiVencida(UUID reservaId, Instant ahora) {
         antesDeExpirar.accept(reservaId);
         return reservas.expirarSiVencida(reservaId, ahora);
     }
 
+    /** vencidas lee el lote real, quita las ocultas y avisa a la prueba antes de entregarlo */
     @Override
     public List<UUID> vencidas(Instant ahora, int limite) {
         List<UUID> lote = reservas.vencidas(ahora, limite).stream().filter(ocultas.negate()).toList();
