@@ -42,7 +42,11 @@ helm -n plataforma rollback fachada 0 --wait
 
 El cambio reinicia los pods de Envoy de a uno (`maxUnavailable: 0`, PDB), así que la entrada nunca queda sin réplicas.
 
-**El rollback del ruteo no revierte datos.** Después de que Inventario escribió en su base, volver al monolito exige devolverle esas filas y restaurar sus permisos (`corte.sh inventario restaurar`) **antes** de mover la ruta; si no, el monolito vendería sobre datos viejos. El orden exacto es parte de T03. Nunca se enruta la escritura de una misma entidad a las dos bases a la vez.
+**Pausa de un método.** Además de los destinos reales, una ruta acepta el destino reservado `rechazar`: Envoy contesta él mismo `UNAVAILABLE` (respuesta gRPC de solo cabeceras) sin llamar a ningún servicio, y el cliente puede reintentar. El corte de Inventario lo usa para que nadie reserve mientras se copian los datos. Un método pausado no crea un cluster en Envoy.
+
+Como el corte deja dos revisiones seguidas de la fachada (la pausa y el destino nuevo), `helm rollback fachada 0` vuelve a la **pausa**, no al monolito. Para volver al monolito se fija el destino con `--set`, como en el rollback de [infra/datos/postgres/corte/README.md](../../infra/datos/postgres/corte/README.md).
+
+**El rollback del ruteo no revierte datos.** Después de que Inventario escribió en su base, volver al monolito exige devolverle esas filas y restaurar sus permisos (`corte.sh inventario restaurar`) **antes** de mover la ruta; si no, el monolito vendería sobre datos viejos. El orden exacto está en [infra/datos/postgres/corte/README.md](../../infra/datos/postgres/corte/README.md), con los scripts de datos de T03. Nunca se enruta la escritura de una misma entidad a las dos bases a la vez.
 
 ## Consecuencias
 

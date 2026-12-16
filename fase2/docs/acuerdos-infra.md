@@ -42,7 +42,7 @@ Cada namespace lleva la etiqueta `ticketera.io/capa=<nombre>`.
 |---|---|---|---|
 | Fachada (Envoy) | `fachada.plataforma.svc.cluster.local` | gRPC 8080, métricas 9902 | NodePort **30090** (gRPC). Es el único punto de entrada de los clientes |
 | Monolito | `monolito.aplicacion.svc.cluster.local` | gRPC 9090, métricas 8081 | No |
-| Inventario | `inventario.aplicacion.svc.cluster.local` | gRPC 9090, métricas 8081 | No |
+| Inventario | `inventario.aplicacion.svc.cluster.local` | gRPC público 9090 (con JWT; solo la fachada), gRPC interno 9091 (`InventarioInternoService`, sin JWT; solo el monolito), métricas 8081 | No |
 | Pagos | `pagos.aplicacion.svc.cluster.local` | gRPC 9090, métricas 8081 | No (contrato de Pagos §2) |
 | PostgreSQL | `postgres.datos.svc.cluster.local` | 5432 | No |
 | Redis | `redis.datos.svc.cluster.local` | 6379 | No |
@@ -51,7 +51,7 @@ Cada namespace lleva la etiqueta `ticketera.io/capa=<nombre>`.
 | Keycloak | `keycloak.plataforma.svc.cluster.local` | 8080 (HTTP), 9000 (salud) | NodePort **30180**, porque los clientes piden tokens y el emisor (`iss`) debe ser una URL pública fija |
 | Grafana / Prometheus | `monitoreo-grafana` / `monitoreo-kube-prometheus-prometheus` en `observabilidad` | 80 / 9090 | No: `kubectl port-forward` |
 
-Además de su Service `ClusterIP`, cada servicio gRPC tiene un Service *headless* `<nombre>-pods` (por ejemplo `monolito-pods.aplicacion.svc.cluster.local`). **Todo cliente gRPC interno debe usar el headless con balanceo `round_robin`** (`dns:///inventario-pods.aplicacion.svc.cluster.local:9090` en grpc-java y grpc-go). Con el `ClusterIP`, HTTP/2 mantiene una sola conexión y todas las llamadas caen en el mismo pod: las réplicas nuevas del HPA no recibirían tráfico. La fachada ya resuelve el headless.
+Además de su Service `ClusterIP`, cada servicio gRPC tiene un Service *headless* `<nombre>-pods` (por ejemplo `monolito-pods.aplicacion.svc.cluster.local`). **Todo cliente gRPC interno debe usar el headless con balanceo `round_robin`** (el monolito usa `dns:///inventario-pods.aplicacion.svc.cluster.local:9091` hacia el puerto interno de Inventario; grpc-go usa la misma forma). Con el `ClusterIP`, HTTP/2 mantiene una sola conexión y todas las llamadas caen en el mismo pod: las réplicas nuevas del HPA no recibirían tráfico. La fachada ya resuelve el headless.
 
 ## 4. Imágenes
 
@@ -97,6 +97,11 @@ La antiafinidad es preferida y no obligatoria a propósito: con dos workers, una
 | `autoescalado` | mínimo 2, máximo y CPU objetivo |
 | `entorno` | Variables literales (van a un ConfigMap propio del release) |
 | `secretos` | Variables tomadas de un Secret: `{variable, secreto, clave}` |
+| `puertosAdicionales` | Otro puerto gRPC con sus propios orígenes en la NetworkPolicy (Inventario: `grpc-interno` 9091, solo el monolito) |
+| `trabajos` | Jobs con la misma imagen como hooks de Helm (Inventario: `migrar` en `pre-install,pre-upgrade` y `sembrar`, apagado, en `post-install,post-upgrade`) |
+| `replicas` | Con `autoescalado.habilitado=false`, `replicas: 0` deja el servicio instalado sin réplicas (antes de su corte) |
+
+**Lo que existe antes de instalar un chart.** La base del servicio, su esquema y su usuario los crea `infra/datos/postgres/crear-bases.sh`; el Secret `<servicio>-bd`, `infra/secretos/crear-secretos.sh`; y el ConfigMap `plataforma-direcciones`, `infra/k8s/direcciones.sh`. Todo eso se crea en la instalación de la plataforma, así que un hook `pre-install` (por ejemplo `migrar` de Inventario) ya los encuentra. Esto responde el [CONFIRMAR] de la sección 10 del contrato de Inventario.
 
 ## 6. Datos y ubicación de los servicios con estado
 
@@ -111,7 +116,7 @@ Resumen del [ADR-010](adr/ADR-010-topologia-del-cluster-y-servicios-con-estado.m
   | `pagos` | `pagos` | `pagos` | Servicio de Pagos |
   | `keycloak` | `keycloak` | `public` | Keycloak |
 
-  `CONNECT` está revocado para `PUBLIC` en las cuatro bases: cada rol solo entra a la suya. El corte de cada servicio quita al rol `monolito` el acceso al esquema copiado con `infra/datos/postgres/corte/corte.sh <esquema> revocar`, y lo devuelve con `restaurar` (rollback). La copia de datos y el orden del corte son de T03 (Inventario) y T11 (Pagos).
+  `CONNECT` está revocado para `PUBLIC` en las cuatro bases: cada rol solo entra a la suya. El corte de cada servicio quita al rol `monolito` el acceso al esquema copiado con `infra/datos/postgres/corte/corte.sh <esquema> revocar`, y lo devuelve con `restaurar` (rollback). La copia de datos es de T03 (Inventario) y T11 (Pagos). El orden completo del corte de Inventario en el clúster, con la pausa en la fachada, la consola con `psql` 18 y los rollback, está en [infra/datos/postgres/corte/README.md](../infra/datos/postgres/corte/README.md).
 - **Redis:** una instancia (StatefulSet `redis`, AOF, PVC de 1 Gi) con contraseña. Solo guarda claves de idempotencia; su pérdida no puede causar un segundo cobro porque la barrera es la base (contrato de Pagos §5).
 - **Ubicación:** PostgreSQL y Redis corren en el nodo etiquetado `ticketera.io/datos=si`, que por defecto es el nodo de control (con la tolerancia a su *taint*). Así, drenar cualquiera de los dos workers no toca los datos. **Límite:** si se cae o se drena ese nodo, PostgreSQL y Redis no se mueven (su PVC es local) y la venta se detiene hasta que vuelva. No se afirma HA de datos.
 - **Kafka:** tres nodos KRaft con rol doble (controlador y broker), uno por nodo del clúster (antiafinidad obligatoria). Factor de replicación 3 y `min.insync.replicas = 2`: drenar un worker deja dos réplicas en ISR y los productores con `acks=all` siguen escribiendo.
@@ -192,6 +197,8 @@ Envoy decide **por método** a dónde va cada llamada. Los clientes siguen usand
 | `grpc.health.v1.Health/Check` | monolito | monolito |
 | Cualquier otro (incluido `PagosService`) | sin ruta: `UNIMPLEMENTED` | sin ruta |
 
+Además de `monolito` e `inventario`, una ruta acepta el destino reservado **`rechazar`**: Envoy responde `UNAVAILABLE` sin llamar a ningún servicio. Lo usa el corte de Inventario para pausar `ReservarAsiento` mientras se copian los datos (`--set rutas.reservarAsiento.destino=rechazar`). Como la configuración de Envoy es estática, el cambio reinicia los pods de la fachada uno por uno; con `--wait`, el comando termina cuando la pausa ya está en todos.
+
 Cambiar un destino es `helm upgrade fachada ... --set rutas.<clave>.destino=inventario`, y el rollback de ruteo es `helm rollback fachada`. **El rollback de ruteo no revierte datos:** después de que Inventario escribió en su base, volver al monolito exige el procedimiento de datos de T03. El detalle está en el [ADR-011](adr/ADR-011-fachada-envoy-por-metodo.md).
 
 ## 12. Jenkins
@@ -209,8 +216,10 @@ Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base
 |---|---|---|
 | P-1 | Crear las 3 VMs y compartir acceso (cuenta, región, IPs) | Equipo; Plataforma instala |
 | P-2 | Confirmar registro de imágenes y si es público | Operación (T12) |
-| P-3 | Exponer métricas en 8081 en monolito e Inventario | Aplicación (T06) |
-| P-4 | El monolito debe dejar de migrar (`MigracionesPorModulo`) y de usar los esquemas `inventario` y `pagos` antes de que `corte.sh revocar` le quite el acceso, o no arrancará | Aplicación (T03, T04) y Operación (T11) |
-| P-5 | Cliente interno con `round_robin` sobre los Services headless | Aplicación (T04, T05) |
+| P-3 | Exponer métricas en 8081 en monolito e Inventario: hoy ninguno trae Actuator ni Micrometer. Los charts tienen `metricas.habilitadas: false` hasta entonces | Aplicación (T06) |
+| P-4 | El monolito debe dejar de migrar (`MigracionesPorModulo`) y de usar los esquemas `inventario` y `pagos` antes de que `corte.sh revocar` le quite el acceso, o no arrancará. Comprobado en `develop`: `ModulosDePersistencia.NOMBRES` sigue incluyendo `inventario` aunque el destino sea `grpc` | Aplicación (T03, T04) y Operación (T11) |
+| P-5 | Cliente interno con `round_robin` sobre los Services headless. Resuelto hacia Inventario (`TICKETERA_INVENTARIO_GRPC_BALANCEO=round_robin`, ya en el chart del monolito); falta el cliente hacia Pagos | Aplicación (T04, T05) |
 | P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
 | P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
+| P-8 | Dockerfile e imagen de Inventario. El chart corre la imagen con los argumentos `migrar` y `sembrar`, así que el `ENTRYPOINT` debe ser `java -jar` y no fijar argumentos | Aplicación |
+| P-9 | Pagos todavía no tiene servidor gRPC, `main`, salud, métricas en 8081 ni Dockerfile, y su Outbox no publica a Kafka; el chart `pagos` no se puede instalar hasta entonces | Operación (T10, T11) |

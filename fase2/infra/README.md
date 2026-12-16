@@ -8,7 +8,7 @@
 | [`kubeadm/`](kubeadm/README.md) | 2 | Preparación de nodos, `kubeadm init`, Calico, complementos y verificación del clúster | T18 |
 | `k8s/` | 2 | Namespaces por capa, RBAC de los agentes de Jenkins, ConfigMaps de direcciones | T17, T18 |
 | `secretos/` | 2 | Creación de Secrets sin valores en Git (`plantilla.env` → `secretos.env`, fuera de Git) | T17, T19 |
-| `datos/` | 2 | PostgreSQL y Redis (StatefulSets), bases y roles por servicio, corte y rollback de permisos (`postgres/corte/corte.sh`) | T19 |
+| `datos/` | 2 | PostgreSQL y Redis (StatefulSets), bases y roles por servicio, corte y rollback de permisos (`postgres/corte/corte.sh`), consola y procedimiento del corte de Inventario (`postgres/corte/README.md`) | T19 |
 | `strimzi/` | 2 | Operador Strimzi 1.4.0, Kafka KRaft (KafkaNodePool), KafkaTopic de la Fase 1 | T20 |
 | `plataforma/` | 2 | Schema Registry, registro de esquemas Avro, Keycloak con el realm de la Fase 1 | T21 |
 | `observabilidad/` | 2 | Prometheus, Grafana, kube-state-metrics, node-exporter, PodMonitor de Kafka | T23 |

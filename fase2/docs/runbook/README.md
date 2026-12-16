@@ -214,7 +214,11 @@ kubectl get node -l ticketera.io/datos=si
 |---|---|
 | Rutas de la fachada | `helm -n plataforma get values fachada -a \| sed -n '/^rutas/,/^[a-z]/p'` |
 | Cambiar un método al servicio extraído | `helm -n plataforma upgrade fachada charts/fachada --reuse-values --set rutas.reservarAsiento.destino=inventario --wait` |
-| Corte de permisos del monolito | `kubectl -n datos exec -i postgres-0 -- sh -s inventario revocar < infra/datos/postgres/corte/corte.sh` |
+| Pausar un método (responde `UNAVAILABLE`) | `helm -n plataforma upgrade fachada charts/fachada --reuse-values --set rutas.reservarAsiento.destino=rechazar --wait` |
+| Procedimiento del corte de Inventario y sus rollback | [infra/datos/postgres/corte/README.md](../../infra/datos/postgres/corte/README.md) |
+| Consola con `psql` 18 para el corte | `infra/datos/postgres/corte/consola-corte.sh crear`, luego `entrar`, y `borrar` al terminar |
+| Logs de la migración de Inventario (hook) | `kubectl -n aplicacion logs job/inventario-migrar` (un Job exitoso se borra solo) |
+| Corte de permisos del monolito (solo con P-4 resuelto) | `kubectl -n datos exec -i postgres-0 -- sh -s inventario revocar < infra/datos/postgres/corte/corte.sh` |
 | Estado del corte | `kubectl -n datos exec -i postgres-0 -- sh -s inventario estado < infra/datos/postgres/corte/corte.sh` |
 | Verificar clúster y plataforma | `infra/kubeadm/verificar-cluster.sh` y `infra/verificar-plataforma.sh` |
 | Prueba de drain con evidencia | `CARGA_CMD='...' AUDITORIA_CMD='...' pruebas/drain/drenar_worker.sh <worker>` |
