@@ -1,0 +1,14 @@
+{
+  "caso": "confirmar_reserva_vencida",
+  "metodo": "ticketera.v1.InventarioInternoService/ConfirmarReserva",
+  "cabeceras": {
+    "x-correlation-id": "fixture-confirmar-2"
+  },
+  "solicitud": {
+    "reservaId": "20000000-0000-4000-8000-000000000005",
+    "ordenId": "10000000-0000-4000-8000-000000000005"
+  },
+  "respuesta": {
+    "resultado": "RESULTADO_CONFIRMACION_NO_VIGENTE"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "caso": "obtener_vigente",
+  "metodo": "ticketera.v1.InventarioInternoService/ObtenerReservaVigente",
+  "cabeceras": {
+    "x-correlation-id": "fixture-vigente-1"
+  },
+  "solicitud": {
+    "reservaId": "22222222-2222-4222-8222-222222222222",
+    "compradorId": "55555555-5555-4555-8555-555555555555"
+  },
+  "respuesta": {
+    "reservaId": "22222222-2222-4222-8222-222222222222",
+    "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+    "asientoId": "b681796d-f802-6bbd-6bd6-e80c50db6ed7",
+    "zonaId": "b4cf1ed4-aeee-4b03-97cb-c73f8cc9e09d",
+    "expiresAt": "2027-01-15T18:10:00Z"
+  }
+}

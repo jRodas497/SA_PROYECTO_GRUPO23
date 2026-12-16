@@ -1,0 +1,14 @@
+{
+  "caso": "confirmar_ok",
+  "metodo": "ticketera.v1.InventarioInternoService/ConfirmarReserva",
+  "cabeceras": {
+    "x-correlation-id": "fixture-confirmar-1"
+  },
+  "solicitud": {
+    "reservaId": "22222222-2222-4222-8222-222222222222",
+    "ordenId": "10000000-0000-4000-8000-000000000001"
+  },
+  "respuesta": {
+    "resultado": "RESULTADO_CONFIRMACION_CONFIRMADA"
+  }
+}
