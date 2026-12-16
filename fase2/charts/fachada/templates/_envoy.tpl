@@ -2,12 +2,18 @@
 {{- define "fachada.envoy" -}}
 {{- $destinos := .Values.destinos -}}
 {{- $usados := dict -}}
+{{- if hasKey $destinos "rechazar" -}}
+{{- fail "destinos.rechazar está reservado: es el destino que pausa un método" -}}
+{{- end -}}
 {{- range $clave, $r := .Values.rutas -}}
+{{- if ne $r.destino "rechazar" -}}
 {{- if not (hasKey $destinos $r.destino) -}}
-{{- fail (printf "rutas.%s.destino=%q no está en destinos" $clave $r.destino) -}}
+{{- fail (printf "rutas.%s.destino=%q no está en destinos ni es rechazar" $clave $r.destino) -}}
 {{- end -}}
 {{- $_ := set $usados $r.destino true -}}
 {{- end -}}
+{{- end -}}
+{{- $pausa := .Values.pausa -}}
 {{- $vs := .Values.verificacionSalud -}}
 {{- $lim := .Values.limites -}}
 {{- $at := .Values.deteccionAtipicos -}}
@@ -66,6 +72,24 @@ static_resources:
                       routes:
                         {{- range $clave, $r := .Values.rutas }}
                         # {{ $clave }}
+                        {{- if eq $r.destino "rechazar" }}
+                        # En pausa (por ejemplo durante un corte de datos): Envoy responde solo, sin llamar a ningún
+                        # servicio, con UNAVAILABLE en una respuesta gRPC de solo cabeceras; el cliente puede reintentar
+                        - match:
+                            path: {{ $r.metodo | quote }}
+                            grpc: {}
+                          direct_response:
+                            status: 200
+                          response_headers_to_add:
+                            - header: { key: content-type, value: application/grpc }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: { key: grpc-status, value: "14" }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: { key: grpc-message, value: {{ $pausa.mensaje | quote }} }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header: { key: x-ticketera-destino, value: rechazar }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        {{- else }}
                         - match:
                             path: {{ $r.metodo | quote }}
                             grpc: {}
@@ -78,6 +102,7 @@ static_resources:
                           response_headers_to_add:
                             - header: { key: x-ticketera-destino, value: {{ $r.destino }} }
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        {{- end }}
                         {{- end }}
                       # Un método sin ruta (por ejemplo PagosService) no llega a ningún servicio: el cliente recibe UNIMPLEMENTED
                 http_filters:
