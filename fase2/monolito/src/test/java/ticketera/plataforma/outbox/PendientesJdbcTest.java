@@ -182,7 +182,7 @@ class PendientesJdbcTest {
         ProductorFalso productor = new ProductorFalso();
 
         new PublicadorDeOutbox(pendientes, new ConversorDeEventos(new EsquemasDeEventos()), productor,
-                PublicadorDeOutboxTest.propiedades(20)).publicarPendientes();
+                propiedades(20)).publicarPendientes();
 
         ProductorFalso.Envio envio = productor.envios.getFirst();
         assertEquals(boleto.reservaId().toString(), envio.evento().clave());
@@ -192,6 +192,12 @@ class PendientesJdbcTest {
         assertEquals(boleto.ocurridoEn().toEpochMilli(), envio.registro().get("occurredAt"));
         assertEquals(boleto.boletoId().toString(), envio.registro().get("boletoId"));
         assertNotNull(texto("publicado_en", envio.evento().id()));
+    }
+
+    /** propiedades arma una configuración del publicador con el máximo de intentos indicado */
+    private static PropiedadesDeEventos propiedades(int maximoIntentos) {
+        return new PropiedadesDeEventos("127.0.0.1:1", "http://127.0.0.1:1", Duration.ofSeconds(60), 50,
+                maximoIntentos, Duration.ofSeconds(30), Duration.ofSeconds(1));
     }
 
     /** insertar crea una fila pendiente con la antigüedad indicada en segundos */

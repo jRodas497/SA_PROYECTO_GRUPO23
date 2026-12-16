@@ -54,6 +54,12 @@
             <artifactId>nucleo-aplicacion</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Publicador de la Outbox, correlación y esquemas Avro compartidos -->
+        <dependency>
+            <groupId>ticketera</groupId>
+            <artifactId>ticketera-comun-eventos</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
@@ -180,31 +186,6 @@
                         <exclude>health.proto</exclude>
                     </excludes>
                 </configuration>
-            </plugin>
-            <!-- Copia de los esquemas Avro compartidos al classpath, sin duplicarlos en el repositorio -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-resources-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>copiar-esquemas-avro</id>
-                        <phase>generate-resources</phase>
-                        <goals>
-                            <goal>copy-resources</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.outputDirectory}/avro</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>${project.basedir}/../avro</directory>
-                                    <includes>
-                                        <include>*.avsc</include>
-                                    </includes>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
