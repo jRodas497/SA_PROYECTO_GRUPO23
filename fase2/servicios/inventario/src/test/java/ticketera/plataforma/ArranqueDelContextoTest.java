@@ -5,12 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
+import com.nimbusds.jose.jwk.RSAKey;
 import io.grpc.ManagedChannel;
+import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.health.v1.HealthCheckRequest;
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus;
 import io.grpc.health.v1.HealthGrpc;
+import io.grpc.protobuf.StatusProto;
+import io.grpc.stub.MetadataUtils;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,10 +25,19 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.grpc.server.lifecycle.GrpcServerLifecycle;
 import ticketera.plataforma.configuracion.VariablesFaltantesException;
+import ticketera.plataforma.seguridad.EmisorDePrueba;
+import ticketera.plataforma.seguridad.PropiedadesDeSeguridad;
 import ticketera.v1.InventarioServiceGrpc;
+import ticketera.v1.ObtenerDisponibilidadRequest;
 
-/** ArranqueDelContextoTest arranca el servicio sin base de datos y consulta la salud por el puerto público */
+/** ArranqueDelContextoTest arranca el servicio sin base de datos y llama por el puerto público */
 class ArranqueDelContextoTest {
+
+    /** LLAVE es la llave publicada por el emisor de prueba */
+    private static final RSAKey LLAVE = EmisorDePrueba.llave("vigente");
+
+    /** emisor publica el JWKS local con el que se validan los tokens de la prueba */
+    private static EmisorDePrueba emisor;
 
     /** contexto es la aplicación completa, apuntada a un puerto donde no hay ninguna base */
     private static ConfigurableApplicationContext contexto;
@@ -35,16 +48,23 @@ class ArranqueDelContextoTest {
     /** arrancar levanta la aplicación en un puerto libre y abre el canal hacia él */
     @BeforeAll
     static void arrancar() {
-        contexto = new SpringApplicationBuilder(Aplicacion.class, ServicioDePrueba.class).run(argumentos());
+        emisor = new EmisorDePrueba(LLAVE);
+        PropiedadesDeSeguridad seguridad = emisor.propiedades();
+        contexto = new SpringApplicationBuilder(Aplicacion.class).run(argumentos(
+                "--ticketera.seguridad.emisor=" + seguridad.emisor(),
+                "--ticketera.seguridad.jwks-uri=" + seguridad.jwksUri(),
+                "--ticketera.seguridad.audiencia=" + seguridad.audiencia(),
+                "--ticketera.seguridad.jwks-tiempo-limite=2s"));
         int puerto = contexto.getBean(GrpcServerLifecycle.class).getPort();
         canal = Grpc.newChannelBuilderForAddress("127.0.0.1", puerto, InsecureChannelCredentials.create()).build();
     }
 
-    /** detener cierra el canal y la aplicación */
+    /** detener cierra el canal, la aplicación y el emisor */
     @AfterAll
     static void detener() {
         canal.shutdownNow();
         contexto.close();
+        emisor.close();
     }
 
     /** livenessRespondeSinBase verifica que la sonda de vida no depende de PostgreSQL */
@@ -59,6 +79,32 @@ class ArranqueDelContextoTest {
         assertThat(esperarEstado("readiness", ServingStatus.NOT_SERVING)).isEqualTo(ServingStatus.NOT_SERVING);
     }
 
+    /** elServicioExigeTokenEnElPuertoPublico verifica que, a diferencia de la salud, Inventario rechaza una llamada anónima */
+    @Test
+    void elServicioExigeTokenEnElPuertoPublico() {
+        assertThatThrownBy(() -> InventarioServiceGrpc.newBlockingStub(canal)
+                .obtenerDisponibilidad(ObtenerDisponibilidadRequest.getDefaultInstance()))
+                .isInstanceOfSatisfying(StatusRuntimeException.class, falla ->
+                        assertThat(falla.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED));
+    }
+
+    /** sinBaseInventarioRespondeBaseNoDisponible verifica el error que recibe un comprador con token válido */
+    @Test
+    void sinBaseInventarioRespondeBaseNoDisponible() {
+        Metadata cabeceras = new Metadata();
+        cabeceras.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER),
+                "Bearer " + EmisorDePrueba.firmar(LLAVE, EmisorDePrueba.reclamos("comprador")));
+
+        assertThatThrownBy(() -> InventarioServiceGrpc.newBlockingStub(canal)
+                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(cabeceras))
+                .obtenerDisponibilidad(ObtenerDisponibilidadRequest.newBuilder().setEventoId("evento-1").build()))
+                .isInstanceOfSatisfying(StatusRuntimeException.class, falla -> {
+                    assertThat(falla.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+                    assertThat(StatusProto.fromThrowable(falla).getDetails(0).toString())
+                            .contains("BASE_NO_DISPONIBLE");
+                });
+    }
+
     /** sinLasVariablesDeLaBaseElArranqueFalla verifica que el fallo nombra la variable ausente */
     @Test
     void sinLasVariablesDeLaBaseElArranqueFalla() {
@@ -67,10 +113,6 @@ class ArranqueDelContextoTest {
                 .hasRootCauseInstanceOf(VariablesFaltantesException.class)
                 .rootCause()
                 .hasMessageContaining("POSTGRES_BASE");
-    }
-
-    /** ServicioDePrueba es un servicio sin métodos implementados, necesario para que el servidor gRPC arranque */
-    static class ServicioDePrueba extends InventarioServiceGrpc.InventarioServiceImplBase {
     }
 
     /** argumentos arma la configuración de la prueba; los extras reemplazan a los anteriores del mismo nombre */

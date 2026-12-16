@@ -28,6 +28,9 @@ spring:
     hikari:
       connection-timeout: ${TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS:1000}
       maximum-pool-size: ${TICKETERA_INVENTARIO_BD_CONEXIONES:10}
+      # Límite en segundos del inicio de sesión, para responder cuando la base acepta la conexión y no contesta
+      data-source-properties:
+        loginTimeout: ${TICKETERA_INVENTARIO_BD_TIEMPO_SESION_S:2}
 
   # Las migraciones no se ejecutan al arrancar el servicio
   flyway:

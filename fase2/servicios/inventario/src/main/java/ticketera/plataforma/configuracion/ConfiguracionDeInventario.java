@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import ticketera.inventario.adaptador.grpc.ServicioDeInventario;
 import ticketera.inventario.adaptador.persistencia.AsientosJdbc;
 import ticketera.inventario.adaptador.persistencia.OutboxJdbc;
 import ticketera.inventario.adaptador.persistencia.ReservasJdbc;
@@ -62,6 +63,13 @@ public class ConfiguracionDeInventario {
     @Bean
     ConsultarDisponibilidad consultarDisponibilidad(RepositorioAsientos asientos) {
         return new ConsultarDisponibilidad(asientos);
+    }
+
+    /** servicioDeInventario publica InventarioService en el puerto público */
+    @Bean
+    ServicioDeInventario servicioDeInventario(ConsultarDisponibilidad consultarDisponibilidad,
+            ReservarAsiento reservarAsiento) {
+        return new ServicioDeInventario(consultarDisponibilidad, reservarAsiento);
     }
 
     /** expirarReservas crea el caso de uso que vence las reservas pasadas de tiempo */
