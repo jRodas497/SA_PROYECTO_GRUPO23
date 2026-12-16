@@ -14,7 +14,7 @@ import ticketera.inventario.dominio.ReservaExpirada;
 /**
  * Escribe los eventos de Inventario en inventario.outbox, en la transacción en curso. El payload es el registro
  * lógico en camelCase con las horas en milisegundos UTC (timestamp-millis de Avro); el relay lo serializa a Avro.
- * Los tópicos son los de fase1/infra/kafka/topicos.txt.
+ * Los tópicos son los de fase2/infra/kafka/topicos.txt.
  */
 public class OutboxJdbc implements PublicadorEventos {
 

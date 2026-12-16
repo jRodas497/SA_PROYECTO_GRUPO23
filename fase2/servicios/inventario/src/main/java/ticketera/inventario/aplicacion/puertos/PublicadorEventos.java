@@ -4,7 +4,7 @@ import ticketera.inventario.dominio.EventoInventario;
 
 /**
  * Registra un evento en la Outbox de Inventario, dentro de la transacción en curso.
- * No publica en Kafka: eso lo hace el relay de Plataforma después del commit.
+ * No publica en Kafka: eso lo hace el relay, el publicador de la outbox, después del commit.
  */
 public interface PublicadorEventos {
 

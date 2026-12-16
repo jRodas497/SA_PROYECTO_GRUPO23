@@ -1,6 +1,6 @@
 -- Esquema del módulo Inventario: disponibilidad de cada asiento en cada evento y sus reservas.
 -- Ningún otro módulo lee ni escribe estas tablas; lo hacen por los puertos de Inventario.
--- El esquema lo crea la infraestructura (infra/postgres/init/01-esquemas.sql), no esta migración.
+-- El esquema lo crea la plataforma antes de migrar, no esta migración. El relay es el publicador de la outbox.
 
 -- Copia de los datos del asiento (Catálogo es el dueño) para responder la disponibilidad sin leer Catálogo.
 CREATE TABLE inventario.asientos_evento (
@@ -52,7 +52,7 @@ ALTER TABLE inventario.asientos_evento
     DEFERRABLE INITIALLY DEFERRED;
 
 -- Outbox transaccional: el evento se guarda en la misma transacción que el cambio de estado.
--- El relay de Plataforma publica en Kafka y llena publicado_en solo cuando el broker confirma.
+-- El relay publica en Kafka y llena publicado_en solo cuando el broker confirma.
 CREATE TABLE inventario.outbox (
     id             uuid        PRIMARY KEY,           -- es el eventId; los reintentos del relay lo reutilizan
     tipo_evento    text        NOT NULL,
