@@ -1,0 +1,102 @@
+Validación de manifiestos manifiestos-20261215T210711Z
+Commit: 8ce7f62ffdb1 (más cambios sin commit, si los hay)
+Herramientas: alpine/helm:4.3.3, ghcr.io/yannh/kubeconform:v0.8.0, envoyproxy/envoy:distroless-v1.40.2, koalaman/shellcheck:stable, Client Version: v1.36.8
+
+== 1. Charts
+PASA  helm lint monolito
+PASA  helm lint inventario
+PASA  helm lint pagos
+PASA  helm lint fachada
+PASA  Sin imagen.tag el chart se niega a renderizar
+      mensaje: imagen.tag es obligatorio: el SHA del commit (helm ... --set imagen.tag=<sha12>)
+PASA  Un HPA con mínimo 1 se rechaza
+PASA  Una ruta hacia un destino inexistente se rechaza
+PASA  Sin la API de Prometheus no se crea ServiceMonitor
+
+== 2. Reglas del enunciado sobre lo renderizado
+PASA  fachada: al menos 2 réplicas (HPA o replicas)
+PASA  fachada: HPA con mínimo 2 y métrica de CPU
+PASA  fachada: startupProbe
+PASA  fachada: livenessProbe
+PASA  fachada: readinessProbe
+PASA  fachada: requests y limits de CPU y memoria
+PASA  fachada: antiafinidad entre réplicas
+PASA  fachada: la antiafinidad no impide reprogramar al drenar (preferida)
+PASA  fachada: sin root
+PASA  fachada: sin escalada, sin capacidades, raíz de solo lectura
+PASA  fachada: el despliegue nunca baja la capacidad (maxUnavailable 0)
+PASA  fachada: PodDisruptionBudget con minAvailable 1
+PASA  fachada: imagen con tag explícito y no latest
+PASA  fachada: sin credenciales en texto plano (solo secretKeyRef)
+PASA  fachada: Service y Service headless
+PASA  inventario: al menos 2 réplicas (HPA o replicas)
+PASA  inventario: HPA con mínimo 2 y métrica de CPU
+PASA  inventario: startupProbe
+PASA  inventario: livenessProbe
+PASA  inventario: readinessProbe
+PASA  inventario: sondas gRPC
+PASA  inventario: readiness y liveness usan servicios de salud distintos
+PASA  inventario: requests y limits de CPU y memoria
+PASA  inventario: antiafinidad entre réplicas
+PASA  inventario: la antiafinidad no impide reprogramar al drenar (preferida)
+PASA  inventario: sin root
+PASA  inventario: sin escalada, sin capacidades, raíz de solo lectura
+PASA  inventario: el despliegue nunca baja la capacidad (maxUnavailable 0)
+PASA  inventario: PodDisruptionBudget con minAvailable 1
+PASA  inventario: imagen con tag explícito y no latest
+PASA  inventario: sin credenciales en texto plano (solo secretKeyRef)
+PASA  inventario: Service y Service headless
+PASA  monolito: al menos 2 réplicas (HPA o replicas)
+PASA  monolito: HPA con mínimo 2 y métrica de CPU
+PASA  monolito: startupProbe
+PASA  monolito: livenessProbe
+PASA  monolito: readinessProbe
+PASA  monolito: sondas gRPC
+PASA  monolito: readiness y liveness usan servicios de salud distintos
+PASA  monolito: requests y limits de CPU y memoria
+PASA  monolito: antiafinidad entre réplicas
+PASA  monolito: la antiafinidad no impide reprogramar al drenar (preferida)
+PASA  monolito: sin root
+PASA  monolito: sin escalada, sin capacidades, raíz de solo lectura
+PASA  monolito: el despliegue nunca baja la capacidad (maxUnavailable 0)
+PASA  monolito: PodDisruptionBudget con minAvailable 1
+PASA  monolito: imagen con tag explícito y no latest
+PASA  monolito: sin credenciales en texto plano (solo secretKeyRef)
+PASA  monolito: Service y Service headless
+PASA  pagos: al menos 2 réplicas (HPA o replicas)
+PASA  pagos: HPA con mínimo 2 y métrica de CPU
+PASA  pagos: startupProbe
+PASA  pagos: livenessProbe
+PASA  pagos: readinessProbe
+PASA  pagos: sondas gRPC
+PASA  pagos: readiness y liveness usan servicios de salud distintos
+PASA  pagos: requests y limits de CPU y memoria
+PASA  pagos: antiafinidad entre réplicas
+PASA  pagos: la antiafinidad no impide reprogramar al drenar (preferida)
+PASA  pagos: sin root
+PASA  pagos: sin escalada, sin capacidades, raíz de solo lectura
+PASA  pagos: el despliegue nunca baja la capacidad (maxUnavailable 0)
+PASA  pagos: PodDisruptionBudget con minAvailable 1
+PASA  pagos: imagen con tag explícito y no latest
+PASA  pagos: sin credenciales en texto plano (solo secretKeyRef)
+PASA  pagos: Service y Service headless
+
+== 3. kubeconform (Kubernetes 1.36 y CRD de Strimzi 1.4.0)
+      Summary: 69 resources found in 13 files - Valid: 69, Invalid: 0, Errors: 0, Skipped: 0
+PASA  kubeconform estricto de charts e infra
+PASA  Ningún recurso omitido por falta de esquema
+
+== 4. Envoy valida la configuración renderizada de la fachada
+PASA  envoy --mode validate
+      configuration '/etc/envoy/envoy.yaml' OK
+
+== 5. shellcheck
+PASA  shellcheck sin avisos ni errores en 18 scripts
+
+== 6. Otros
+PASA  El parche JSON de local-path es JSON válido con YAML válido dentro
+PASA  Los KafkaTopic son exactamente los tópicos de la Fase 1
+PASA  No hay secretos en los archivos de Plataforma (sin data: en Secrets versionados)
+
+RESULTADO: PASA
+Evidencia: docs/evidencias/plataforma/manifiestos-20261215T210711Z.txt
