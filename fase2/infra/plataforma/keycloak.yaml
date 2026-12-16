@@ -1,0 +1,186 @@
+# Keycloak en el clúster (T21) con el realm ticketera de la Fase 1 (fase2/keycloak/import), sin cambios.
+# Base keycloak en PostgreSQL (rol exclusivo). Dos réplicas en clúster: comparten sesiones con Infinispan
+# y se descubren por la base (jdbc-ping, el valor por defecto de Keycloak 26).
+# El emisor de los tokens es KC_HOSTNAME (ConfigMap keycloak-publico, creado por infra/k8s/direcciones.sh), una URL fija
+# alcanzable desde fuera por el NodePort 30180. Los servicios leen las llaves por la red interna (backchannel dinámico).
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Acceso externo para pedir tokens (k6, scripts) con el mismo emisor que validan los servicios
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-publico
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak
+        app.kubernetes.io/part-of: ticketera
+        ticketera.io/capa: plataforma
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: keycloak
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2
+          imagePullPolicy: IfNotPresent
+          args: ["start", "--import-realm"]
+          envFrom:
+            - configMapRef:
+                name: keycloak-publico
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres.datos.svc.cluster.local:5432/keycloak
+            - name: KC_DB_USERNAME
+              valueFrom:
+                secretKeyRef: { name: keycloak-bd, key: usuario }
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: keycloak-bd, key: contrasena }
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef: { name: keycloak-admin, key: usuario }
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: keycloak-admin, key: contrasena }
+            # El realm de la Fase 1 sustituye esta variable en la contraseña de comprador1, organizador1 y admin1
+            - name: KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA
+              valueFrom:
+                secretKeyRef: { name: keycloak-usuarios-prueba, key: contrasena }
+            # Los servicios piden las llaves a keycloak.plataforma.svc; Keycloak responde sin redirigir al KC_HOSTNAME
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_METRICS_ENABLED
+              value: "true"
+            - name: KC_CACHE
+              value: ispn
+            - name: JAVA_OPTS_KC_HEAP
+              value: -XX:MaxRAMPercentage=65 -XX:InitialRAMPercentage=40
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: gestion
+              containerPort: 9000
+          # La primera vez compila su configuración e importa el realm: hasta 5 minutos
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: gestion
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: gestion
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: gestion
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            # Keycloak escribe su build y datos temporales en /opt/keycloak
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: keycloak
+  namespace: plataforma
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
