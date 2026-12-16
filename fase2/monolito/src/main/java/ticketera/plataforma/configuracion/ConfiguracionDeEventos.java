@@ -1,9 +1,11 @@
 package ticketera.plataforma.configuracion;
 
 import java.time.Clock;
+import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import ticketera.plataforma.eventos.ConversorDeEventos;
@@ -21,10 +23,17 @@ public class ConfiguracionDeEventos {
     /** publicadorDeOutbox crea el publicador, lo arranca con la aplicación y lo detiene antes de cerrar la base */
     @Bean(initMethod = "iniciar", destroyMethod = "detener")
     PublicadorDeOutbox publicadorDeOutbox(JdbcClient jdbc, PlatformTransactionManager gestor,
-            PropiedadesDeEventos propiedades) {
-        PendientesJdbc pendientes = new PendientesJdbc(jdbc, gestor, ModulosDePersistencia.NOMBRES,
-                propiedades.refrescoTablas(), Clock.systemUTC());
+            PropiedadesDeEventos propiedades, Environment entorno) {
+        PendientesJdbc pendientes = new PendientesJdbc(jdbc, gestor,
+                modulosDelRelay(DestinoDeInventario.de(entorno)), propiedades.refrescoTablas(), Clock.systemUTC());
         return new PublicadorDeOutbox(pendientes, new ConversorDeEventos(new EsquemasDeEventos()),
                 ProductorKafkaAvro.conectadoA(propiedades), propiedades);
+    }
+
+    /** modulosDelRelay devuelve los módulos cuya outbox publica el monolito; con grpc, la de Inventario es ajena */
+    static List<String> modulosDelRelay(DestinoDeInventario destino) {
+        return ModulosDePersistencia.NOMBRES.stream()
+                .filter(modulo -> destino == DestinoDeInventario.EN_PROCESO || !modulo.equals("inventario"))
+                .toList();
     }
 }

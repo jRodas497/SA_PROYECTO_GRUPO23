@@ -1,0 +1,459 @@
+# Contrato de Inventario (Fase 2)
+
+- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte y la siembra propia (modo `sembrar`) solo se han corrido en pruebas. Faltan los reintentos, el circuit breaker, el bulkhead y el límite de entrada.
+- **Base:** el módulo `ticketera.inventario` de la Fase 1 y [inventario.proto](../../proto/inventario.proto).
+- **Relacionados:** [ADR-002](../adr/ADR-002-estrategia-contra-sobreventa.md), [ADR-007](../adr/ADR-007-servicios-extraidos-y-lenguajes.md), [ADR-008](../adr/ADR-008-relay-del-outbox-compartido.md) y [saga.md](saga.md).
+
+## 1. Qué cambia y qué no
+
+Inventario pasa a ser un servicio propio en Java 21 y Spring Boot (`fase2/servicios/inventario/`), con su base y con dos o más réplicas.
+
+| Tema | Fase 1 | Fase 2 |
+|---|---|---|
+| Disponibilidad y reserva | gRPC en el monolito | Mismos métodos, atendidos por el servicio |
+| `obtenerVigente`, `confirmar`, `liberar` | llamadas en proceso de Órdenes (`GestionReservas`) | gRPC interno |
+| Datos | esquema `inventario` en la base del monolito | esquema `inventario` en una base propia |
+| Eventos | publicador del monolito | publicador propio con el mismo código (ADR-008) |
+
+No cambian `inventario.proto`, los esquemas Avro ni las reglas contra la sobreventa del ADR-002. Redis no participa en ellas.
+
+## 2. Métodos públicos
+
+Se conservan los dos métodos de `ticketera.v1.InventarioService`. La fachada los envía al servicio nuevo; `CatalogoService` y `OrdenesService` siguen en el monolito.
+
+| Método | Roles | Petición | Respuesta |
+|---|---|---|---|
+| `ObtenerDisponibilidad` | `comprador`, `organizador-staff`, `administrador` | `evento_id` | todos los asientos del evento: `asiento_id`, `zona_id`, `fila`, `numero`, `estado` |
+| `ReservarAsiento` | `comprador` | `evento_id`, `asiento_id`, `request_id` | `reserva_id`, `expires_at`, `estado` |
+
+El comprador es el `sub` del token; no viaja en la petición. Un evento sin asientos devuelve una lista vacía.
+
+| Código gRPC | Razón | Cuándo |
+|---|---|---|
+| `UNAUTHENTICATED` | `TOKEN_INVALIDO` | falta el token o no es válido |
+| `PERMISSION_DENIED` | `PERMISO_DENEGADO` | el rol no puede usar el método |
+| `INVALID_ARGUMENT` | `ARGUMENTO_INVALIDO` | un campo vacío o de más de 128 caracteres, o un `request_id` ya usado para otro asiento |
+| `NOT_FOUND` | `NO_ENCONTRADO` | el evento no tiene ese asiento |
+| `FAILED_PRECONDITION` | `ASIENTO_NO_DISPONIBLE` | otra solicitud ganó el asiento |
+| `RESOURCE_EXHAUSTED` | `INVENTARIO_SATURADO` (propuesta) | la entrada está saturada |
+| `UNAVAILABLE` | `BASE_NO_DISPONIBLE` | la base de datos no responde (sección 3) |
+| `INTERNAL` | `ERROR_INTERNO` | falla inesperada |
+
+Las razones van en `ErrorInfo`, con dominio `ticketera.v1`, como hoy. `INVENTARIO_SATURADO` todavía no está hecho: si el pool de conexiones se llena, la respuesta es `INTERNAL`.
+
+## 3. Operaciones internas
+
+Son las tres que hoy usa Órdenes por el puerto `ReservasDeInventario`. Van en un servicio aparte, `InventarioInternoService`, definido en [inventario_interno.proto](../../proto/inventario_interno.proto), para no tocar `inventario.proto`.
+
+```proto
+syntax = "proto3";
+
+package ticketera.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+
+// InventarioInternoService expone las operaciones sobre una reserva que usa la Saga de Órdenes
+service InventarioInternoService {
+  // ObtenerReservaVigente devuelve una reserva activa y sin vencer de un comprador
+  rpc ObtenerReservaVigente(ObtenerReservaVigenteRequest) returns (ObtenerReservaVigenteResponse);
+  // ConfirmarReserva vende el asiento de una reserva vigente a una orden
+  rpc ConfirmarReserva(ConfirmarReservaRequest) returns (ConfirmarReservaResponse);
+  // LiberarReserva deja libre el asiento de una reserva que no se vendió
+  rpc LiberarReserva(LiberarReservaRequest) returns (LiberarReservaResponse);
+}
+
+// ObtenerReservaVigenteRequest identifica la reserva y el comprador que debe ser su dueño
+message ObtenerReservaVigenteRequest {
+  string reserva_id = 1;
+  string comprador_id = 2;
+}
+
+// ObtenerReservaVigenteResponse lleva los datos que Órdenes necesita para crear la orden
+message ObtenerReservaVigenteResponse {
+  string reserva_id = 1;
+  string evento_id = 2;
+  string asiento_id = 3;
+  string zona_id = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+// ConfirmarReservaRequest identifica la reserva y la orden que la compra
+message ConfirmarReservaRequest {
+  string reserva_id = 1;
+  string orden_id = 2;
+}
+
+// ConfirmarReservaResponse dice si el asiento quedó vendido a esa orden
+message ConfirmarReservaResponse {
+  ResultadoConfirmacion resultado = 1;
+}
+
+// LiberarReservaRequest identifica la reserva que se libera
+message LiberarReservaRequest {
+  string reserva_id = 1;
+}
+
+// LiberarReservaResponse dice si la llamada liberó el asiento o si ya estaba libre
+message LiberarReservaResponse {
+  ResultadoLiberacion resultado = 1;
+}
+
+// ResultadoConfirmacion enumera las respuestas de una confirmación
+enum ResultadoConfirmacion {
+  // RESULTADO_CONFIRMACION_NO_ESPECIFICADO es el valor por defecto y no se usa en respuestas
+  RESULTADO_CONFIRMACION_NO_ESPECIFICADO = 0;
+  // RESULTADO_CONFIRMACION_CONFIRMADA indica que el asiento está vendido a la orden pedida
+  RESULTADO_CONFIRMACION_CONFIRMADA = 1;
+  // RESULTADO_CONFIRMACION_NO_VIGENTE indica que la reserva ya no se puede vender a esa orden
+  RESULTADO_CONFIRMACION_NO_VIGENTE = 2;
+}
+
+// ResultadoLiberacion enumera las respuestas de una liberación
+enum ResultadoLiberacion {
+  // RESULTADO_LIBERACION_NO_ESPECIFICADO es el valor por defecto y no se usa en respuestas
+  RESULTADO_LIBERACION_NO_ESPECIFICADO = 0;
+  // RESULTADO_LIBERACION_LIBERADA indica que esta llamada liberó el asiento
+  RESULTADO_LIBERACION_LIBERADA = 1;
+  // RESULTADO_LIBERACION_YA_LIBRE indica que la reserva ya estaba liberada o vencida
+  RESULTADO_LIBERACION_YA_LIBRE = 2;
+}
+```
+
+### Idempotencia y errores
+
+| Operación | Clave de idempotencia | Repetirla | Errores |
+|---|---|---|---|
+| `ReservarAsiento` (pública) | `(comprador_id, request_id)` | devuelve la misma reserva, sea cual sea su estado | los de la sección 2 |
+| `ObtenerReservaVigente` | solo lee | se puede repetir | `INVALID_ARGUMENT`; `NOT_FOUND NO_ENCONTRADO` si no existe o es de otro comprador; `FAILED_PRECONDITION RESERVA_NO_VIGENTE` |
+| `ConfirmarReserva` | `(reserva_id, orden_id)` | con la misma orden responde `CONFIRMADA` | `INVALID_ARGUMENT`; `NOT_FOUND`; `INTERNAL TRANSICION_INVALIDA` si el asiento no apunta a la reserva |
+| `LiberarReserva` | `reserva_id` | la segunda vez responde `YA_LIBRE` | `INVALID_ARGUMENT`; `NOT_FOUND`; `INTERNAL TRANSICION_INVALIDA` si la reserva ya está vendida |
+
+`NO_VIGENTE` y `YA_LIBRE` son respuestas normales, no errores. `ConfirmarReserva` responde `NO_VIGENTE` si la reserva venció, se liberó o está confirmada para otra orden. `LiberarReserva` sobre una reserva activa ya vencida la marca `LIBERADA` y no publica `ReservaExpirada`.
+
+Si la base no responde, el servicio contesta en los dos puertos `UNAVAILABLE` con razón `BASE_NO_DISPONIBLE`, la misma que usa Pagos, para que se sepa que vale la pena reintentar. Lo decide mirando la causa de la falla: conexión rechazada o un `SQLState` que empieza con `08` o `57P`. Que se agote la espera de una conexión del pool no cuenta, porque un pool lleno no es una base caída, y sale como `INTERNAL`. El monolito, mientras atiende Inventario en su proceso, sigue respondiendo `INTERNAL`.
+
+## 4. Puerto interno y control de acceso
+
+Las llamadas de la Saga salen de procesos periódicos y del consumidor de Kafka, donde no hay ningún usuario ni token.
+
+| Opción | A favor | En contra |
+|---|---|---|
+| Mismo puerto, sin exigir JWT a estos métodos | un solo puerto | quien llegue al puerto público podría confirmar o liberar reservas. Se descarta |
+| **Puerto interno aparte, sin JWT, con NetworkPolicy** | no hay que cambiar Keycloak y la separación es clara | la protección depende de la red |
+| Token de servicio (*client credentials*) | la identidad se comprueba en cada llamada | hay que cambiar el realm y que el monolito pida y renueve tokens |
+
+Se recomienda el **puerto interno aparte**:
+
+- El puerto público atiende `InventarioService` y la salud, con la validación de JWT de siempre.
+- El puerto interno atiende solo `InventarioInternoService`. Una NetworkPolicy deja entrar únicamente a los pods del monolito, y la fachada no lo publica.
+- El puerto interno también necesita el interceptor de correlación.
+- En local con Docker Compose no hay NetworkPolicy: el puerto interno no se publica en el equipo.
+
+`ObtenerReservaVigente` recibe `comprador_id` en la petición: Inventario confía en que Órdenes ya validó el token. Esa confianza es la razón para no exponer el puerto.
+
+El puerto interno se levanta aparte con `grpc-java`, en la clase `ServidorInterno`, porque spring-grpc levanta un solo servidor y publica en él todo `BindableService`. Queda por verificar en el clúster que las NetworkPolicy se apliquen.
+
+## 5. Estados y reserva de 10 minutos
+
+| Asiento | Significado |
+|---|---|
+| `DISPONIBLE` | no apunta a ninguna reserva |
+| `RESERVADO` | apunta a una reserva activa |
+| `VENDIDO` | apunta a una reserva confirmada |
+
+| Reserva | Llega desde | Cómo |
+|---|---|---|
+| `ACTIVA` | nueva | `ReservarAsiento`; el asiento pasa a `RESERVADO` |
+| `CONFIRMADA` | `ACTIVA` y sin vencer | `ConfirmarReserva`; el asiento pasa a `VENDIDO` |
+| `LIBERADA` | `ACTIVA` | `LiberarReserva`; el asiento vuelve a `DISPONIBLE` |
+| `EXPIRADA` | `ACTIVA` y vencida | el proceso de expiración; el asiento vuelve a `DISPONIBLE` |
+
+La reserva dura **10 minutos**. Cada cambio es un `UPDATE` condicionado al estado anterior, así que entre dos réplicas solo una lo logra. El índice único `una_reserva_viva_por_asiento` sigue como segunda barrera.
+
+## 6. Expiración con varias réplicas
+
+Cada réplica revisa las reservas vencidas cada 15 s, en lotes de 100. Todas pueden encontrar la misma, pero el `UPDATE` de expiración solo afecta una vez la fila, y la misma transacción libera el asiento y guarda `ReservaExpirada`. No hace falta elegir un líder.
+
+**Defecto corregido en el servicio.** En el monolito `ExpirarReservas` no separa los errores por reserva: si una falla, corta el lote y las que vienen después no se procesan, y como se ordenan por vencimiento, la misma vuelve a quedar primera. En el servicio cada reserva tiene su propio manejo de error: la falla queda en el registro y el lote sigue. Las que fallan siempre siguen ocupando lugar en el lote, así que desde el segundo ciclo seguido con la misma reserva se escribe un aviso. Esa cuenta vive en la memoria de cada réplica.
+
+**La hora del vencimiento la pone la aplicación**, como en la Fase 1. Con varias réplicas, un desfase entre sus relojes puede mover unos segundos el límite de los 10 minutos. No rompe la exclusión entre confirmar y expirar, porque las dos son `UPDATE` condicionados al estado de la reserva y solo una cambia la fila. Pasar a la hora de la base queda en el seguimiento (sección 16).
+
+## 7. Identificadores
+
+| Identificador | Quién lo crea | Notas |
+|---|---|---|
+| `evento_id`, `zona_id` | Catálogo | Inventario guarda una copia como texto |
+| `asiento_id` | Catálogo | derivado de `lugar\|zona\|sección\|fila\|número` con `md5`; se repite entre eventos del mismo lugar, así que la clave es `(evento_id, asiento_id)` |
+| `reserva_id` | Inventario | UUID; es la clave Kafka y la referencia de la orden |
+| `comprador_id` | Keycloak | `sub` del JWT |
+| `request_id` | el cliente | hasta 128 caracteres |
+| `orden_id` | Órdenes | llega en `ConfirmarReserva` |
+| `eventId` | Inventario | es el `id` de la fila de la outbox |
+| `x-correlation-id` | el cliente o el primer servicio | metadato gRPC y header Kafka; `[A-Za-z0-9_:-]{1,64}` |
+
+## 8. Eventos
+
+Sin cambios de esquema. La clave de los dos es `reservaId`.
+
+| Evento | Tópico | Campos | Cuándo |
+|---|---|---|---|
+| [ReservaCreada](../../avro/ReservaCreada.avsc) | `reserva-creada` | `eventId`, `occurredAt`, `reservaId`, `eventoId`, `asientoId`, `zonaId`, `compradorId`, `expiresAt` | en la transacción de la reserva |
+| [ReservaExpirada](../../avro/ReservaExpirada.avsc) | `reserva-expirada` | `eventId`, `occurredAt`, `reservaId`, `eventoId`, `asientoId`, `compradorId` | en la transacción de la expiración |
+
+Confirmar y liberar no publican eventos. La entrega es al menos una vez y los consumidores descartan repetidos por `eventId`.
+
+## 9. Datos propios y origen de los asientos
+
+Pasan a la base nueva `inventario.asientos_evento`, `inventario.reservas` e `inventario.outbox`, con las mismas restricciones e índices de `V1__esquema_inventario.sql`. El servicio tiene además su propio historial de Flyway.
+
+Después del corte, el monolito **no lee ni escribe las tablas** de Inventario: no atiende `InventarioService`, no expira reservas, no siembra asientos y su publicador ya no incluye ese esquema. Flyway del monolito seguirá revisando el historial de ese esquema hasta que se borre la copia en proceso.
+
+Los asientos tienen dos orígenes:
+
+1. **Copia desde el esquema actual**, para un sistema que ya tiene datos (sección 11).
+2. **Siembra propia**, con el modo `sembrar` del servicio.
+
+### El modo `sembrar`
+
+```bash
+java -jar ticketera-inventario-0.1.0-SNAPSHOT.jar sembrar
+```
+
+Usa las mismas variables `POSTGRES_*` que `migrar`, crea los asientos que falten y termina con 0 si salió bien y con 1 si falló. No migra, no abre puertos ni arranca tareas, así que las tablas tienen que existir. Inserta con `ON CONFLICT DO NOTHING`: repetirlo no duplica nada ni cambia un asiento reservado o vendido. Las pruebas ejecutan la clase principal; desde el jar empaquetado y como Job en el clúster no se probó [CONFIRMAR].
+
+La lista de eventos está dentro del servicio, en `DistribucionDeEventos`, con los mismos ids que Catálogo:
+
+| Evento | Id | Lugar | Asientos |
+|---|---|---|---|
+| Concierto de Apertura | `28034012-fc1d-45dd-b034-1b324758f0dc` | Estadio Central | 72 |
+| Clásico Nacional | `723300cc-f860-46f3-a9d1-5ea9b7984ad2` | Estadio Central | 72 |
+| Festival de Verano | `1c23c8a2-4555-4afe-84c0-bfdba7d0b67f` | Estadio Central | 72 |
+| Final del Campeonato | `96c49eac-1aa8-4494-b853-af2c516d5aad` | Estadio Mayor | 1,000 |
+
+Son **1,216 asientos**: tres eventos de 72 (12 de Palco, 30 de Platea y 30 de General) y la final de 1,000 (100 de Palco, 300 de Platea y 600 de General).
+
+### Orden respecto del corte
+
+- **Sistema con datos:** primero el corte (sección 11) y después `sembrar`, una vez comprobada la equivalencia (paso 7). Si se siembra antes, el destino ya tiene filas y `copiar_inventario.sh` se niega a copiar.
+- **Entorno nuevo:** `migrar` y después `sembrar`.
+
+### Un evento nuevo
+
+Inventario no llama a Catálogo ni lee sus tablas, así que la distribución queda escrita en dos lugares. Un evento nuevo de Catálogo **también hay que agregarlo a `DistribucionDeEventos`** y volver a correr `sembrar`; si no, con `destino=grpc` queda sin asientos. `IdsDeCatalogoTest` compara lo que siembra el servicio con las migraciones de Catálogo y falla si se separan. Solo ve los eventos que entran por migración.
+
+### Evento de venta flash
+
+Es la Final del Campeonato: 1,000 asientos, creada en Catálogo por la migración `V3` con su lugar, sus zonas y sus precios. Como existe en Catálogo con precio, Órdenes puede cobrarla. El recorrido completo, con la reserva en el servicio y el monolito en `grpc`, no se probó [CONFIRMAR].
+
+Para revisar que no hubo sobreventa están la [auditoría de Inventario](../../servicios/inventario/auditoria/README.md) y la [auditoría de Órdenes](../../monolito/auditoria/README.md).
+
+## 10. Qué espera el servicio de la plataforma
+
+| Elemento | Detalle |
+|---|---|
+| Base lógica propia | con el esquema `inventario` creado antes de migrar (ver Migraciones) |
+| Usuario propio | sin permisos sobre las bases de otros servicios |
+| Credenciales | en un Secret, entregadas como `POSTGRES_HOST`, `POSTGRES_PUERTO`, `POSTGRES_BASE`, `POSTGRES_USUARIO` y `POSTGRES_CONTRASENA` |
+| Kafka y Schema Registry | `TICKETERA_EVENTOS_SERVIDORES`, `TICKETERA_EVENTOS_REGISTRO_URL`; los tópicos y esquemas ya existen |
+| Keycloak | `TICKETERA_SEGURIDAD_EMISOR`, `TICKETERA_SEGURIDAD_JWKS_URI`, `TICKETERA_SEGURIDAD_AUDIENCIA` con la misma audiencia del monolito, `ticketera-monolito`; el realm no cambia |
+| Puertos | público 9090 (`SPRING_GRPC_SERVER_PORT`) e interno 9091 (`TICKETERA_INVENTARIO_INTERNO_PUERTO`), sección 4 |
+| Dirección de escucha | `SPRING_GRPC_SERVER_ADDRESS=0.0.0.0`. Por defecto es `127.0.0.1`, y vale para los dos puertos |
+| Salud | servicio de salud gRPC en el puerto público, con los nombres `liveness` (sin dependencias) y `readiness` (con la base) |
+| Réplicas | dos o más, con HPA |
+
+**Sobre la salud.** Durante los primeros 5 s, más o menos, `liveness` y `readiness` responden `NOT_FOUND`, hasta la primera publicación, así que las probes tienen que esperar ese rato. Además `readiness` solo comprueba la conexión: no revisa las tablas y responde bien aunque falten.
+
+**Plazos y variables de la base.** Los valores por defecto son estos:
+
+| Variable | Por defecto | Qué es |
+|---|---|---|
+| `POSTGRES_HOST`, `POSTGRES_PUERTO` | `127.0.0.1`, `15432` | sirven en local; en el clúster hay que fijarlas |
+| `POSTGRES_BASE`, `POSTGRES_USUARIO`, `POSTGRES_CONTRASENA` | sin valor | obligatorias |
+| `TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS` | `1000` | espera por una conexión del pool |
+| `TICKETERA_INVENTARIO_BD_CONEXIONES` | `10` | tamaño del pool |
+| `TICKETERA_INVENTARIO_BD_TIEMPO_SESION_S` | `2` | límite del inicio de sesión; `0` lo quita |
+| `TICKETERA_INVENTARIO_INTERNO_ESPERA_APAGADO` | `10s` | espera del puerto interno al apagarse |
+| `TICKETERA_INVENTARIO_EXPIRACION_INTERVALO` | `PT15S` | cada cuánto se expiran reservas |
+| `TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE` | `500ms` | plazo para leer las llaves de Keycloak |
+
+**Migraciones.** Las tablas se crean antes de que arranque el servicio, con una ejecución aparte: un Job de Kubernetes, como hook de Helm `pre-install` y `pre-upgrade`, que solo corre Flyway y termina. El servicio no migra al arrancar.
+
+- Ni la migración `V1` ni Flyway crean el esquema: `MigracionesPorModulo` usa `createSchemas(false)`. Hoy lo crea `infra/postgres/init/01-esquemas.sql` y, en las pruebas, una sentencia previa. El Job migra solo el módulo `inventario` (`db/migration/inventario`, con su historial en `inventario.flyway_schema_history`), así que la plataforma crea el esquema junto con la base y el usuario.
+- El Job corre antes de que se creen los demás recursos del chart, así que la base y el Secret tienen que existir desde antes. [CONFIRMAR] cómo los entrega la plataforma.
+- En `pre-upgrade` las réplicas anteriores siguen atendiendo, así que cada migración debe servir también para la versión que está corriendo.
+- El Job usa la misma imagen del servicio con el argumento `migrar`, porque las migraciones ya van dentro del jar: corre Flyway y termina con 0 si salió bien y con 1 si falló. Como espera solo 1 s por la conexión, necesita reintentos o una espera mayor.
+- **Cuidado con la `V1`.** La del servicio y la del monolito difieren en los comentarios, así que Flyway les calcula checksums distintos. El modo de migración del servicio no debe apuntar a la base del monolito, ni al revés: falla con `checksum mismatch for migration version 1`. No afecta al arranque normal, que no ejecuta Flyway, ni al corte, que usa una base propia y no copia el historial.
+- `helm rollback` restaura los valores de la revisión elegida. Volver a la revisión instalada sin réplicas dejaría el servicio apagado, así que los despliegues y los rollback se hacen sobre revisiones posteriores al escalado.
+
+**Balanceo.** gRPC mantiene conexiones largas, y con un `Service` común las llamadas pueden quedar siempre en el mismo pod. Propuesta, por medir en el clúster:
+
+- Camino interno: un `Service` *headless* y la política `round_robin` en el cliente gRPC del monolito, que ya es su valor por defecto. Para que el cliente descubra las réplicas nuevas, el servidor puede limitar la edad de sus conexiones; eso todavía no está configurado en ningún puerto.
+- Camino público: la fachada reparte **por petición**, no por conexión.
+
+## 11. Migración y corte
+
+### Sin sincronización continua
+
+No se replican cambios entre las dos bases ni hay doble escritura. En todo momento los datos de Inventario tienen un solo dueño que escribe: el monolito antes del corte y el servicio nuevo, con sus réplicas, después. Antes de la copia definitiva, el disparador congela los asientos y las reservas de la base vieja, y su outbox deja de cambiar cuando el monolito reinicia sin ese esquema. Los ensayos de la copia solo leen la base vieja.
+
+### La propiedad `ticketera.inventario.destino`
+
+| Valor | Qué hace el monolito |
+|---|---|
+| `en-proceso` (por defecto) | todo como hoy |
+| `grpc` | Órdenes llama a `InventarioInternoService`; el monolito apaga su `InventarioService`, la expiración, la siembra y la publicación del esquema `inventario` |
+
+Se fija con `TICKETERA_INVENTARIO_DESTINO`, y un valor distinto de esos dos detiene el arranque con un mensaje. Con `grpc` el cliente del monolito usa estas variables:
+
+| Variable | Por defecto |
+|---|---|
+| `TICKETERA_INVENTARIO_GRPC_DIRECCION` | `dns:///127.0.0.1:9091` |
+| `TICKETERA_INVENTARIO_GRPC_BALANCEO` | `round_robin` |
+| `TICKETERA_INVENTARIO_GRPC_PLAZO_CONFIRMAR` | `2s` |
+| `TICKETERA_INVENTARIO_GRPC_PLAZO_LIBERAR` | `2s` |
+| `TICKETERA_INVENTARIO_GRPC_PLAZO_OBTENER_VIGENTE` | `1s` |
+
+Sobre el cliente:
+
+- Pone el plazo en cada llamada, sin pasarse del plazo de la llamada que la origina.
+- Envía `x-correlation-id`.
+- Va sin TLS, porque es tráfico interno, y no reintenta.
+- Si una llamada falla con `UNAVAILABLE`, pide reconectar sin cumplir la espera de gRPC, como máximo una vez por segundo. Usa `resetConnectBackoff`, que grpc-java marca como experimental.
+- Solo toma como rechazo las parejas de código y razón de este contrato. Ante `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED` o `CANCELLED` no da nada por hecho: la Saga reintenta el paso más tarde y `CrearOrden` responde `INTERNAL` [CONFIRMAR].
+
+El código en proceso se queda en el monolito hasta que el corte esté validado y se borra al final. Así, mientras tanto, se puede volver atrás.
+
+### Orden del corte
+
+Los scripts de estos pasos están en [corte/](../../servicios/inventario/corte/README.md), con los comandos. Se corren desde un pod con el cliente de PostgreSQL 18, porque la imagen del servicio no trae `psql` ni `pg_dump`.
+
+1. **Preparar.** Existen la base, el usuario y el Secret. El Job migra la base nueva. El servicio queda instalado **sin réplicas** y sin HPA, para que no arranque antes de tiempo. El chart tiene que permitir instalarlo así.
+2. **Ensayar** la copia y la comprobación de equivalencia, sin detener nada. Se puede repetir las veces que haga falta.
+3. **Pausar las escrituras.** La fachada rechaza `ReservarAsiento` con `UNAVAILABLE`. En la base vieja se agrega un disparador (`pausar_escrituras.sql`) que impide insertar, modificar, borrar o vaciar con `TRUNCATE` en `asientos_evento` y `reservas`, para que nada escriba por otro camino. La outbox queda fuera porque el publicador todavía tiene que marcarla. [CONFIRMAR con el tutor] que una pausa corta es aceptable.
+4. **Vaciar la outbox.** Se espera a que no queden filas publicables en `inventario.outbox`; las abandonadas por error permanente no cuentan (`filas_publicables.sql`, consulta abajo).
+5. **Reiniciar el monolito** con `destino=grpc`.
+6. **Copiar** (`copiar_inventario.sh`). En una sola transacción de la base nueva se cargan las tres tablas en este orden: `asientos_evento`, `reservas`, `outbox`. La outbox va completa, también las filas abandonadas. Si el destino ya tiene filas, el script se niega, salvo que se pase `--vaciar` y `CORTE_CONFIRMAR_VACIAR` repita el nombre de la base destino.
+7. **Comprobar la equivalencia** (`equivalencia.sql`). Si no coincide, se quita el disparador y se vuelve a `en-proceso`; todavía no se perdió nada.
+8. **Arrancar Inventario**, enviar a él los métodos públicos desde la fachada, quitar la pausa y hacer una compra de prueba.
+
+Variables de los scripts:
+
+| Variable | Por defecto |
+|---|---|
+| `CORTE_ORIGEN_HOST`, `CORTE_ORIGEN_BASE`, `CORTE_ORIGEN_USUARIO`, `CORTE_ORIGEN_CONTRASENA` | sin valor |
+| `CORTE_DESTINO_HOST`, `CORTE_DESTINO_BASE`, `CORTE_DESTINO_USUARIO`, `CORTE_DESTINO_CONTRASENA` | sin valor |
+| `CORTE_ORIGEN_PUERTO`, `CORTE_DESTINO_PUERTO` | `5432` |
+| `CORTE_CONFIRMAR_VACIAR` | sin valor; solo para `--vaciar` |
+| `TICKETERA_EVENTOS_MAXIMO_INTENTOS` | `20` |
+| `CORTE_ESPERA_MAXIMA_S` | `300` |
+
+Filas publicables de la outbox. La condición es la misma de `PendientesJdbc`: el prefijo es `Error permanente: ` y el máximo por defecto son 20 intentos (si se cambió con `TICKETERA_EVENTOS_MAXIMO_INTENTOS`, la consulta usa ese número).
+
+```sql
+SELECT count(*) FROM inventario.outbox
+WHERE publicado_en IS NULL
+  AND (intentos < 20 OR ultimo_error IS NULL OR ultimo_error NOT LIKE 'Error permanente: %');
+```
+
+`filas_publicables.sql` repite esta condición cada segundo hasta que no queda ninguna fila, con un límite de `CORTE_ESPERA_MAXIMA_S`.
+
+Si Kafka está caído y no se puede esperar, el corte sigue y esas filas las publica el servicio nuevo. Las abandonadas se copian con su `id` para no perder el rastro, y el publicador nuevo las sigue ignorando si usa el mismo `ticketera.eventos.maximo-intentos`. Si algo se publicara dos veces en la ventana del corte, los consumidores lo descartan por `eventId`.
+
+La copia conserva **los mismos identificadores**: `reserva_id`, `asiento_id` y el `id` de cada fila de la outbox, que es su `eventId`. Las reservas `ACTIVA` mantienen su `expires_at`, sin reiniciar los 10 minutos, y las ventas pasan con su `orden_id`. El disparador no se copia, porque se cargan solo datos.
+
+La copia se puede repetir con `--vaciar`, pero **solo es válida antes del paso 8**. Con el servicio en marcha, borraría reservas nuevas.
+
+Las reservas que venzan durante la pausa las expira el servicio al arrancar. Por eso la pausa tiene que ser corta: un pago aprobado sobre una de ellas termina revertido. Cuánto dura en la práctica todavía no se midió [CONFIRMAR].
+
+### Comprobación de equivalencia
+
+Se corre igual en la base vieja y en la nueva, y los resultados deben ser idénticos.
+
+```sql
+SET TIME ZONE 'UTC';
+
+SELECT evento_id, estado, count(*) FROM inventario.asientos_evento GROUP BY 1, 2 ORDER BY 1, 2;
+SELECT estado, count(*) FROM inventario.reservas GROUP BY 1 ORDER BY 1;
+SELECT publicado_en IS NULL AS pendiente, count(*) FROM inventario.outbox GROUP BY 1 ORDER BY 1;
+
+SELECT md5(string_agg(a::text, '|' ORDER BY a.evento_id, a.asiento_id)) FROM inventario.asientos_evento a;
+SELECT md5(string_agg(r::text, '|' ORDER BY r.reserva_id)) FROM inventario.reservas r;
+SELECT md5(string_agg(o::text, '|' ORDER BY o.id)) FROM inventario.outbox o;
+```
+
+Los conteos por estado dicen dónde está una diferencia; las sumas `md5` comparan fila por fila, incluidos los identificadores y `expires_at`.
+
+## 12. Rollback
+
+**Antes de arrancar Inventario:** se quita el disparador (`reanudar_escrituras.sql`), se vuelve a `en-proceso` y se quita la pausa.
+
+**Después de que Inventario recibió escrituras**, cambiar solo la propiedad no alcanza: el monolito no conocería las reservas ni las ventas nuevas y podría **vender dos veces el mismo asiento**. Hay que devolver los datos:
+
+1. Pausar `ReservarAsiento` en la fachada.
+2. Esperar a que la outbox de Inventario no tenga filas publicables y dejar el servicio sin réplicas.
+3. En la base vieja, quitar el disparador y cargarla desde la nueva con `copiar_inventario.sh --vaciar`, poniendo la nueva como origen y la vieja como destino. El historial de Flyway no se copia.
+4. Comprobar la equivalencia.
+5. Reiniciar el monolito con `en-proceso`, devolver la ruta en la fachada y quitar la pausa.
+
+Las filas ya publicadas conservan `publicado_en`, así que no se vuelven a enviar. Este camino solo existe mientras el monolito tenga el código en proceso y mientras las dos bases tengan el mismo esquema.
+
+## 13. Plazos, reintentos y carga
+
+**Son propuestas para medir**, con los mismos puntos de partida que el [contrato de Pagos](pagos.md). Los plazos ya son los valores por defecto del cliente del monolito (sección 11). Los reintentos, el circuit breaker, el bulkhead y el backpressure todavía no están hechos.
+
+| Parámetro | Propuesta a medir |
+|---|---|
+| Plazo | `ConfirmarReserva` y `LiberarReserva`: 2 s. `ObtenerReservaVigente`: 1 s. Siempre dentro del plazo de la llamada que lo origina |
+| Reintentos | 3 intentos, espera exponencial desde 100 ms, factor 2, jitter completo, tope 1 s |
+| Qué se reintenta | solo estas operaciones, que son idempotentes, y solo ante `UNAVAILABLE`, `DEADLINE_EXCEEDED` o `RESOURCE_EXHAUSTED` |
+| Qué no se reintenta | `INVALID_ARGUMENT`, `NOT_FOUND`, `FAILED_PRECONDITION`, `INTERNAL` |
+| Circuit breaker de Inventario | ventana de 20 llamadas; abre con 50 % de fallas o de llamadas de más de 1 s; queda abierto 10 s y prueba con 3 |
+| Bulkhead | 10 llamadas simultáneas a Inventario por réplica del monolito, aparte del de Pagos |
+
+**Backpressure.** En la entrada pública, el servicio limita cuántas solicitudes atiende a la vez y rechaza el exceso con `RESOURCE_EXHAUSTED` antes de tocar la base (propuesta; el límite se ajusta con pruebas de carga). El cliente puede reintentar con espera y el mismo `request_id`. Quien pierde un asiento sigue recibiendo `FAILED_PRECONDITION`, que no se reintenta. El puerto interno tiene su propio límite, para que una venta flash no deje sin atención a las compras que ya están en curso.
+
+## 14. Pruebas
+
+Las pruebas corren con `./mvnw -B test` desde `fase2/`. De las que se nombran abajo, las que necesitan base usan Testcontainers y se omiten si no hay Docker.
+
+Lo que ya se prueba:
+
+- Los [fixtures](fixtures/README.md) de Inventario, de los dos lados: el servicio los ejecuta por sus dos puertos (`FixturesDeInventarioTest`) y el cliente del monolito reproduce contra un servidor de prueba los cuatro ejemplos de las operaciones internas (`ReservasEnInventarioRemotoTest`).
+- 200 solicitudes por un asiento contra **una sola instancia** (`ConcurrenciaReservaTest`).
+- Dos expiraciones a la vez sobre la misma base dejan un solo `ReservaExpirada` por reserva, y una reserva que falla no detiene a las demás (`ExpiracionJdbcTest`).
+- Dos publicadores a la vez no repiten mensajes (`DosPublicadoresTest`).
+- La copia y la equivalencia con los cuatro estados de reserva y filas pendientes en la outbox (`CorteDeInventarioTest`). Las dos bases usan la `V1` del servicio.
+- 2,000 solicitudes a la vez por los 1,000 asientos de la final, 2 por asiento (`VentaFlashTest`): quedan 1,000 reservas, ninguna repetida, y la auditoría no devuelve filas. La ráfaga tardó entre 0.6 y 0.7 s en una máquina de desarrollo, **con una sola instancia, sin gRPC y con 40 conexiones**: no es la capacidad del servicio.
+- La auditoría de Inventario encuentra cada problema metido a propósito (`AuditoriaSobreventaTest`).
+- Lo que siembra el servicio es igual, fila por fila, a lo que dejan las migraciones de Catálogo (`IdsDeCatalogoTest`).
+- La auditoría de Órdenes encuentra cada problema y falla si le falta un parámetro (`AuditoriaDeOrdenesTest`, en el monolito).
+
+**La sobreventa se frena en dos capas.** La reserva es un `UPDATE` condicionado a `estado = 'DISPONIBLE'`, y además el índice único parcial `una_reserva_viva_por_asiento` no admite dos reservas vivas del mismo asiento. Se probó a mano: quitando solo la condición, `VentaFlashTest` siguió pasando, porque el índice rechaza la segunda reserva y la transacción se deshace; quitando también el índice, falló con 2,000 reservas en lugar de 1,000.
+
+Lo que todavía no:
+
+- La concurrencia contra dos réplicas.
+- El recorrido completo de una compra con el monolito en `grpc` contra el servicio levantado [CONFIRMAR].
+- `sembrar` desde el jar empaquetado y como Job en el clúster [CONFIRMAR].
+- Correr las auditorías en medio de una venta [CONFIRMAR].
+- El rollback después de haber reservado y vendido en el servicio nuevo.
+- La copia desde la base que migró el monolito, ni entre dos servidores.
+- La publicación real desde Inventario a Kafka y Schema Registry.
+- Las NetworkPolicy, el balanceo y las probes, que necesitan el clúster.
+- Una base que deja de contestar a mitad de una consulta: no hay `socketTimeout`, así que la petición podría quedar esperando [CONFIRMAR].
+
+## 15. Por confirmar
+
+- Cómo entrega la plataforma la base y el Secret antes del Job de migración (sección 10).
+- La pausa de escrituras durante el corte, con el tutor, y cuánto dura (sección 11).
+- La tecnología de la fachada y cómo pausa un método.
+- Que `sembrar` funcione desde el jar empaquetado y como Job en el clúster, y cuándo se activa ese Job (sección 9).
+- El recorrido completo de una compra con el monolito en `grpc` (sección 14).
+
+Por medir o verificar en el clúster: que se apliquen las NetworkPolicy, el balanceo de gRPC (`Service` *headless* con `round_robin` en el camino interno y reparto por petición en la fachada), los valores de la sección 13 y el límite de entrada.
+
+## 16. Seguimiento
+
+- Evaluar usar la hora de PostgreSQL como única fuente del vencimiento, si el desfase entre réplicas llega a notarse. Las pruebas que hoy adelantan un reloj falso tendrían que ajustarse.

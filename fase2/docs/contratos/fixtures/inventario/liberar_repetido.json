@@ -1,0 +1,13 @@
+{
+  "caso": "liberar_repetido",
+  "metodo": "ticketera.v1.InventarioInternoService/LiberarReserva",
+  "cabeceras": {
+    "x-correlation-id": "fixture-liberar-2"
+  },
+  "solicitud": {
+    "reservaId": "20000000-0000-4000-8000-000000000002"
+  },
+  "respuesta": {
+    "resultado": "RESULTADO_LIBERACION_YA_LIBRE"
+  }
+}

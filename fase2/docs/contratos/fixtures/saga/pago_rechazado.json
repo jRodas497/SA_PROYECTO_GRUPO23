@@ -1,0 +1,147 @@
+{
+  "caso": "pago_rechazado",
+  "pasos": [
+    {
+      "metodo": "ticketera.v1.InventarioService/ReservarAsiento",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "solicitud": {
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "80cb0e61-66eb-ea2a-51cc-887dc757dfe0",
+        "requestId": "60000000-0000-4000-8000-000000000002"
+      },
+      "respuesta": {
+        "reservaId": "20000000-0000-4000-8000-000000000002",
+        "expiresAt": "2027-01-15T18:10:00Z",
+        "estado": "ESTADO_RESERVA_ACTIVA"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.OrdenesService/CrearOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000002",
+        "claveIdempotencia": "70000000-0000-4000-8000-000000000002"
+      },
+      "respuesta": {
+        "orden": {
+          "ordenId": "10000000-0000-4000-8000-000000000002",
+          "reservaId": "20000000-0000-4000-8000-000000000002",
+          "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+          "asientoId": "80cb0e61-66eb-ea2a-51cc-887dc757dfe0",
+          "estado": "ESTADO_ORDEN_PENDIENTE_PAGO",
+          "total": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          }
+        }
+      }
+    },
+    {
+      "metodo": "ticketera.v1.InventarioInternoService/ObtenerReservaVigente",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000002",
+        "compradorId": "55555555-5555-4555-8555-555555555555"
+      },
+      "respuesta": {
+        "reservaId": "20000000-0000-4000-8000-000000000002",
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "80cb0e61-66eb-ea2a-51cc-887dc757dfe0",
+        "zonaId": "b4cf1ed4-aeee-4b03-97cb-c73f8cc9e09d",
+        "expiresAt": "2027-01-15T18:10:00Z"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.PagosService/CobrarOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000002",
+        "reservaId": "20000000-0000-4000-8000-000000000002",
+        "monto": {
+          "moneda": "GTQ",
+          "centavos": "80000"
+        }
+      },
+      "respuesta": {
+        "pago": {
+          "pagoId": "80000000-0000-4000-8000-000000000002",
+          "ordenId": "10000000-0000-4000-8000-000000000002",
+          "reservaId": "20000000-0000-4000-8000-000000000002",
+          "monto": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          },
+          "estado": "ESTADO_PAGO_RECHAZADO",
+          "motivo": "MOTIVO_RECHAZO_FONDOS_INSUFICIENTES",
+          "creadoEn": "2027-01-15T18:00:02Z"
+        },
+        "creado": true
+      }
+    },
+    {
+      "topico": "pago-rechazado",
+      "cabeceras": {
+        "eventId": "90000000-0000-4000-8000-000000000002",
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "mensaje": {
+        "eventId": "90000000-0000-4000-8000-000000000002",
+        "occurredAt": 1800036002000,
+        "reservaId": "20000000-0000-4000-8000-000000000002",
+        "ordenId": "10000000-0000-4000-8000-000000000002",
+        "pagoId": "80000000-0000-4000-8000-000000000002",
+        "motivo": "FONDOS_INSUFICIENTES"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.InventarioInternoService/LiberarReserva",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000002"
+      },
+      "respuesta": {
+        "resultado": "RESULTADO_LIBERACION_LIBERADA"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.OrdenesService/ConsultarOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-rechazado"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000002"
+      },
+      "respuesta": {
+        "orden": {
+          "ordenId": "10000000-0000-4000-8000-000000000002",
+          "reservaId": "20000000-0000-4000-8000-000000000002",
+          "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+          "asientoId": "80cb0e61-66eb-ea2a-51cc-887dc757dfe0",
+          "estado": "ESTADO_ORDEN_RECHAZADA",
+          "total": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          }
+        }
+      }
+    }
+  ],
+  "transiciones": [
+    {
+      "desde": "PENDIENTE_PAGO",
+      "hacia": "RECHAZADA",
+      "motivo": "PAGO_RECHAZADO:FONDOS_INSUFICIENTES"
+    }
+  ],
+  "estadoFinal": "RECHAZADA"
+}

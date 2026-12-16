@@ -1,0 +1,195 @@
+{
+  "caso": "pago_tardio_reserva_expirada",
+  "pasos": [
+    {
+      "metodo": "ticketera.v1.InventarioService/ReservarAsiento",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "5263109a-512b-003f-c337-cb4587981d7b",
+        "requestId": "60000000-0000-4000-8000-000000000005"
+      },
+      "respuesta": {
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "expiresAt": "2027-01-15T18:10:00Z",
+        "estado": "ESTADO_RESERVA_ACTIVA"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.OrdenesService/CrearOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "claveIdempotencia": "70000000-0000-4000-8000-000000000005"
+      },
+      "respuesta": {
+        "orden": {
+          "ordenId": "10000000-0000-4000-8000-000000000005",
+          "reservaId": "20000000-0000-4000-8000-000000000005",
+          "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+          "asientoId": "5263109a-512b-003f-c337-cb4587981d7b",
+          "estado": "ESTADO_ORDEN_PENDIENTE_PAGO",
+          "total": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          }
+        }
+      }
+    },
+    {
+      "metodo": "ticketera.v1.InventarioInternoService/ObtenerReservaVigente",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "compradorId": "55555555-5555-4555-8555-555555555555"
+      },
+      "respuesta": {
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "5263109a-512b-003f-c337-cb4587981d7b",
+        "zonaId": "b4cf1ed4-aeee-4b03-97cb-c73f8cc9e09d",
+        "expiresAt": "2027-01-15T18:10:00Z"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.PagosService/CobrarOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000005",
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "monto": {
+          "moneda": "GTQ",
+          "centavos": "80000"
+        }
+      },
+      "respuesta": {
+        "pago": {
+          "pagoId": "80000000-0000-4000-8000-000000000005",
+          "ordenId": "10000000-0000-4000-8000-000000000005",
+          "reservaId": "20000000-0000-4000-8000-000000000005",
+          "monto": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          },
+          "estado": "ESTADO_PAGO_PENDIENTE",
+          "creadoEn": "2027-01-15T18:00:02Z"
+        },
+        "creado": true
+      }
+    },
+    {
+      "topico": "reserva-expirada",
+      "cabeceras": {
+        "eventId": "90000000-0000-4000-8000-000000000105",
+        "x-correlation-id": "fixture-expiracion-1"
+      },
+      "mensaje": {
+        "eventId": "90000000-0000-4000-8000-000000000105",
+        "occurredAt": 1800036605000,
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "5263109a-512b-003f-c337-cb4587981d7b",
+        "compradorId": "55555555-5555-4555-8555-555555555555"
+      }
+    },
+    {
+      "topico": "pago-aprobado",
+      "cabeceras": {
+        "eventId": "90000000-0000-4000-8000-000000000005",
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "mensaje": {
+        "eventId": "90000000-0000-4000-8000-000000000005",
+        "occurredAt": 1800036632000,
+        "reservaId": "20000000-0000-4000-8000-000000000005",
+        "ordenId": "10000000-0000-4000-8000-000000000005",
+        "pagoId": "80000000-0000-4000-8000-000000000005",
+        "montoCentavos": 80000,
+        "moneda": "GTQ"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.PagosService/RevertirPago",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000005"
+      },
+      "respuesta": {
+        "resultado": "RESULTADO_REVERSION_REVERTIDO",
+        "pago": {
+          "pagoId": "80000000-0000-4000-8000-000000000005",
+          "ordenId": "10000000-0000-4000-8000-000000000005",
+          "reservaId": "20000000-0000-4000-8000-000000000005",
+          "monto": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          },
+          "estado": "ESTADO_PAGO_REVERTIDO",
+          "creadoEn": "2027-01-15T18:00:02Z"
+        }
+      }
+    },
+    {
+      "metodo": "ticketera.v1.InventarioInternoService/LiberarReserva",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000005"
+      },
+      "respuesta": {
+        "resultado": "RESULTADO_LIBERACION_YA_LIBRE"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.OrdenesService/ConsultarOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-pago-tardio-reserva-expirada"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000005"
+      },
+      "respuesta": {
+        "orden": {
+          "ordenId": "10000000-0000-4000-8000-000000000005",
+          "reservaId": "20000000-0000-4000-8000-000000000005",
+          "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+          "asientoId": "5263109a-512b-003f-c337-cb4587981d7b",
+          "estado": "ESTADO_ORDEN_COMPENSADA",
+          "total": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          }
+        }
+      }
+    }
+  ],
+  "transiciones": [
+    {
+      "desde": "PENDIENTE_PAGO",
+      "hacia": "EXPIRADA",
+      "motivo": "RESERVA_EXPIRADA"
+    },
+    {
+      "desde": "EXPIRADA",
+      "hacia": "COMPENSANDO",
+      "motivo": "PAGO_TARDIO"
+    },
+    {
+      "desde": "COMPENSANDO",
+      "hacia": "COMPENSADA",
+      "motivo": "PAGO_REVERTIDO"
+    }
+  ],
+  "estadoFinal": "COMPENSADA"
+}

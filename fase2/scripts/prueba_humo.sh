@@ -7,7 +7,7 @@ set -euo pipefail
 DIRECCION="${MONOLITO_DIRECCION:-127.0.0.1:19090}"
 FASE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 USUARIOS=(comprador1 organizador1 admin1)
-EVENTOS_ESPERADOS=3
+EVENTOS_ESPERADOS=4
 
 # Herramientas necesarias
 for herramienta in grpcurl python3; do
