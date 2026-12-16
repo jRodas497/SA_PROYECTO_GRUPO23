@@ -1,0 +1,17 @@
+# Genera el código Go de pagos.proto y de comun.proto (Dinero) en gen/ticketerav1.
+# Se ejecuta con `go generate ./...` desde fase2/servicios/pagos; ver generar.go.
+# Los plugins se ejecutan con `go tool`, así que sus versiones son las del bloque tool de go.mod.
+version: v2
+managed:
+  enabled: true
+  override:
+    # Los .proto compartidos no declaran go_package; se fija aquí para no tocarlos
+    - file_option: go_package
+      value: ticketera/pagos/gen/ticketerav1
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: gen/ticketerav1
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-go-grpc"]
+    out: gen/ticketerav1
+    opt: paths=source_relative
