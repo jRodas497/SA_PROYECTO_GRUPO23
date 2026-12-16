@@ -292,6 +292,24 @@ Para revisar que no hubo sobreventa están la [auditoría de Inventario](../../s
 - Camino interno: un `Service` *headless* y la política `round_robin` en el cliente gRPC del monolito, que ya es su valor por defecto. Para que el cliente descubra las réplicas nuevas, el servidor puede limitar la edad de sus conexiones; eso todavía no está configurado en ningún puerto.
 - Camino público: la fachada reparte **por petición**, no por conexión.
 
+### Imagen
+
+Se construye con [Dockerfile](../../servicios/inventario/Dockerfile) desde la carpeta `fase2`, porque la compilación necesita el pom padre, `comun-eventos`, `proto` y `avro`:
+
+```bash
+docker build -f servicios/inventario/Dockerfile -t ghcr.io/isaacloarca/ticketera-inventario:<sha12> .
+```
+
+| Tema | Valor |
+|---|---|
+| Base | `gcr.io/distroless/java21-debian12:nonroot` fijada por digest, sin shell, `psql` ni `pg_dump` |
+| Usuario | 65532; funciona con la raíz en solo lectura y `/tmp` escribible |
+| `ENTRYPOINT` | `java -jar /app/app.jar`, sin `CMD`: sin argumentos arranca el servicio, con `migrar` o `sembrar` corre ese modo y termina |
+| Opciones de la JVM | variable `JAVA_TOOL_OPTIONS`; por defecto `-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError` |
+| Contexto de construcción | solo lo que lista [Dockerfile.dockerignore](../../servicios/inventario/Dockerfile.dockerignore); un módulo nuevo en el pom padre hay que agregarlo ahí |
+
+La construcción usa `RUN --mount`, así que necesita BuildKit.
+
 ## 11. Migración y corte
 
 ### Sin sincronización continua
