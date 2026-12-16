@@ -1,2 +1,4 @@
-# Analizador que explica el fallo cuando faltan variables de entorno de la base de datos
-org.springframework.boot.diagnostics.FailureAnalyzer=ticketera.plataforma.configuracion.AnalizadorDeVariablesFaltantes
+# Analizadores que explican los fallos de configuración al arrancar
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+  ticketera.plataforma.configuracion.AnalizadorDeVariablesFaltantes,\
+  ticketera.plataforma.configuracion.AnalizadorDeDestinoInvalido

@@ -3,9 +3,9 @@ package ticketera.plataforma.configuracion;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.transaction.PlatformTransactionManager;
 import ticketera.catalogo.aplicacion.ListarAsientosDeEvento;
 import ticketera.catalogo.aplicacion.ListarEventos;
@@ -29,9 +29,10 @@ import ticketera.plataforma.observabilidad.Correlacion;
 /**
  * ConfiguracionDeInventario ensambla el módulo de Inventario; está aparte de RaizDeComposicion para no chocar con
  * otros módulos. Los nombres de los beans llevan "DeInventario" porque Spring no admite dos beans con el mismo nombre.
+ * Solo se carga con el destino en-proceso
  */
 @Configuration(proxyBeanMethods = false)
-@EnableScheduling
+@Conditional(CondicionDeInventarioEnProceso.class)
 public class ConfiguracionDeInventario {
 
     /** RELOJ es el reloj de todos los casos de uso de Inventario, en UTC */
