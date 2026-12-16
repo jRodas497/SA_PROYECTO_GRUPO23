@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.transaction.PlatformTransactionManager;
 import ticketera.inventario.adaptador.grpc.ServicioDeInventario;
 import ticketera.inventario.adaptador.grpc.ServicioDeInventarioInterno;
@@ -15,6 +16,7 @@ import ticketera.inventario.adaptador.persistencia.AsientosJdbc;
 import ticketera.inventario.adaptador.persistencia.OutboxJdbc;
 import ticketera.inventario.adaptador.persistencia.ReservasJdbc;
 import ticketera.inventario.adaptador.persistencia.TransaccionesJdbc;
+import ticketera.inventario.adaptador.programacion.TareaDeExpiracion;
 import ticketera.inventario.aplicacion.ConsultarDisponibilidad;
 import ticketera.inventario.aplicacion.ExpirarReservas;
 import ticketera.inventario.aplicacion.GestionReservas;
@@ -30,6 +32,7 @@ import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
 
 /** ConfiguracionDeInventario ensambla los casos de uso de Inventario con su persistencia en PostgreSQL */
 @Configuration(proxyBeanMethods = false)
+@EnableScheduling
 public class ConfiguracionDeInventario {
 
     /** RELOJ es el reloj de todos los casos de uso de Inventario, en UTC */
@@ -98,6 +101,12 @@ public class ConfiguracionDeInventario {
     ExpirarReservas expirarReservas(RepositorioAsientos asientos, RepositorioReservas reservas,
             PublicadorEventos eventos, Transacciones transacciones) {
         return new ExpirarReservas(asientos, reservas, eventos, transacciones, RELOJ);
+    }
+
+    /** tareaDeExpiracion programa la expiración de las reservas vencidas */
+    @Bean
+    TareaDeExpiracion tareaDeExpiracion(ExpirarReservas expirarReservas) {
+        return new TareaDeExpiracion(expirarReservas);
     }
 
     /** gestionReservas es el puerto del orquestador de Órdenes: obtener la reserva vigente, confirmarla o liberarla */

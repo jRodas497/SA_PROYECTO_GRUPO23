@@ -56,7 +56,7 @@ class BaseMudaTest {
     /** canal es el cliente del puerto público */
     private static ManagedChannel canal;
 
-    /** arrancar levanta la aplicación apuntada a la base muda, sin sondas de salud que compitan por el pool */
+    /** arrancar levanta la aplicación apuntada a la base muda, sin salud, expiración ni publicador que compitan por el pool */
     @BeforeAll
     static void arrancar() throws IOException {
         baseMuda = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
@@ -67,6 +67,8 @@ class BaseMudaTest {
                 "--spring.grpc.server.port=0",
                 "--ticketera.inventario.interno.puerto=0",
                 "--spring.grpc.server.health.schedule.delay=600",
+                "--ticketera.inventario.expiracion.intervalo=PT10M",
+                "--ticketera.eventos.intervalo=10m",
                 "--POSTGRES_HOST=" + baseMuda.getInetAddress().getHostAddress(),
                 "--POSTGRES_PUERTO=" + baseMuda.getLocalPort(),
                 "--POSTGRES_USUARIO=valor",

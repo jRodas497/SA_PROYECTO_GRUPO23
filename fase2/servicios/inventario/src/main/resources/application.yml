@@ -7,6 +7,12 @@ spring:
   main:
     banner-mode: off
 
+  # Un hilo para la expiración y otro para publicar la salud gRPC, para que una tarea lenta no retrase a la otra
+  task:
+    scheduling:
+      pool:
+        size: 2
+
   # Servidor gRPC público y salud: liveness sin dependencias y readiness con PostgreSQL
   grpc:
     server:
@@ -36,12 +42,14 @@ spring:
   flyway:
     enabled: false
 
-# Puerto interno, validación de tokens y publicación de la Outbox
+# Puerto interno, expiración, validación de tokens y publicación de la Outbox
 ticketera:
   inventario:
     interno:
       puerto: ${TICKETERA_INVENTARIO_INTERNO_PUERTO:9091}
       espera-apagado: ${TICKETERA_INVENTARIO_INTERNO_ESPERA_APAGADO:10s}
+    expiracion:
+      intervalo: ${TICKETERA_INVENTARIO_EXPIRACION_INTERVALO:PT15S}
 
   # El emisor y las llaves van por separado porque pueden tener direcciones distintas
   seguridad:
