@@ -455,23 +455,28 @@ Cualquier falla inesperada responde `INTERNAL` con `reason` `ERROR_INTERNO`, sin
 
 ### Datos de ejemplo
 
-Las migraciones cargan un lugar, tres zonas, tres eventos y 72 asientos. Los ids son fijos, iguales en cualquier instalación.
+Las migraciones cargan dos lugares, seis zonas, cuatro eventos y 1,072 asientos. Los ids son fijos, iguales en cualquier instalación.
 
 | Lugar | Id |
 |---|---|
 | Estadio Central | `cdf47bb8-b55d-4c8f-ab28-d89cc3ac85eb` |
+| Estadio Mayor | `b3a7bbe2-6dea-4a5e-b4c9-b53dc850618e` |
 
 | Zona | Id | Sección | Filas | Asientos por fila |
 |---|---|---|---|---|
 | Palco | `b4cf1ed4-aeee-4b03-97cb-c73f8cc9e09d` | P | 2 | 6 |
 | Platea | `f1e2ab8e-4a3f-4821-8e59-a8c7c0d1aaa7` | A | 3 | 10 |
 | General | `c090b8f3-9ffa-49c1-a14f-b0172a3f3d96` | G | 2 | 15 |
+| Palco (Estadio Mayor) | `cf845a3c-a1fc-4388-b6ee-f1381dcbd19e` | P | 10 | 10 |
+| Platea (Estadio Mayor) | `e5a6e690-6293-4eaf-a541-2699ade21a24` | A | 15 | 20 |
+| General (Estadio Mayor) | `15616211-1cc7-4445-81ad-073b0d836b6a` | G | 20 | 30 |
 
 | Evento | Id | Hora de Guatemala (UTC-6) | En la respuesta (UTC) | Palco / Platea / General |
 |---|---|---|---|---|
 | Concierto de Apertura | `28034012-fc1d-45dd-b034-1b324758f0dc` | 13/02/2027 20:00 | `2027-02-14T02:00:00Z` | Q800 / Q350 / Q120 |
 | Clásico Nacional | `723300cc-f860-46f3-a9d1-5ea9b7984ad2` | 20/03/2027 17:00 | `2027-03-20T23:00:00Z` | Q600 / Q250 / Q90 |
 | Festival de Verano | `1c23c8a2-4555-4afe-84c0-bfdba7d0b67f` | 17/04/2027 15:00 | `2027-04-17T21:00:00Z` | Q700 / Q300 / Q150 |
+| Final del Campeonato | `96c49eac-1aa8-4494-b853-af2c516d5aad` | 15/05/2027 20:00 | `2027-05-16T02:00:00Z` | Q700 / Q300 / Q120 |
 
 El concierto cae en la noche del 13 de febrero en Guatemala, pero en UTC ya es el día 14.
 
@@ -509,7 +514,7 @@ grpcurl -plaintext -import-path proto -proto catalogo.proto \
   127.0.0.1:9090 ticketera.v1.CatalogoService/ListarEventos
 ```
 
-Responde los tres eventos con cualquiera de los usuarios de prueba (`comprador1`, `organizador1` o `admin1`). Sin la cabecera `authorization` responde `Unauthenticated`.
+Responde los cuatro eventos con cualquiera de los usuarios de prueba (`comprador1`, `organizador1` o `admin1`). Sin la cabecera `authorization` responde `Unauthenticated`.
 
 ### Dirección y puerto de escucha
 
