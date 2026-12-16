@@ -40,6 +40,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.grpc.server.lifecycle.GrpcServerLifecycle;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -150,10 +151,12 @@ class ContextoPorDestinoTest {
         }
     }
 
-    /** conGrpcNoHayInventarioEnElMonolito verifica beans ausentes, servicio público apagado, tareas y canal */
+    /** conGrpcNoHayInventarioEnElMonolito verifica beans ausentes, servicio público apagado, tareas y canal sobre una base que ya tiene las tablas de Inventario */
     @Test
     void conGrpcNoHayInventarioEnElMonolito() throws Exception {
         String base = nuevaBase("por_grpc");
+        new MigracionesPorModulo(List.of("inventario")).migrar(
+                new DriverManagerDataSource(url(base), POSTGRES.getUsername(), POSTGRES.getPassword()));
         CanalDeCliente canal;
         try (ConfigurableApplicationContext contexto = monolito(base, "--ticketera.inventario.destino=grpc")) {
             for (Class<?> tipo : BEANS_DE_INVENTARIO) {
@@ -229,8 +232,12 @@ class ContextoPorDestinoTest {
 
     /** conexion abre una conexión directa a una base del contenedor */
     private static Connection conexion(String base) throws SQLException {
-        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/" + base;
-        return DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+        return DriverManager.getConnection(url(base), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
+    /** url arma la dirección JDBC de una base del contenedor */
+    private static String url(String base) {
+        return "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/" + base;
     }
 
     /** monolito arranca la aplicación real con puertos libres y con Kafka, el registro y Redis cerrados */

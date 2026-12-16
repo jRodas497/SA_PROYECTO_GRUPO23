@@ -1,5 +1,6 @@
 package ticketera.plataforma.configuracion;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -11,11 +12,12 @@ import org.springframework.core.env.Environment;
 @Configuration(proxyBeanMethods = false)
 public class MigracionesConfiguracion {
 
-    /** migrarAlCrearLaBase valida las variables y crea el procesador que migra antes de entregar la fuente de datos a otros beans */
+    /** migrarAlCrearLaBase valida las variables y crea el procesador que migra los módulos del destino antes de entregar la fuente de datos a otros beans */
     @Bean
     static BeanPostProcessor migrarAlCrearLaBase(Environment entorno) {
         VariablesDeBaseDeDatos.exigir(entorno);
-        return new MigradorDeFuenteDeDatos(new MigracionesPorModulo(ModulosDePersistencia.NOMBRES));
+        List<String> modulos = ModulosDePersistencia.de(DestinoDeInventario.de(entorno));
+        return new MigradorDeFuenteDeDatos(new MigracionesPorModulo(modulos));
     }
 
     /** MigradorDeFuenteDeDatos ejecuta las migraciones una sola vez con la primera fuente de datos que se crea */
