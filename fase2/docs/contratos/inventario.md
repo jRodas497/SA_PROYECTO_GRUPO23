@@ -1,6 +1,6 @@
 # Contrato de Inventario (Fase 2)
 
-- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte solo se han corrido en pruebas. Faltan la siembra propia, los reintentos, el circuit breaker, el bulkhead y el límite de entrada.
+- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte y la siembra propia (modo `sembrar`) solo se han corrido en pruebas. Faltan los reintentos, el circuit breaker, el bulkhead y el límite de entrada.
 - **Base:** el módulo `ticketera.inventario` de la Fase 1 y [inventario.proto](../../proto/inventario.proto).
 - **Relacionados:** [ADR-002](../adr/ADR-002-estrategia-contra-sobreventa.md), [ADR-007](../adr/ADR-007-servicios-extraidos-y-lenguajes.md), [ADR-008](../adr/ADR-008-relay-del-outbox-compartido.md) y [saga.md](saga.md).
 
@@ -213,45 +213,41 @@ Después del corte, el monolito **no lee ni escribe las tablas** de Inventario: 
 Los asientos tienen dos orígenes:
 
 1. **Copia desde el esquema actual**, para un sistema que ya tiene datos (sección 11).
-2. **Siembra propia**, para un entorno nuevo. La idea es que el servicio traiga la lista de eventos, zonas y filas de los datos de ejemplo y calcule cada `asiento_id` con la misma fórmula, para que salgan los mismos valores que en Catálogo: 72 asientos por evento (12 de Palco, 30 de Platea y 30 de General). Insertaría con `ON CONFLICT DO NOTHING`, de modo que nunca cambie un asiento que ya existe.
+2. **Siembra propia**, con el modo `sembrar` del servicio.
 
-La siembra propia **todavía no está hecha**: el caso de uso está en el servicio, pero nada lo llama. Como con `destino=grpc` el monolito tampoco siembra, los eventos nuevos de Catálogo quedan sin asientos en el servicio.
+### El modo `sembrar`
 
-Inventario no llama a Catálogo ni lee sus tablas. La contra es que la distribución del estadio queda escrita en dos lugares: si Catálogo agrega un evento o cambia zonas, hay que actualizar también la siembra.
-
-### Evento de venta flash (propuesta)
-
-Para las pruebas de carga hace falta un evento con **1,000 asientos**, que se siembra aparte de los datos de ejemplo. La propuesta es un script reproducible con identificadores fijos, que calcula cada `asiento_id` con la misma fórmula de `md5`, no lee Catálogo e inserta con `ON CONFLICT DO NOTHING`, así que repetirlo no duplica ni libera nada. Los valores son propuestos: evento `f0000000-0000-4000-8000-000000000001`, zona `…0002`, lugar `…0003`, sección `F`, 20 filas de 50 asientos.
-
-```sql
-INSERT INTO inventario.asientos_evento (evento_id, asiento_id, zona_id, seccion, fila, numero)
-SELECT 'f0000000-0000-4000-8000-000000000001',
-       md5(concat_ws('|', 'f0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000002',
-                     'F', f.fila, n.numero))::uuid::text,
-       'f0000000-0000-4000-8000-000000000002', 'F', f.fila::text, n.numero
-FROM generate_series(1, 20) AS f (fila)
-CROSS JOIN generate_series(1, 50) AS n (numero)
-ON CONFLICT (evento_id, asiento_id) DO NOTHING;
+```bash
+java -jar ticketera-inventario-0.1.0-SNAPSHOT.jar sembrar
 ```
 
-Después de la prueba se audita que no hubo sobreventa. Los vendidos no pueden pasar de 1,000 y tienen que ser tantos como las reservas confirmadas, y la segunda consulta no debe devolver filas.
+Usa las mismas variables `POSTGRES_*` que `migrar`, crea los asientos que falten y termina con 0 si salió bien y con 1 si falló. No migra, no abre puertos ni arranca tareas, así que las tablas tienen que existir. Inserta con `ON CONFLICT DO NOTHING`: repetirlo no duplica nada ni cambia un asiento reservado o vendido. Las pruebas ejecutan la clase principal; desde el jar empaquetado y como Job en el clúster no se probó [CONFIRMAR].
 
-```sql
-SELECT count(*) AS asientos,
-       count(*) FILTER (WHERE estado = 'VENDIDO') AS vendidos,
-       (SELECT count(*) FROM inventario.reservas
-        WHERE evento_id = 'f0000000-0000-4000-8000-000000000001' AND estado = 'CONFIRMADA') AS confirmadas
-FROM inventario.asientos_evento
-WHERE evento_id = 'f0000000-0000-4000-8000-000000000001';
+La lista de eventos está dentro del servicio, en `DistribucionDeEventos`, con los mismos ids que Catálogo:
 
-SELECT asiento_id, count(*) AS reservas_confirmadas
-FROM inventario.reservas
-WHERE evento_id = 'f0000000-0000-4000-8000-000000000001' AND estado = 'CONFIRMADA'
-GROUP BY asiento_id
-HAVING count(*) > 1;
-```
+| Evento | Id | Lugar | Asientos |
+|---|---|---|---|
+| Concierto de Apertura | `28034012-fc1d-45dd-b034-1b324758f0dc` | Estadio Central | 72 |
+| Clásico Nacional | `723300cc-f860-46f3-a9d1-5ea9b7984ad2` | Estadio Central | 72 |
+| Festival de Verano | `1c23c8a2-4555-4afe-84c0-bfdba7d0b67f` | Estadio Central | 72 |
+| Final del Campeonato | `96c49eac-1aa8-4494-b853-af2c516d5aad` | Estadio Mayor | 1,000 |
 
-Con esta siembra se puede reservar, pero **no completar la compra**: Órdenes pide el precio a Catálogo, y `CrearOrden` falla si no hay precio para ese evento y esa zona. Para probar compras completas, el evento y su precio tienen que existir también en Catálogo.
+Son **1,216 asientos**: tres eventos de 72 (12 de Palco, 30 de Platea y 30 de General) y la final de 1,000 (100 de Palco, 300 de Platea y 600 de General).
+
+### Orden respecto del corte
+
+- **Sistema con datos:** primero el corte (sección 11) y después `sembrar`, una vez comprobada la equivalencia (paso 7). Si se siembra antes, el destino ya tiene filas y `copiar_inventario.sh` se niega a copiar.
+- **Entorno nuevo:** `migrar` y después `sembrar`.
+
+### Un evento nuevo
+
+Inventario no llama a Catálogo ni lee sus tablas, así que la distribución queda escrita en dos lugares. Un evento nuevo de Catálogo **también hay que agregarlo a `DistribucionDeEventos`** y volver a correr `sembrar`; si no, con `destino=grpc` queda sin asientos. `IdsDeCatalogoTest` compara lo que siembra el servicio con las migraciones de Catálogo y falla si se separan. Solo ve los eventos que entran por migración.
+
+### Evento de venta flash
+
+Es la Final del Campeonato: 1,000 asientos, creada en Catálogo por la migración `V3` con su lugar, sus zonas y sus precios. Como existe en Catálogo con precio, Órdenes puede cobrarla. El recorrido completo, con la reserva en el servicio y el monolito en `grpc`, no se probó [CONFIRMAR].
+
+Para revisar que no hubo sobreventa están la [auditoría de Inventario](../../servicios/inventario/auditoria/README.md) y la [auditoría de Órdenes](../../monolito/auditoria/README.md).
 
 ## 10. Qué espera el servicio de la plataforma
 
@@ -429,11 +425,19 @@ Lo que ya se prueba:
 - Dos expiraciones a la vez sobre la misma base dejan un solo `ReservaExpirada` por reserva, y una reserva que falla no detiene a las demás (`ExpiracionJdbcTest`).
 - Dos publicadores a la vez no repiten mensajes (`DosPublicadoresTest`).
 - La copia y la equivalencia con los cuatro estados de reserva y filas pendientes en la outbox (`CorteDeInventarioTest`). Las dos bases usan la `V1` del servicio.
+- 2,000 solicitudes a la vez por los 1,000 asientos de la final, 2 por asiento (`VentaFlashTest`): quedan 1,000 reservas, ninguna repetida, y la auditoría no devuelve filas. La ráfaga tardó entre 0.6 y 0.7 s en una máquina de desarrollo, **con una sola instancia, sin gRPC y con 40 conexiones**: no es la capacidad del servicio.
+- La auditoría de Inventario encuentra cada problema metido a propósito (`AuditoriaSobreventaTest`).
+- Lo que siembra el servicio es igual, fila por fila, a lo que dejan las migraciones de Catálogo (`IdsDeCatalogoTest`).
+- La auditoría de Órdenes encuentra cada problema y falla si le falta un parámetro (`AuditoriaDeOrdenesTest`, en el monolito).
+
+**La sobreventa se frena en dos capas.** La reserva es un `UPDATE` condicionado a `estado = 'DISPONIBLE'`, y además el índice único parcial `una_reserva_viva_por_asiento` no admite dos reservas vivas del mismo asiento. Se probó a mano: quitando solo la condición, `VentaFlashTest` siguió pasando, porque el índice rechaza la segunda reserva y la transacción se deshace; quitando también el índice, falló con 2,000 reservas en lugar de 1,000.
 
 Lo que todavía no:
 
 - La concurrencia contra dos réplicas.
-- Una compra completa con el monolito en `grpc` contra el servicio levantado.
+- El recorrido completo de una compra con el monolito en `grpc` contra el servicio levantado [CONFIRMAR].
+- `sembrar` desde el jar empaquetado y como Job en el clúster [CONFIRMAR].
+- Correr las auditorías en medio de una venta [CONFIRMAR].
 - El rollback después de haber reservado y vendido en el servicio nuevo.
 - La copia desde la base que migró el monolito, ni entre dos servidores.
 - La publicación real desde Inventario a Kafka y Schema Registry.
@@ -445,6 +449,8 @@ Lo que todavía no:
 - Cómo entrega la plataforma la base y el Secret antes del Job de migración (sección 10).
 - La pausa de escrituras durante el corte, con el tutor, y cuánto dura (sección 11).
 - La tecnología de la fachada y cómo pausa un método.
+- Que `sembrar` funcione desde el jar empaquetado y como Job en el clúster, y cuándo se activa ese Job (sección 9).
+- El recorrido completo de una compra con el monolito en `grpc` (sección 14).
 
 Por medir o verificar en el clúster: que se apliquen las NetworkPolicy, el balanceo de gRPC (`Service` *headless* con `round_robin` en el camino interno y reparto por petición en la fachada), los valores de la sección 13 y el límite de entrada.
 

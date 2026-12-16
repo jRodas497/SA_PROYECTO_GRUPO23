@@ -86,7 +86,7 @@ Si el servicio ya recibió escrituras, hay que devolver los datos, o el monolito
 - También fallan confirmar y liberar. La Saga guarda el paso y lo vuelve a intentar [CONFIRMAR]. Si la reserva vence antes de que se pueda confirmar, el pago se revierte [CONFIRMAR], así que la pausa tiene que ser corta.
 - Mientras dura la pausa, el comprador no puede reservar porque la fachada rechaza `ReservarAsiento`. La pausa tiene que ser lo más corta posible. Cuánto dura en la práctica todavía no se midió [CONFIRMAR]: depende de la espera de la outbox (hasta `CORTE_ESPERA_MAXIMA_S`), del reinicio del monolito, de la copia, de la comparación y del arranque del servicio, y se cronometra en un ensayo completo en un ambiente de prueba, con la pausa, el reinicio del monolito, la copia, la comparación y el arranque del servicio. El ensayo del paso 2, que solo copia y compara, no la mide.
 - `pg_dump` avisa que hay llaves foráneas circulares entre las tablas. El script las resuelve cargando todo en una transacción y en orden.
-- Con `destino=grpc` el monolito ya no siembra asientos, y el servicio todavía no tiene una siembra propia. Los eventos nuevos de Catálogo quedan **sin asientos** en el servicio hasta que la tenga.
+- Con `destino=grpc` el monolito ya no siembra asientos. Los de un evento nuevo se crean con el modo `sembrar` del servicio, y antes hay que agregar el evento a su distribución. `sembrar` se corre **después** del corte: si se corre antes, la copia se niega porque el destino ya tiene filas ([inventario.md](../../../docs/contratos/inventario.md), sección 9).
 - Con `destino=grpc` el monolito también apaga su `InventarioService`, así que sin la ruta en la fachada no se puede reservar.
 
 ## Prueba
