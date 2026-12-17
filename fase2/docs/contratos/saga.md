@@ -120,13 +120,13 @@ Reintentar es seguro aunque la primera llamada todavía esté en camino, porque 
 
 Con `RevertirPago` que no responde se consulta igual: si el pago ya está `REVERTIDO` se sigue con la liberación. En cualquier otro caso, o si la consulta tampoco responde, el cliente lanza `PagosSinRespuesta`, la orden se queda en `COMPENSANDO` y `retomarDetenidas` vuelve a pedir la reversión.
 
-`FAILED_PRECONDITION COBRO_DISTINTO` es un error del llamador: no se reintenta, se registra como ERROR y la orden espera a que venza la reserva.
+`FAILED_PRECONDITION COBRO_DISTINTO` es un error del llamador: Pagos ya tiene un cobro de esa orden con otros datos. El cliente lo registra como ERROR y no lo repite; `pedirCobros` marca el cobro como pedido. La orden se queda en `PENDIENTE_PAGO`: avanza solo si llega el evento del pago que Pagos ya tiene y, si no llega, expira cuando vence la reserva.
 
 ### `RevertirPago` responde `SIN_PAGO_APROBADO`
 
-Es un resultado, no un error de gRPC: Pagos no tiene un pago aprobado de esa orden, así que no hay nada que devolver. El cliente escribe un registro ERROR con `resultado=SIN_PAGO_APROBADO` y lanza `ReversionSinPago`. Lo escribe una sola vez por orden en cada proceso, porque lo recuerda en memoria; si el monolito se reinicia, puede salir de nuevo.
+Es un resultado, no un error de gRPC: Pagos no tiene un pago aprobado de esa orden, así que no hay nada que devolver. El cliente escribe un registro ERROR con `resultado=SIN_PAGO_APROBADO` y lanza `ReversionSinPago`. Lo escribe una sola vez por orden en cada proceso, porque recuerda en memoria las últimas 1000 órdenes; si el monolito se reinicia, puede salir de nuevo.
 
-La orden se queda en `COMPENSANDO`. No pasa a `COMPENSADA`, porque no se sabe si el dinero se devolvió. Hoy nada más la saca de ahí: `retomarDetenidas` la vuelve a intentar cada 15 s y cada pasada deja un registro de reintento. Una persona tiene que revisarla.
+La orden se queda en `COMPENSANDO`. No pasa a `COMPENSADA`, porque no se sabe si el dinero se devolvió. Hoy nada más la saca de ahí: `retomarDetenidas` la vuelve a intentar cada 15 s y, como la reversión falla otra vez, cada pasada escribe un registro de nivel ERROR con `resultado=REINTENTO` (distinto del ERROR de `SIN_PAGO_APROBADO`, que sale una sola vez). Una persona tiene que revisarla.
 
 ### Circuit breaker de Pagos abierto
 
@@ -195,7 +195,7 @@ En el rechazo, la prueba tiene que esperar a que el asiento quede libre y no sup
 
 ## 13. Elegir dónde corren Inventario y Pagos
 
-Cada módulo se elige con su propia propiedad: `ticketera.inventario.destino` y `ticketera.pagos.destino` (variables `TICKETERA_INVENTARIO_DESTINO` y `TICKETERA_PAGOS_DESTINO`). Los valores son `en-proceso`, que es el de por defecto, y `grpc`. Cualquier otro valor hace fallar el arranque con un mensaje que nombra la variable.
+Cada módulo se elige con su propia propiedad: `ticketera.inventario.destino` y `ticketera.pagos.destino` (variables `TICKETERA_INVENTARIO_DESTINO` y `TICKETERA_PAGOS_DESTINO`). Los valores son `en-proceso`, que es el de por defecto, y `grpc`, escritos en minúsculas. Cualquier otro valor (incluso `GRPC` o vacío) hace que el monolito no arranque. El mensaje nombra la propiedad (por ejemplo `ticketera.pagos.destino`) y la acción pide corregir la variable de entorno (`TICKETERA_PAGOS_DESTINO` o `TICKETERA_INVENTARIO_DESTINO`) o quitarla para usar `en-proceso`.
 
 Con `grpc`, el monolito no migra ni usa el esquema de ese módulo, no publica su outbox y no arranca sus procesos periódicos. Cada cliente usa su propio canal, con su dirección, su balanceo y sus plazos (`ticketera.inventario.grpc.*` y `ticketera.pagos.grpc.*`). Los plazos de Pagos por defecto son 2 s para cobrar, 2 s para revertir y 1 s para consultar.
 
