@@ -82,7 +82,8 @@ class TareasDeLaSagaTest {
 
             assertEquals(List.of(), registro.eventos(Level.ERROR));
             assertEquals("LIBERADA", valor(registro.eventos(Level.INFO).getFirst(), "resultado"));
-            assertEquals(List.of(), registro.eventos(Level.DEBUG), "con los módulos disponibles no hay nada que anotar");
+            assertEquals(List.of(), registro.eventos(Level.DEBUG),
+                    "con los módulos disponibles no hay nada que anotar");
         }
         assertEquals(List.of(orden.reservaId()), inventario.liberadas);
     }
@@ -176,7 +177,8 @@ class TareasDeLaSagaTest {
         List<Orden> lote = List.of(nueva(), nueva(), nueva());
         repositorio.pendientesDeCobro.addAll(lote);
         pagos.fallas.put(lote.get(1).ordenId(),
-                new PagosSinRespuesta("CobrarOrden", Status.Code.DEADLINE_EXCEEDED, new IllegalStateException("lento")));
+                new PagosSinRespuesta("CobrarOrden", Status.Code.DEADLINE_EXCEEDED,
+                        new IllegalStateException("lento")));
 
         try (RegistroCapturado registro = new RegistroCapturado(TareasDeLaSaga.class.getName())) {
             tareas.pedirCobros();
