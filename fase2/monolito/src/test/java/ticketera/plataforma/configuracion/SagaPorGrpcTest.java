@@ -202,10 +202,29 @@ class SagaPorGrpcTest {
         }
     }
 
+    /** inventarioSinRespuestaAlConfirmarSeReintentaEnLaMismaLlamada verifica que la orden termine sin la tarea */
+    @Test
+    void inventarioSinRespuestaAlConfirmarSeReintentaEnLaMismaLlamada() throws Exception {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_inventario_reintento"))) {
+            JdbcClient jdbc = contexto.getBean(JdbcClient.class);
+            UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            String reserva = reservaDe(jdbc, orden);
+            CONFIRMACIONES.primero(reserva, caer(io.grpc.Status.Code.UNAVAILABLE));
+
+            Optional<EstadoOrden> alAprobar = saga(contexto).alAprobarPago(orden);
+
+            assertEquals(Optional.of(EstadoOrden.COMPLETADA), alAprobar);
+            assertEquals("COMPLETADA", estado(jdbc, orden));
+            assertEquals(2, llamadas("ConfirmarReserva", reserva));
+            assertEquals("PAGO_APROBADO,CONFIRMANDO_ASIENTO,PENDIENTE_BOLETO,COMPLETADA", pasos(jdbc, orden));
+        }
+    }
+
     /** inventarioSinRespuestaAlConfirmarSeRecuperaDespues verifica que el evento se confirme y la tarea termine */
     @Test
     void inventarioSinRespuestaAlConfirmarSeRecuperaDespues() throws Exception {
-        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_inventario"))) {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_inventario"),
+                "--ticketera.resiliencia.inventario.intentos-maximos=1")) {
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
             String reserva = reservaDe(jdbc, orden);
@@ -286,7 +305,8 @@ class SagaPorGrpcTest {
     /** elRechazoConLiberacionPendienteSeReintenta verifica el rechazo guardado aunque Inventario no conteste */
     @Test
     void elRechazoConLiberacionPendienteSeReintenta() throws Exception {
-        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_rechazo"))) {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_rechazo"),
+                "--ticketera.resiliencia.inventario.intentos-maximos=1")) {
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
             String reserva = reservaDe(jdbc, orden);
