@@ -23,6 +23,9 @@ public final class ErroresGrpc {
     /** ERROR_INTERNO es la razón de una falla inesperada del servidor */
     public static final String ERROR_INTERNO = "ERROR_INTERNO";
 
+    /** MONOLITO_SATURADO es la razón de una llamada rechazada por llegar al límite de llamadas simultáneas */
+    public static final String MONOLITO_SATURADO = "MONOLITO_SATURADO";
+
     /** ErroresGrpc es privado porque la clase solo tiene métodos estáticos */
     private ErroresGrpc() {
     }
@@ -70,5 +73,11 @@ public final class ErroresGrpc {
     /** errorInterno devuelve el error INTERNAL, sin ningún detalle de la causa */
     public static StatusRuntimeException errorInterno() {
         return crear(Code.INTERNAL, ERROR_INTERNO, "Ocurrió un error interno");
+    }
+
+    /** monolitoSaturado devuelve el error RESOURCE_EXHAUSTED de una llamada rechazada antes de llegar al servicio */
+    public static StatusRuntimeException monolitoSaturado() {
+        return crear(Code.RESOURCE_EXHAUSTED, MONOLITO_SATURADO,
+                "El monolito llegó a su límite de llamadas simultáneas");
     }
 }

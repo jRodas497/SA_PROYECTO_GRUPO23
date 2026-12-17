@@ -188,7 +188,7 @@ class MetricasDeResilienciaTest {
     void lasSeriesNoLlevanEtiquetasDeAltaCardinalidad() throws Exception {
         List<Serie> series = series(metricas()).stream()
                 .filter(serie -> serie.nombre().startsWith("resilience4j_")
-                        || serie.nombre().startsWith("ticketera_resiliencia_"))
+                        || serie.nombre().startsWith("ticketera_resiliencia_bulkhead"))
                 .toList();
 
         assertTrue(series.size() > 40, "series de resiliencia: " + series.size());

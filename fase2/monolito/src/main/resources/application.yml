@@ -76,6 +76,10 @@ ticketera:
       plazo-revertir: ${TICKETERA_PAGOS_GRPC_PLAZO_REVERTIR:2s}
       plazo-consultar: ${TICKETERA_PAGOS_GRPC_PLAZO_CONSULTAR:1s}
 
+  # Llamadas simultáneas que atiende cada réplica por el puerto gRPC público; el exceso se rechaza sin esperar
+  entrada:
+    concurrentes: ${TICKETERA_ENTRADA_CONCURRENTES:64}
+
   resiliencia:
     # Reintentos, circuit breaker y bulkhead de las llamadas a Pagos
     pagos:
