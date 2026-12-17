@@ -1,6 +1,6 @@
 # ADR-004: Módulos a extraer en la Fase 2
 
-- **Estado:** aceptado. Decisión conjunta, revisada por el equipo el 2026-12-12.
+- **Estado:** reemplazado por el [ADR-007](ADR-007-servicios-extraidos-y-lenguajes.md). Fue una decisión conjunta, revisada por el equipo el 2026-12-12.
 - **Fecha:** 2026-12-10
 - **Alcance:** solo la decisión. En la Fase 1 no se extrae nada.
 
