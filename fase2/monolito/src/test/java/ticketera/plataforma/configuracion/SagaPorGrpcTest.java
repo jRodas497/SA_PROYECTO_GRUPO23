@@ -36,6 +36,7 @@ import ticketera.ordenes.aplicacion.OrquestadorDeCompra;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.plataforma.Aplicacion;
 import ticketera.plataforma.grpc.ErroresGrpc;
+import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 import ticketera.v1.CobrarOrdenRequest;
 import ticketera.v1.CobrarOrdenResponse;
 import ticketera.v1.ConfirmarReservaRequest;
@@ -299,6 +300,56 @@ class SagaPorGrpcTest {
             assertEquals(2, llamadas("CobrarOrden", orden));
             assertTrue(cobroSolicitado(jdbc, orden));
             assertEquals("PENDIENTE_PAGO", estado(jdbc, orden));
+        }
+    }
+
+    /**
+     * conElCircuitoDePagosAbiertoLaOrdenQuedaPendienteYSeAtiendeAlCerrarse verifica que, abierto el circuito, la
+     * pasada se corta sin llamar a Pagos y que la orden pendiente se cobra cuando el circuito vuelve a cerrar
+     */
+    @Test
+    void conElCircuitoDePagosAbiertoLaOrdenQuedaPendienteYSeAtiendeAlCerrarse() throws Exception {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_circuito_pagos"),
+                "--ticketera.resiliencia.pagos.intentos-maximos=1",
+                "--ticketera.resiliencia.pagos.ventana=2",
+                "--ticketera.resiliencia.pagos.minimo-llamadas=2",
+                "--ticketera.resiliencia.pagos.espera-abierto=4s",
+                "--ticketera.resiliencia.pagos.llamadas-prueba=1")) {
+            JdbcClient jdbc = contexto.getBean(JdbcClient.class);
+            ProteccionDeLlamadas proteccion = contexto.getBean("proteccionDePagos", ProteccionDeLlamadas.class);
+            UUID primera = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            UUID segunda = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            UUID tercera = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            COBROS.primero(primera.toString(), callar());
+            COBROS.primero(segunda.toString(), callar());
+
+            tareas(contexto).pedirCobros();
+
+            assertFalse(proteccion.disponible(), "dos fallas en una ventana de dos abren el circuito");
+            assertEquals(1, llamadas("CobrarOrden", primera));
+            assertEquals(1, llamadas("CobrarOrden", segunda));
+            assertEquals(0, llamadas("CobrarOrden", tercera), "con el circuito abierto la pasada se cortó");
+            assertFalse(cobroSolicitado(jdbc, tercera));
+            assertEquals("PENDIENTE_PAGO", estado(jdbc, tercera));
+
+            tareas(contexto).pedirCobros();
+
+            assertEquals(0, llamadas("CobrarOrden", tercera), "la pasada siguiente ni siquiera consulta");
+
+            long limite = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (!proteccion.disponible() && System.nanoTime() < limite) {
+                Thread.sleep(50);
+            }
+            assertTrue(proteccion.disponible(), "pasada la espera el circuito deja pasar una llamada de prueba");
+
+            tareas(contexto).pedirCobros();
+
+            assertEquals(2, llamadas("CobrarOrden", primera));
+            assertEquals(2, llamadas("CobrarOrden", segunda));
+            assertEquals(1, llamadas("CobrarOrden", tercera));
+            assertTrue(cobroSolicitado(jdbc, primera));
+            assertTrue(cobroSolicitado(jdbc, segunda));
+            assertTrue(cobroSolicitado(jdbc, tercera));
         }
     }
 
