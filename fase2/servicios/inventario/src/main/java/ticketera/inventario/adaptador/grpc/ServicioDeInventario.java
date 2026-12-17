@@ -82,13 +82,22 @@ public class ServicioDeInventario extends InventarioServiceGrpc.InventarioServic
             return;
         } catch (RuntimeException inesperada) {
             LOG.error("Falló {}", metodo, inesperada);
-            respuesta.onError(FallasDeBaseDeDatos.esBaseNoDisponible(inesperada)
-                    ? ErroresGrpc.baseNoDisponible()
-                    : ErroresGrpc.errorInterno());
+            respuesta.onError(traducirFallaInesperada(inesperada));
             return;
         }
         respuesta.onNext(resultado);
         respuesta.onCompleted();
+    }
+
+    /** traducirFallaInesperada distingue la base caída, el pool sin conexiones libres y cualquier otra falla */
+    private static StatusRuntimeException traducirFallaInesperada(RuntimeException inesperada) {
+        if (FallasDeBaseDeDatos.esBaseNoDisponible(inesperada)) {
+            return ErroresGrpc.baseNoDisponible();
+        }
+        if (FallasDeBaseDeDatos.esPoolAgotado(inesperada)) {
+            return ErroresGrpc.inventarioSaturado();
+        }
+        return ErroresGrpc.errorInterno();
     }
 
     /** traducir aplica la tabla de errores de proto/README.md: el reason es el nombre del motivo del dominio */
