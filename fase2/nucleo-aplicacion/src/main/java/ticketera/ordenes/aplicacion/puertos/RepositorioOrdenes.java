@@ -38,6 +38,17 @@ public interface RepositorioOrdenes {
     /** Órdenes en un paso intermedio de la Saga que no cambian desde antes de {@code sinCambiosDesde}. */
     List<Orden> detenidas(Instant sinCambiosDesde, int limite);
 
+    /**
+     * conLiberacionPendiente devuelve las órdenes RECHAZADA con la liberación del asiento pendiente que no cambian
+     * desde antes de {@code sinCambiosDesde}, las más antiguas primero
+     */
+    List<Orden> conLiberacionPendiente(Instant sinCambiosDesde, int limite);
+
+    /**
+     * terminarLiberacion apaga la bandera de liberación pendiente de la orden y devuelve false si ya estaba apagada
+     */
+    boolean terminarLiberacion(UUID ordenId, Instant ahora);
+
     /** El id de correlación de la petición que creó la orden, si se guardó. */
     Optional<String> correlacion(UUID ordenId);
 }

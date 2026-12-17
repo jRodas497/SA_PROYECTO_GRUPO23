@@ -1,6 +1,8 @@
 package ticketera.ordenes.aplicacion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,10 +16,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import ticketera.ordenes.aplicacion.puertos.BoletosDeNotificaciones;
 import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
+import ticketera.ordenes.aplicacion.OrquestadorDeCompra.ResultadoLiberacion;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.ordenes.dominio.Dinero;
+import ticketera.ordenes.dominio.ErrorOrdenes;
+import ticketera.ordenes.dominio.ErrorOrdenes.Motivo;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.ordenes.dominio.Orden;
 
@@ -127,6 +134,105 @@ class OrquestadorDeCompraTest {
                 ordenes.historial(orden.ordenId()));
         assertEquals(Optional.of(EstadoOrden.RECHAZADA), saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
         assertEquals(1, inventario.liberadas.size(), "el rechazo repetido no vuelve a liberar");
+        assertFalse(ordenes.liberacionPendiente(orden.ordenId()), "liberado el asiento, nada queda pendiente");
+    }
+
+    /** elRechazoQuedaGuardadoAunqueInventarioNoResponda verifica que el estado se guarda antes de liberar */
+    @Test
+    void elRechazoQuedaGuardadoAunqueInventarioNoResponda() {
+        Orden orden = ordenNueva();
+        inventario.falla = new IllegalStateException("Inventario no responde");
+
+        assertThrows(IllegalStateException.class, () -> saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+
+        assertEquals(EstadoOrden.RECHAZADA, estado(orden));
+        assertTrue(ordenes.liberacionPendiente(orden.ordenId()));
+        assertEquals(List.of("PENDIENTE_PAGO->RECHAZADA PAGO_RECHAZADO:TARJETA_RECHAZADA"),
+                ordenes.historial(orden.ordenId()));
+    }
+
+    /** laLiberacionPendienteSeReintentaYSeApaga verifica la recuperación a los 30 s sin cambios */
+    @Test
+    void laLiberacionPendienteSeReintentaYSeApaga() {
+        Orden orden = ordenNueva();
+        inventario.falla = new IllegalStateException("Inventario no responde");
+        assertThrows(IllegalStateException.class, () -> saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+        assertEquals(List.of(), saga.conLiberacionPendiente(Duration.ofSeconds(30), 10),
+                "recién rechazada puede estar en manos del consumidor");
+        ordenes.envejecer(orden.ordenId(), AHORA.minusSeconds(120));
+        inventario.falla = null;
+
+        List<Orden> pendientes = saga.conLiberacionPendiente(Duration.ofSeconds(30), 10);
+
+        assertEquals(List.of(orden.ordenId()), pendientes.stream().map(Orden::ordenId).toList());
+        assertEquals(ResultadoLiberacion.LIBERADA, saga.reintentarLiberacion(pendientes.getFirst()));
+        assertEquals(List.of(orden.reservaId()), inventario.liberadas);
+        assertFalse(ordenes.liberacionPendiente(orden.ordenId()));
+        assertEquals(List.of(), saga.conLiberacionPendiente(Duration.ofSeconds(30), 10));
+    }
+
+    /** laLiberacionYaAplicadaSeRepiteSinEfectoDoble verifica la respuesta perdida de una liberación que sí ocurrió */
+    @Test
+    void laLiberacionYaAplicadaSeRepiteSinEfectoDoble() {
+        Orden orden = ordenNueva();
+        inventario.perderRespuesta = true;
+        assertThrows(IllegalStateException.class, () -> saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+        assertTrue(ordenes.liberacionPendiente(orden.ordenId()));
+
+        assertEquals(ResultadoLiberacion.LIBERADA, saga.reintentarLiberacion(ordenes.buscar(orden.ordenId()).orElseThrow()));
+
+        assertEquals(List.of(orden.reservaId(), orden.reservaId()), inventario.liberadas);
+        assertEquals(1, ordenes.historial(orden.ordenId()).size(), "el rechazo se guarda una sola vez");
+        assertFalse(ordenes.liberacionPendiente(orden.ordenId()));
+    }
+
+    /** unaLiberacionSinArregloSeAbandonaUnaVez verifica que NO_ENCONTRADO y TRANSICION_INVALIDA no se reintentan */
+    @ParameterizedTest
+    @EnumSource(value = Motivo.class, names = {"NO_ENCONTRADO", "TRANSICION_INVALIDA"})
+    void unaLiberacionSinArregloSeAbandonaUnaVez(Motivo motivo) {
+        Orden orden = ordenNueva();
+        inventario.falla = new ErrorOrdenes(motivo, "la reserva no se puede liberar");
+
+        assertEquals(Optional.of(EstadoOrden.RECHAZADA), saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+        assertTrue(ordenes.liberacionPendiente(orden.ordenId()), "la recuperación es quien la abandona y la registra");
+        ordenes.envejecer(orden.ordenId(), AHORA.minusSeconds(120));
+
+        List<Orden> pendientes = saga.conLiberacionPendiente(Duration.ofSeconds(30), 10);
+        assertEquals(ResultadoLiberacion.ABANDONADA, saga.reintentarLiberacion(pendientes.getFirst()));
+
+        assertFalse(ordenes.liberacionPendiente(orden.ordenId()));
+        assertEquals(List.of(), saga.conLiberacionPendiente(Duration.ofSeconds(30), 10), "no vuelve a aparecer");
+        assertEquals(EstadoOrden.RECHAZADA, estado(orden));
+    }
+
+    /** siOtroProcesoYaCerroLaLiberacionNoSePideRegistrarElAbandono verifica que solo abandona quien apaga la bandera */
+    @Test
+    void siOtroProcesoYaCerroLaLiberacionNoSePideRegistrarElAbandono() {
+        Orden orden = ordenNueva();
+        inventario.falla = new IllegalStateException("Inventario no responde");
+        assertThrows(IllegalStateException.class, () -> saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+        Orden leida = ordenes.buscar(orden.ordenId()).orElseThrow();
+        inventario.falla = new ErrorOrdenes(Motivo.NO_ENCONTRADO, "la reserva no existe");
+        assertTrue(ordenes.terminarLiberacion(orden.ordenId(), AHORA), "otro proceso apagó la bandera antes");
+
+        ResultadoLiberacion resultado = saga.reintentarLiberacion(leida);
+
+        assertNotEquals(ResultadoLiberacion.ABANDONADA, resultado);
+        assertEquals(ResultadoLiberacion.YA_CERRADA, resultado);
+        assertFalse(ordenes.liberacionPendiente(orden.ordenId()));
+    }
+
+    /** unErrorDeOtraClaseNoAbandonaLaLiberacion verifica que solo se abandonan los dos motivos sin arreglo */
+    @Test
+    void unErrorDeOtraClaseNoAbandonaLaLiberacion() {
+        Orden orden = ordenNueva();
+        inventario.falla = new IllegalStateException("Inventario no responde");
+        assertThrows(IllegalStateException.class, () -> saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+        inventario.falla = new ErrorOrdenes(Motivo.ARGUMENTO_INVALIDO, "reserva mal formada");
+
+        assertThrows(ErrorOrdenes.class, () -> saga.reintentarLiberacion(ordenes.buscar(orden.ordenId()).orElseThrow()));
+
+        assertTrue(ordenes.liberacionPendiente(orden.ordenId()));
     }
 
     @Test
@@ -192,11 +298,16 @@ class OrquestadorDeCompraTest {
         assertEquals(Optional.of(EstadoOrden.COMPENSADA), saga.avanzar(orden.ordenId()));
     }
 
-    /** InventarioDeLaSaga anota lo que se le pide; confirmar responde lo que diga la prueba */
+    /**
+     * InventarioDeLaSaga anota lo que se le pide; confirmar responde lo que diga la prueba y liberar puede fallar antes
+     * de aplicarse (falla) o después de aplicarse (perderRespuesta)
+     */
     private static final class InventarioDeLaSaga implements ReservasDeInventario {
         private final List<UUID> confirmadas = new ArrayList<>();
         private final List<UUID> liberadas = new ArrayList<>();
         private Confirmacion respuesta = Confirmacion.CONFIRMADA;
+        private RuntimeException falla;
+        private boolean perderRespuesta;
 
         @Override
         public ReservaVigente obtenerVigente(UUID reservaId, String compradorId) {
@@ -211,7 +322,14 @@ class OrquestadorDeCompraTest {
 
         @Override
         public void liberar(UUID reservaId) {
+            if (falla != null) {
+                throw falla;
+            }
             liberadas.add(reservaId);
+            if (perderRespuesta) {
+                perderRespuesta = false;
+                throw new IllegalStateException("Inventario liberó pero la respuesta se perdió");
+            }
         }
     }
 

@@ -12,6 +12,8 @@ import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
 import ticketera.ordenes.aplicacion.puertos.RepositorioOrdenes;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario.Confirmacion;
+import ticketera.ordenes.dominio.ErrorOrdenes;
+import ticketera.ordenes.dominio.ErrorOrdenes.Motivo;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.ordenes.dominio.Orden;
 
@@ -25,6 +27,8 @@ import ticketera.ordenes.dominio.Orden;
  *       condicionado. Si dos procesos intentan el mismo paso, uno lo gana y el otro relee la orden.</li>
  *   <li>Todas las llamadas a otros módulos son idempotentes, así que repetir un paso después de una caída es seguro.</li>
  *   <li>El boleto se pide solo cuando Inventario respondió CONFIRMADA. Si respondió NO_VIGENTE, el pago se revierte.</li>
+ *   <li>El rechazo del pago se guarda antes de liberar el asiento, con la liberación marcada como pendiente hasta que
+ *       Inventario la confirme.</li>
  *   <li>Si una llamada falla, la excepción sube: el consumidor no confirma el mensaje y la recuperación retoma la
  *       orden desde el paso guardado.</li>
  * </ul>
@@ -93,16 +97,28 @@ public class OrquestadorDeCompra {
         return ordenes.buscar(ordenId).map(Orden::estado);
     }
 
-    /** PagoRechazado: devuelve el asiento y rechaza la orden. Si la orden ya expiró, no queda nada que liberar. */
+    /**
+     * PagoRechazado: rechaza la orden y después devuelve el asiento. El rechazo se guarda primero, con la liberación
+     * marcada como pendiente, así que no depende de que Inventario responda. Si Inventario falla, la excepción sube y
+     * la recuperación reintenta la liberación. Si no hay nada que arreglar (la reserva no existe o ya no se puede
+     * liberar), la bandera queda encendida y la recuperación la abandona y la registra. Si la orden ya expiró, no queda
+     * nada que liberar.
+     */
     public Optional<EstadoOrden> alRechazarPago(UUID ordenId, String motivo) {
         requerido(ordenId, "ordenId");
         Optional<Orden> orden = ordenes.buscar(ordenId);
         if (orden.isEmpty()) {
             return Optional.empty();
         }
-        if (orden.get().estado() == EstadoOrden.PENDIENTE_PAGO) {
-            reservas.liberar(orden.get().reservaId());
-            mover(ordenId, EstadoOrden.PENDIENTE_PAGO, EstadoOrden.RECHAZADA, "PAGO_RECHAZADO:" + motivo);
+        if (orden.get().estado() == EstadoOrden.PENDIENTE_PAGO
+                && mover(ordenId, EstadoOrden.PENDIENTE_PAGO, EstadoOrden.RECHAZADA, "PAGO_RECHAZADO:" + motivo)) {
+            try {
+                liberarYApagar(orden.get());
+            } catch (ErrorOrdenes sinArreglo) {
+                if (!esSinArreglo(sinArreglo)) {
+                    throw sinArreglo;
+                }
+            }
         }
         return ordenes.buscar(ordenId).map(Orden::estado);
     }
@@ -118,6 +134,50 @@ public class OrquestadorDeCompra {
             mover(orden.get().ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.EXPIRADA, "RESERVA_EXPIRADA");
         }
         return ordenes.buscar(orden.get().ordenId()).map(Orden::estado);
+    }
+
+    /** ResultadoLiberacion dice cómo terminó el reintento de una liberación pendiente */
+    public enum ResultadoLiberacion {
+        /** LIBERADA indica que Inventario devolvió el asiento, o ya lo había devuelto, y la bandera quedó apagada */
+        LIBERADA,
+        /**
+         * ABANDONADA indica que Inventario respondió que no hay nada que liberar y que esta llamada apagó la bandera,
+         * así que quien la hizo debe registrarlo
+         */
+        ABANDONADA,
+        /**
+         * YA_CERRADA indica que Inventario respondió que no hay nada que liberar pero otro proceso ya había apagado
+         * la bandera, así que no hay nada que registrar
+         */
+        YA_CERRADA
+    }
+
+    /**
+     * conLiberacionPendiente devuelve las órdenes rechazadas cuya liberación del asiento sigue pendiente y no cambian
+     * desde hace {@code sinCambios}
+     */
+    public List<Orden> conLiberacionPendiente(Duration sinCambios, int limite) {
+        return ordenes.conLiberacionPendiente(reloj.instant().minus(sinCambios), limite);
+    }
+
+    /**
+     * reintentarLiberacion pide a Inventario devolver el asiento de una orden rechazada y apaga la bandera; si la
+     * reserva no existe o no se puede liberar, devuelve ABANDONADA solo cuando esta llamada apagó la bandera (si otro
+     * proceso ya la había apagado devuelve YA_CERRADA), y si Inventario no responde deja subir la excepción con la
+     * bandera encendida
+     */
+    public ResultadoLiberacion reintentarLiberacion(Orden orden) {
+        requerido(orden, "orden");
+        try {
+            liberarYApagar(orden);
+            return ResultadoLiberacion.LIBERADA;
+        } catch (ErrorOrdenes sinArreglo) {
+            if (!esSinArreglo(sinArreglo)) {
+                throw sinArreglo;
+            }
+            boolean cerradaAqui = ordenes.terminarLiberacion(orden.ordenId(), reloj.instant());
+            return cerradaAqui ? ResultadoLiberacion.ABANDONADA : ResultadoLiberacion.YA_CERRADA;
+        }
     }
 
     /** Órdenes en un paso intermedio que no cambian desde hace {@code sinCambios}: las que dejó a medias una caída. */
@@ -166,6 +226,23 @@ public class OrquestadorDeCompra {
         cobros.revertir(orden.ordenId());
         reservas.liberar(orden.reservaId());
         mover(orden.ordenId(), EstadoOrden.COMPENSANDO, EstadoOrden.COMPENSADA, "PAGO_REVERTIDO");
+    }
+
+    /**
+     * liberarYApagar devuelve el asiento a Inventario y apaga la bandera de la liberación pendiente; la llamada a
+     * Inventario se puede repetir
+     */
+    private void liberarYApagar(Orden orden) {
+        reservas.liberar(orden.reservaId());
+        ordenes.terminarLiberacion(orden.ordenId(), reloj.instant());
+    }
+
+    /**
+     * esSinArreglo indica si el error es de los que reintentar no arregla, porque la reserva no existe o ya no se
+     * puede liberar
+     */
+    private static boolean esSinArreglo(ErrorOrdenes error) {
+        return error.motivo() == Motivo.NO_ENCONTRADO || error.motivo() == Motivo.TRANSICION_INVALIDA;
     }
 
     /** mover valida el paso en el dominio y lo guarda solo si la orden sigue en {@code desde} */

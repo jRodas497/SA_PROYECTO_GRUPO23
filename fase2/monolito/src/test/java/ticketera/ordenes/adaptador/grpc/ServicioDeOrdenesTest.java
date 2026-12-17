@@ -385,6 +385,16 @@ class ServicioDeOrdenesTest {
             }
 
             @Override
+            public List<Orden> conLiberacionPendiente(Instant sinCambiosDesde, int limite) {
+                return List.of();
+            }
+
+            @Override
+            public boolean terminarLiberacion(UUID ordenId, Instant ahora) {
+                throw new UnsupportedOperationException("el servicio gRPC no libera reservas");
+            }
+
+            @Override
             public Optional<String> correlacion(UUID ordenId) {
                 return Optional.empty();
             }
