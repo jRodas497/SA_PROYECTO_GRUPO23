@@ -2,16 +2,20 @@ package servidor
 
 import (
 	"context"
+	"net"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/test/bufconn"
 
 	pb "ticketera/pagos/gen/ticketerav1"
 	"ticketera/pagos/internal/aplicacion"
@@ -166,5 +170,41 @@ func TestLaSaludRespondePorLaRedConLosDosServicios(t *testing.T) {
 	if r, err := cliente.Check(conPlazo(t), &healthpb.HealthCheckRequest{}); err != nil ||
 		r.Status != healthpb.HealthCheckResponse_SERVING {
 		t.Fatalf("proceso: %v %v", r, err)
+	}
+}
+
+// Una conexión gRPC vive mucho y el cliente solo vuelve a consultar el DNS cuando se corta. Sin un límite de edad, las
+// réplicas que agrega el HPA no recibirían llamadas.
+func TestElServidorRenuevaLasConexionesSinCortarLlamadas(t *testing.T) {
+	casos := &casosFalsos{consultar: func(_ context.Context, orden uuid.UUID) (dominio.Pago, error) {
+		return pagoDe(orden, dominio.Aprobado, dominio.SinMotivo), nil
+	}}
+	m := metricas.Nuevas()
+	registro := (&bitacora{}).registro()
+	escucha := bufconn.Listen(1 << 20)
+	s := Nuevo(Opciones{Casos: casos.casos(), Salud: NuevaSalud(nil, registro), Metricas: m, Registro: registro,
+		MaxConcurrencia: 4, EdadDeConexion: 100 * time.Millisecond})
+	go func() { _ = s.Serve(escucha) }()
+	defer s.Stop()
+
+	var conexiones atomic.Int32
+	cliente, err := grpc.NewClient("passthrough:///bufconn",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			conexiones.Add(1)
+			return escucha.DialContext(ctx)
+		}), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cliente.Close()
+
+	for limite := time.Now().Add(5 * time.Second); conexiones.Load() < 3; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(limite) {
+			t.Fatalf("%d conexiones en 5 s; el servidor no las renueva", conexiones.Load())
+		}
+		if _, err := pb.NewPagosServiceClient(cliente).ConsultarPago(conPlazo(t),
+			&pb.ConsultarPagoRequest{OrdenId: uuid.NewString()}); err != nil {
+			t.Fatalf("se cortó una llamada: %v", err)
+		}
 	}
 }
