@@ -25,8 +25,12 @@ public record ParametrosDeResiliencia(
     public ParametrosDeResiliencia {
         minimo(intentosMaximos, 1, "intentos-maximos");
         positiva(esperaInicial, "espera-inicial");
+        if (esperaInicial.toMillis() < 1) {
+            throw new IllegalArgumentException("La propiedad espera-inicial tiene que ser al menos 1 milisegundo");
+        }
         if (!(multiplicador >= 1.0)) {
-            throw new IllegalArgumentException("La propiedad multiplicador tiene que ser al menos 1");
+            throw new IllegalArgumentException(
+                    "La propiedad multiplicador tiene que ser mayor o igual que 1 para que la espera no se achique");
         }
         if (!(jitter >= 0.0 && jitter < 1.0)) {
             throw new IllegalArgumentException("La propiedad jitter tiene que estar entre 0 y menos de 1");

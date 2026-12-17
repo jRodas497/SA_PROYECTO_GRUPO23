@@ -96,7 +96,10 @@ class PropiedadesDeResilienciaTest {
         return Stream.of(
                 Arguments.of("INTENTOS_MAXIMOS", "0", "intentos-maximos"),
                 Arguments.of("ESPERA_INICIAL", "0ms", "espera-inicial"),
+                Arguments.of("ESPERA_INICIAL", "500us", "espera-inicial"),
                 Arguments.of("MULTIPLICADOR", "0.5", "multiplicador"),
+                Arguments.of("MULTIPLICADOR", "0.99", "multiplicador"),
+                Arguments.of("MULTIPLICADOR", "-2", "multiplicador"),
                 Arguments.of("JITTER", "1.0", "jitter"),
                 Arguments.of("JITTER", "-0.1", "jitter"),
                 Arguments.of("VENTANA", "0", "ventana"),
@@ -155,6 +158,19 @@ class PropiedadesDeResilienciaTest {
             assertTrue(mensajes(falla).contains("La propiedad " + propiedad + " "), mensajes(falla));
             assertTrue(mensajes(falla).contains("ticketera.resiliencia." + servicio.bloque()),
                     "el error dice qué bloque falló: " + mensajes(falla));
+        }
+    }
+
+    /** unMultiplicadorMenorQueUnoSeRechazaConSuPropioMensajeYUnoSeAcepta verifica el límite del multiplicador */
+    @Test
+    void unMultiplicadorMenorQueUnoSeRechazaConSuPropioMensajeYUnoSeAcepta() {
+        for (Servicio servicio : SERVICIOS) {
+            String variable = "TICKETERA_RESILIENCIA_" + servicio.variable() + "_MULTIPLICADOR";
+
+            BindException falla = assertThrows(BindException.class, () -> enlazar(Map.of(variable, "0.99")));
+
+            assertTrue(mensajes(falla).contains("multiplicador tiene que ser mayor o igual que 1"), mensajes(falla));
+            assertEquals(1.0, servicio.leer().apply(enlazar(Map.of(variable, "1.0"))).multiplicador());
         }
     }
 
