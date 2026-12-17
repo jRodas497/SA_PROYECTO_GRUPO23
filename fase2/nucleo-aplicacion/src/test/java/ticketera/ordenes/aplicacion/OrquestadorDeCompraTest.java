@@ -12,9 +12,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -282,6 +287,85 @@ class OrquestadorDeCompraTest {
         assertEquals(Optional.empty(), saga.alAprobarPago(UUID.randomUUID()));
     }
 
+    /** enCadaPasoIntermedio guarda una orden en cada paso intermedio, todas sin cambios desde hace dos minutos */
+    private Map<EstadoOrden, Orden> enCadaPasoIntermedio() {
+        Map<EstadoOrden, Orden> porEstado = new EnumMap<>(EstadoOrden.class);
+        Orden aprobada = ordenNueva().pasarA(EstadoOrden.PAGO_APROBADO);
+        Orden confirmando = ordenNueva().pasarA(EstadoOrden.PAGO_APROBADO).pasarA(EstadoOrden.CONFIRMANDO_ASIENTO);
+        Orden boleto = ordenNueva().pasarA(EstadoOrden.PAGO_APROBADO).pasarA(EstadoOrden.CONFIRMANDO_ASIENTO)
+                .pasarA(EstadoOrden.PENDIENTE_BOLETO);
+        Orden compensando = ordenNueva().pasarA(EstadoOrden.PAGO_APROBADO).pasarA(EstadoOrden.CONFIRMANDO_ASIENTO)
+                .pasarA(EstadoOrden.COMPENSANDO);
+        for (Orden orden : List.of(aprobada, confirmando, boleto, compensando)) {
+            ordenes.forzar(orden, AHORA.minusSeconds(120));
+            porEstado.put(orden.estado(), orden);
+        }
+        return porEstado;
+    }
+
+    /** estadosDeLasDetenidas devuelve los estados de las órdenes que la recuperación puede retomar ahora */
+    private Set<EstadoOrden> estadosDeLasDetenidas() {
+        return saga.detenidas(Duration.ofSeconds(30), 10).stream().map(Orden::estado)
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(EstadoOrden.class)));
+    }
+
+    @Test
+    void conPagosEInventarioDisponiblesLaRecuperacionRetomaTodosLosPasosIntermedios() {
+        enCadaPasoIntermedio();
+
+        assertEquals(EstadoOrden.intermedios(), estadosDeLasDetenidas());
+    }
+
+    @Test
+    void sinPagosLaRecuperacionNoRetomaLasCompensaciones() {
+        enCadaPasoIntermedio();
+        pagos.disponible = false;
+
+        assertEquals(EnumSet.of(EstadoOrden.PAGO_APROBADO, EstadoOrden.CONFIRMANDO_ASIENTO,
+                EstadoOrden.PENDIENTE_BOLETO), estadosDeLasDetenidas());
+    }
+
+    @Test
+    void sinInventarioLaRecuperacionSoloRetomaLosBoletos() {
+        enCadaPasoIntermedio();
+        inventario.disponible = false;
+
+        assertEquals(EnumSet.of(EstadoOrden.PENDIENTE_BOLETO), estadosDeLasDetenidas());
+    }
+
+    @Test
+    void sinPagosNiInventarioLaRecuperacionSoloRetomaLosBoletos() {
+        enCadaPasoIntermedio();
+        pagos.disponible = false;
+        inventario.disponible = false;
+
+        assertEquals(EnumSet.of(EstadoOrden.PENDIENTE_BOLETO), estadosDeLasDetenidas());
+    }
+
+    @Test
+    void sinInventarioLosBoletosOcupanElLoteAunqueHayaOrdenesMasAntiguasEnOtroPaso() {
+        Orden vieja = ordenNueva().pasarA(EstadoOrden.PAGO_APROBADO);
+        ordenes.forzar(vieja, AHORA.minusSeconds(900));
+        Orden boleto = ordenNueva().pasarA(EstadoOrden.PAGO_APROBADO).pasarA(EstadoOrden.CONFIRMANDO_ASIENTO)
+                .pasarA(EstadoOrden.PENDIENTE_BOLETO);
+        ordenes.forzar(boleto, AHORA.minusSeconds(120));
+        inventario.disponible = false;
+
+        assertEquals(List.of(boleto), saga.detenidas(Duration.ofSeconds(30), 1));
+    }
+
+    @Test
+    void laDisponibilidadDeLaSagaEsLaDeLosPuertos() {
+        assertTrue(saga.pagosDisponibles());
+        assertTrue(saga.inventarioDisponible());
+
+        pagos.disponible = false;
+        inventario.disponible = false;
+
+        assertFalse(saga.pagosDisponibles());
+        assertFalse(saga.inventarioDisponible());
+    }
+
     @Test
     void laRecuperacionRetomaUnaOrdenQueSeDetuvoEnMedio() {
         Orden orden = ordenNueva();
@@ -421,6 +505,12 @@ class OrquestadorDeCompraTest {
         private Confirmacion respuesta = Confirmacion.CONFIRMADA;
         private RuntimeException falla;
         private boolean perderRespuesta;
+        private boolean disponible = true;
+
+        @Override
+        public boolean disponible() {
+            return disponible;
+        }
 
         @Override
         public ReservaVigente obtenerVigente(UUID reservaId, String compradorId) {
@@ -454,6 +544,12 @@ class OrquestadorDeCompraTest {
         private final List<UUID> revertidas = new ArrayList<>();
         private boolean fallar;
         private RuntimeException falla;
+        private boolean disponible = true;
+
+        @Override
+        public boolean disponible() {
+            return disponible;
+        }
 
         @Override
         public void cobrar(Orden orden) {

@@ -36,6 +36,7 @@ import ticketera.ordenes.aplicacion.OrquestadorDeCompra;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.plataforma.Aplicacion;
 import ticketera.plataforma.grpc.ErroresGrpc;
+import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 import ticketera.v1.CobrarOrdenRequest;
 import ticketera.v1.CobrarOrdenResponse;
 import ticketera.v1.ConfirmarReservaRequest;
@@ -202,10 +203,29 @@ class SagaPorGrpcTest {
         }
     }
 
+    /** inventarioSinRespuestaAlConfirmarSeReintentaEnLaMismaLlamada verifica que la orden termine sin la tarea */
+    @Test
+    void inventarioSinRespuestaAlConfirmarSeReintentaEnLaMismaLlamada() throws Exception {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_inventario_reintento"))) {
+            JdbcClient jdbc = contexto.getBean(JdbcClient.class);
+            UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            String reserva = reservaDe(jdbc, orden);
+            CONFIRMACIONES.primero(reserva, caer(io.grpc.Status.Code.UNAVAILABLE));
+
+            Optional<EstadoOrden> alAprobar = saga(contexto).alAprobarPago(orden);
+
+            assertEquals(Optional.of(EstadoOrden.COMPLETADA), alAprobar);
+            assertEquals("COMPLETADA", estado(jdbc, orden));
+            assertEquals(2, llamadas("ConfirmarReserva", reserva));
+            assertEquals("PAGO_APROBADO,CONFIRMANDO_ASIENTO,PENDIENTE_BOLETO,COMPLETADA", pasos(jdbc, orden));
+        }
+    }
+
     /** inventarioSinRespuestaAlConfirmarSeRecuperaDespues verifica que el evento se confirme y la tarea termine */
     @Test
     void inventarioSinRespuestaAlConfirmarSeRecuperaDespues() throws Exception {
-        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_inventario"))) {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_inventario"),
+                "--ticketera.resiliencia.inventario.intentos-maximos=1")) {
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
             String reserva = reservaDe(jdbc, orden);
@@ -242,10 +262,28 @@ class SagaPorGrpcTest {
         }
     }
 
-    /** pagosSinRespuestaSinPagoRepiteElCobro verifica que sin pago la pasada siguiente cobre otra vez */
+    /** pagosSinRespuestaSinPagoSeReintentaEnLaMismaPasada verifica que el reintento cobre sin esperar a la pasada */
+    @Test
+    void pagosSinRespuestaSinPagoSeReintentaEnLaMismaPasada() throws Exception {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_pago_reintento"))) {
+            JdbcClient jdbc = contexto.getBean(JdbcClient.class);
+            UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            COBROS.primero(orden.toString(), callar());
+
+            tareas(contexto).pedirCobros();
+
+            assertEquals(2, llamadas("CobrarOrden", orden));
+            assertEquals(1, llamadas("ConsultarPago", orden));
+            assertTrue(cobroSolicitado(jdbc, orden));
+            assertEquals("PENDIENTE_PAGO", estado(jdbc, orden));
+        }
+    }
+
+    /** pagosSinRespuestaSinPagoRepiteElCobro verifica que sin reintentos la pasada siguiente cobre otra vez */
     @Test
     void pagosSinRespuestaSinPagoRepiteElCobro() throws Exception {
-        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_pago"))) {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_pago"),
+                "--ticketera.resiliencia.pagos.intentos-maximos=1")) {
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
             COBROS.primero(orden.toString(), callar());
@@ -265,10 +303,61 @@ class SagaPorGrpcTest {
         }
     }
 
+    /**
+     * conElCircuitoDePagosAbiertoLaOrdenQuedaPendienteYSeAtiendeAlCerrarse verifica que, abierto el circuito, la
+     * pasada se corta sin llamar a Pagos y que la orden pendiente se cobra cuando el circuito vuelve a cerrar
+     */
+    @Test
+    void conElCircuitoDePagosAbiertoLaOrdenQuedaPendienteYSeAtiendeAlCerrarse() throws Exception {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_circuito_pagos"),
+                "--ticketera.resiliencia.pagos.intentos-maximos=1",
+                "--ticketera.resiliencia.pagos.ventana=2",
+                "--ticketera.resiliencia.pagos.minimo-llamadas=2",
+                "--ticketera.resiliencia.pagos.espera-abierto=4s",
+                "--ticketera.resiliencia.pagos.llamadas-prueba=1")) {
+            JdbcClient jdbc = contexto.getBean(JdbcClient.class);
+            ProteccionDeLlamadas proteccion = contexto.getBean("proteccionDePagos", ProteccionDeLlamadas.class);
+            UUID primera = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            UUID segunda = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            UUID tercera = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            COBROS.primero(primera.toString(), callar());
+            COBROS.primero(segunda.toString(), callar());
+
+            tareas(contexto).pedirCobros();
+
+            assertFalse(proteccion.disponible(), "dos fallas en una ventana de dos abren el circuito");
+            assertEquals(1, llamadas("CobrarOrden", primera));
+            assertEquals(1, llamadas("CobrarOrden", segunda));
+            assertEquals(0, llamadas("CobrarOrden", tercera), "con el circuito abierto la pasada se cortó");
+            assertFalse(cobroSolicitado(jdbc, tercera));
+            assertEquals("PENDIENTE_PAGO", estado(jdbc, tercera));
+
+            tareas(contexto).pedirCobros();
+
+            assertEquals(0, llamadas("CobrarOrden", tercera), "la pasada siguiente ni siquiera consulta");
+
+            long limite = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (!proteccion.disponible() && System.nanoTime() < limite) {
+                Thread.sleep(50);
+            }
+            assertTrue(proteccion.disponible(), "pasada la espera el circuito deja pasar una llamada de prueba");
+
+            tareas(contexto).pedirCobros();
+
+            assertEquals(2, llamadas("CobrarOrden", primera));
+            assertEquals(2, llamadas("CobrarOrden", segunda));
+            assertEquals(1, llamadas("CobrarOrden", tercera));
+            assertTrue(cobroSolicitado(jdbc, primera));
+            assertTrue(cobroSolicitado(jdbc, segunda));
+            assertTrue(cobroSolicitado(jdbc, tercera));
+        }
+    }
+
     /** elRechazoConLiberacionPendienteSeReintenta verifica el rechazo guardado aunque Inventario no conteste */
     @Test
     void elRechazoConLiberacionPendienteSeReintenta() throws Exception {
-        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_rechazo"))) {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_rechazo"),
+                "--ticketera.resiliencia.inventario.intentos-maximos=1")) {
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
             String reserva = reservaDe(jdbc, orden);
@@ -399,7 +488,7 @@ class SagaPorGrpcTest {
     }
 
     /** monolito arranca la aplicación real con los dos destinos por grpc, plazos cortos y tareas sin disparar */
-    private static ConfigurableApplicationContext monolito(String base) {
+    private static ConfigurableApplicationContext monolito(String base, String... adicionales) {
         List<String> argumentos = new ArrayList<>(List.of(
                 "--POSTGRES_HOST=" + POSTGRES.getHost(),
                 "--POSTGRES_PUERTO=" + POSTGRES.getMappedPort(5432),
@@ -425,6 +514,7 @@ class SagaPorGrpcTest {
                 "--ticketera.ordenes.saga.intervalo-cobros=PT1H",
                 "--ticketera.ordenes.saga.intervalo-recuperacion=PT1H",
                 "--ticketera.ordenes.saga.detenida-tras=PT0S"));
+        argumentos.addAll(List.of(adicionales));
         return new SpringApplicationBuilder(Aplicacion.class)
                 .initializers(SinClasesDePrueba::en)
                 .run(argumentos.toArray(String[]::new));

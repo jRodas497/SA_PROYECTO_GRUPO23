@@ -14,4 +14,12 @@ public interface CobrosDePagos {
 
     /** Compensa el cobro de la orden si se aprobó; si no hubo cobro aprobado o ya se revirtió, no hace nada. */
     void revertir(UUID ordenId);
+
+    /**
+     * disponible indica si Pagos puede atender una llamada ahora; la Saga lo consulta para no insistir mientras un
+     * circuito esté abierto, y un destino en el mismo proceso siempre está disponible
+     */
+    default boolean disponible() {
+        return true;
+    }
 }

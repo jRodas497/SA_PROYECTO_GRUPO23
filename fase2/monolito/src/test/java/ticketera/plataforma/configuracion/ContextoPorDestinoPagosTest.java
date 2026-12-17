@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.grpc.Grpc;
@@ -37,9 +38,13 @@ import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ticketera.ordenes.adaptador.inventario.ReservasEnInventarioConResiliencia;
+import ticketera.ordenes.adaptador.inventario.ReservasEnInventarioRemoto;
 import ticketera.ordenes.adaptador.pagos.CobrosEnPagos;
+import ticketera.ordenes.adaptador.pagos.CobrosEnPagosConResiliencia;
 import ticketera.ordenes.adaptador.pagos.CobrosEnPagosRemoto;
 import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
+import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.pagos.adaptador.programacion.TareaDePagosTardios;
 import ticketera.pagos.aplicacion.AprobarPagosTardios;
 import ticketera.pagos.aplicacion.CobrarOrden;
@@ -49,6 +54,7 @@ import ticketera.pagos.aplicacion.puertos.RepositorioPagos;
 import ticketera.pagos.aplicacion.puertos.Transacciones;
 import ticketera.plataforma.Aplicacion;
 import ticketera.plataforma.grpc.CanalDeCliente;
+import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 import ticketera.v1.CobrarOrdenRequest;
 import ticketera.v1.CobrarOrdenResponse;
 import ticketera.v1.ConfirmarReservaRequest;
@@ -133,6 +139,7 @@ class ContextoPorDestinoPagosTest {
             }
             assertInstanceOf(CobrosEnPagos.class, contexto.getBean(CobrosDePagos.class));
             assertEquals(0, contexto.getBeanNamesForType(CanalDeCliente.class).length);
+            assertEquals(0, contexto.getBeanNamesForType(ProteccionDeLlamadas.class).length);
             assertTrue(tareas(contexto).containsAll(TAREAS_DE_LA_SAGA), () -> tareas(contexto).toString());
             assertTrue(tareas(contexto).contains("TareaDePagosTardios.ejecutar"), () -> tareas(contexto).toString());
 
@@ -157,7 +164,8 @@ class ContextoPorDestinoPagosTest {
             for (Class<?> tipo : BEANS_DE_PAGOS) {
                 assertArrayEquals(new String[0], contexto.getBeanNamesForType(tipo), tipo.getName());
             }
-            assertInstanceOf(CobrosEnPagosRemoto.class, contexto.getBean(CobrosDePagos.class));
+            assertDecoradoYEnvolviendoAlCliente(contexto);
+            assertEquals(Set.of("proteccionDePagos"), Set.of(contexto.getBeanNamesForType(ProteccionDeLlamadas.class)));
             assertTrue(tareas(contexto).containsAll(TAREAS_DE_LA_SAGA), () -> tareas(contexto).toString());
             assertTrue(tareas(contexto).contains("TareaDeExpiracion.ejecutar"), () -> tareas(contexto).toString());
             assertTrue(tareas(contexto).stream().noneMatch(tarea -> tarea.startsWith("TareaDePagosTardios")),
@@ -174,6 +182,14 @@ class ContextoPorDestinoPagosTest {
             assertEquals(1, canales.size());
         }
         assertTrue(canales.get(0).cerrado());
+    }
+
+    /** assertDecoradoYEnvolviendoAlCliente comprueba que el puerto es el decorador y que envuelve al cliente remoto */
+    private static void assertDecoradoYEnvolviendoAlCliente(ConfigurableApplicationContext contexto) {
+        CobrosEnPagosConResiliencia decorador =
+                assertInstanceOf(CobrosEnPagosConResiliencia.class, contexto.getBean(CobrosDePagos.class));
+        assertInstanceOf(CobrosEnPagosRemoto.class, decorador.envuelto());
+        assertSame(contexto.getBean("proteccionDePagos"), decorador.proteccion());
     }
 
     /** conGrpcNoSeMigraElEsquemaDePagos verifica que el esquema siga vacío con el destino grpc */
@@ -209,7 +225,14 @@ class ContextoPorDestinoPagosTest {
             assertEquals(Set.of("canalDeInventario", "canalDePagos"),
                     Set.of(contexto.getBeanNamesForType(CanalDeCliente.class)));
             assertNotSame(contexto.getBean("canalDeInventario"), contexto.getBean("canalDePagos"));
-            assertInstanceOf(CobrosEnPagosRemoto.class, contexto.getBean(CobrosDePagos.class));
+            assertDecoradoYEnvolviendoAlCliente(contexto);
+            assertEquals(Set.of("proteccionDePagos", "proteccionDeInventario"),
+                    Set.of(contexto.getBeanNamesForType(ProteccionDeLlamadas.class)));
+            ReservasEnInventarioConResiliencia reservas = assertInstanceOf(ReservasEnInventarioConResiliencia.class,
+                    contexto.getBean(ReservasDeInventario.class));
+            assertInstanceOf(ReservasEnInventarioRemoto.class, reservas.envuelto());
+            assertSame(contexto.getBean("proteccionDeInventario"), reservas.proteccion());
+            assertNotSame(contexto.getBean("proteccionDePagos"), reservas.proteccion());
 
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             insertarOrden(jdbc, aConfirmar, reserva, "CONFIRMANDO_ASIENTO");

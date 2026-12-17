@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,9 +28,6 @@ public class OrdenesJdbc implements RepositorioOrdenes {
 
     private static final String COLUMNAS = "orden_id, reserva_id, comprador_id, clave_idempotencia, evento_id,"
             + " asiento_id, moneda, total_centavos, estado, reserva_expira_en, creada_en, boleto_id";
-
-    /** INTERMEDIOS son los estados que retoma la recuperación; coinciden con el índice ordenes_en_proceso */
-    private static final List<String> INTERMEDIOS = EstadoOrden.intermedios().stream().map(Enum::name).toList();
 
     private final JdbcClient jdbc;
     private final Supplier<String> correlacionActual;
@@ -108,10 +106,14 @@ public class OrdenesJdbc implements RepositorioOrdenes {
     }
 
     @Override
-    public List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
+    public List<Orden> detenidas(Instant sinCambiosDesde, int limite, Set<EstadoOrden> estados) {
+        if (estados.isEmpty()) {
+            return List.of();
+        }
+        List<String> nombres = estados.stream().map(Enum::name).toList();
         return jdbc.sql("SELECT " + COLUMNAS + " FROM ordenes.ordenes"
-                        + " WHERE estado IN (:intermedios) AND actualizada_en < :desde ORDER BY actualizada_en LIMIT :limite")
-                .param("intermedios", INTERMEDIOS).param("desde", utc(sinCambiosDesde)).param("limite", limite)
+                        + " WHERE estado IN (:estados) AND actualizada_en < :desde ORDER BY actualizada_en LIMIT :limite")
+                .param("estados", nombres).param("desde", utc(sinCambiosDesde)).param("limite", limite)
                 .query(OrdenesJdbc::leer).list();
     }
 

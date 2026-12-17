@@ -76,6 +76,38 @@ ticketera:
       plazo-revertir: ${TICKETERA_PAGOS_GRPC_PLAZO_REVERTIR:2s}
       plazo-consultar: ${TICKETERA_PAGOS_GRPC_PLAZO_CONSULTAR:1s}
 
+  resiliencia:
+    # Reintentos, circuit breaker y bulkhead de las llamadas a Pagos
+    pagos:
+      intentos-maximos: ${TICKETERA_RESILIENCIA_PAGOS_INTENTOS_MAXIMOS:2}
+      espera-inicial: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_INICIAL:200ms}
+      multiplicador: ${TICKETERA_RESILIENCIA_PAGOS_MULTIPLICADOR:2.0}
+      jitter: ${TICKETERA_RESILIENCIA_PAGOS_JITTER:0.5}
+      ventana: ${TICKETERA_RESILIENCIA_PAGOS_VENTANA:20}
+      minimo-llamadas: ${TICKETERA_RESILIENCIA_PAGOS_MINIMO_LLAMADAS:10}
+      umbral-fallas: ${TICKETERA_RESILIENCIA_PAGOS_UMBRAL_FALLAS:50}
+      umbral-lentas: ${TICKETERA_RESILIENCIA_PAGOS_UMBRAL_LENTAS:50}
+      llamada-lenta: ${TICKETERA_RESILIENCIA_PAGOS_LLAMADA_LENTA:1s}
+      espera-abierto: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_ABIERTO:10s}
+      llamadas-prueba: ${TICKETERA_RESILIENCIA_PAGOS_LLAMADAS_PRUEBA:3}
+      concurrentes: ${TICKETERA_RESILIENCIA_PAGOS_CONCURRENTES:10}
+      espera-bulkhead: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_BULKHEAD:0ms}
+    # Reintentos, circuit breaker y bulkhead de las llamadas a Inventario
+    inventario:
+      intentos-maximos: ${TICKETERA_RESILIENCIA_INVENTARIO_INTENTOS_MAXIMOS:2}
+      espera-inicial: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_INICIAL:200ms}
+      multiplicador: ${TICKETERA_RESILIENCIA_INVENTARIO_MULTIPLICADOR:2.0}
+      jitter: ${TICKETERA_RESILIENCIA_INVENTARIO_JITTER:0.5}
+      ventana: ${TICKETERA_RESILIENCIA_INVENTARIO_VENTANA:20}
+      minimo-llamadas: ${TICKETERA_RESILIENCIA_INVENTARIO_MINIMO_LLAMADAS:10}
+      umbral-fallas: ${TICKETERA_RESILIENCIA_INVENTARIO_UMBRAL_FALLAS:50}
+      umbral-lentas: ${TICKETERA_RESILIENCIA_INVENTARIO_UMBRAL_LENTAS:50}
+      llamada-lenta: ${TICKETERA_RESILIENCIA_INVENTARIO_LLAMADA_LENTA:1s}
+      espera-abierto: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_ABIERTO:10s}
+      llamadas-prueba: ${TICKETERA_RESILIENCIA_INVENTARIO_LLAMADAS_PRUEBA:3}
+      concurrentes: ${TICKETERA_RESILIENCIA_INVENTARIO_CONCURRENTES:10}
+      espera-bulkhead: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_BULKHEAD:0ms}
+
   seguridad:
     emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
     jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}

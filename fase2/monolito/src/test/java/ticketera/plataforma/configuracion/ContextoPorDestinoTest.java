@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,11 +58,13 @@ import ticketera.inventario.aplicacion.puertos.RepositorioAsientos;
 import ticketera.inventario.aplicacion.puertos.RepositorioReservas;
 import ticketera.inventario.aplicacion.puertos.Transacciones;
 import ticketera.ordenes.adaptador.inventario.ReservasEnInventario;
+import ticketera.ordenes.adaptador.inventario.ReservasEnInventarioConResiliencia;
 import ticketera.ordenes.adaptador.inventario.ReservasEnInventarioRemoto;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.plataforma.Aplicacion;
 import ticketera.plataforma.grpc.CanalDeCliente;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 import ticketera.v1.ConfirmarReservaRequest;
 import ticketera.v1.ConfirmarReservaResponse;
 import ticketera.v1.InventarioInternoServiceGrpc;
@@ -135,6 +138,7 @@ class ContextoPorDestinoTest {
                 assertEquals(1, contexto.getBeanNamesForType(tipo).length, tipo.getName());
             }
             assertInstanceOf(ReservasEnInventario.class, contexto.getBean(ReservasDeInventario.class));
+            assertEquals(0, contexto.getBeanNamesForType(ProteccionDeLlamadas.class).length);
             assertEquals(0, contexto.getBeanNamesForType(CanalDeCliente.class).length);
             assertEquals(Status.Code.UNAUTHENTICATED, disponibilidadSinToken(contexto));
             assertTrue(tareas(contexto).containsAll(List.of("TareasDeLaSaga.pedirCobros",
@@ -162,7 +166,12 @@ class ContextoPorDestinoTest {
             for (Class<?> tipo : BEANS_DE_INVENTARIO) {
                 assertArrayEquals(new String[0], contexto.getBeanNamesForType(tipo), tipo.getName());
             }
-            assertInstanceOf(ReservasEnInventarioRemoto.class, contexto.getBean(ReservasDeInventario.class));
+            ReservasEnInventarioConResiliencia reservas = assertInstanceOf(ReservasEnInventarioConResiliencia.class,
+                    contexto.getBean(ReservasDeInventario.class));
+            assertInstanceOf(ReservasEnInventarioRemoto.class, reservas.envuelto());
+            assertSame(contexto.getBean("proteccionDeInventario"), reservas.proteccion());
+            assertEquals(List.of("proteccionDeInventario"),
+                    List.of(contexto.getBeanNamesForType(ProteccionDeLlamadas.class)));
             assertEquals(Status.Code.UNIMPLEMENTED, disponibilidadSinToken(contexto));
             assertTrue(tareas(contexto).containsAll(List.of("TareasDeLaSaga.pedirCobros",
                     "TareasDeLaSaga.retomarDetenidas", "TareaDePagosTardios.ejecutar")),

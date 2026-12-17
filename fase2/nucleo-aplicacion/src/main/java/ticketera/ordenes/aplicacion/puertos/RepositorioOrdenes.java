@@ -3,6 +3,7 @@ package ticketera.ordenes.aplicacion.puertos;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.ordenes.dominio.Orden;
@@ -39,8 +40,12 @@ public interface RepositorioOrdenes {
      */
     List<Orden> sinCobroSolicitado(Instant ahora, int limite);
 
-    /** Órdenes en un paso intermedio de la Saga que no cambian desde antes de {@code sinCambiosDesde}. */
-    List<Orden> detenidas(Instant sinCambiosDesde, int limite);
+    /**
+     * detenidas devuelve las órdenes que están en uno de los {@code estados} y no cambian desde antes de
+     * {@code sinCambiosDesde}, las más antiguas primero; el filtro por estado se hace en la consulta para que las
+     * órdenes que hoy no se pueden atender no ocupen el lote, y con una lista vacía no hay consulta
+     */
+    List<Orden> detenidas(Instant sinCambiosDesde, int limite, Set<EstadoOrden> estados);
 
     /**
      * conLiberacionPendiente devuelve las órdenes RECHAZADA con la liberación del asiento pendiente que no cambian

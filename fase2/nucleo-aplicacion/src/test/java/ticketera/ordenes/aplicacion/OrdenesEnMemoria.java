@@ -92,9 +92,9 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
     }
 
     @Override
-    public synchronized List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
+    public synchronized List<Orden> detenidas(Instant sinCambiosDesde, int limite, Set<EstadoOrden> estados) {
         return porId.values().stream()
-                .filter(o -> EstadoOrden.intermedios().contains(o.estado()))
+                .filter(o -> estados.contains(o.estado()))
                 .filter(o -> actualizadaEn.get(o.ordenId()).isBefore(sinCambiosDesde))
                 .sorted(Comparator.comparing(o -> actualizadaEn.get(o.ordenId())))
                 .limit(limite)

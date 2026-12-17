@@ -380,7 +380,8 @@ class ServicioDeOrdenesTest {
             }
 
             @Override
-            public List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
+            public List<Orden> detenidas(Instant sinCambiosDesde, int limite,
+                    java.util.Set<ticketera.ordenes.dominio.EstadoOrden> estados) {
                 return List.of();
             }
 

@@ -4,8 +4,10 @@ import static ticketera.ordenes.dominio.ErrorOrdenes.requerido;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import ticketera.ordenes.aplicacion.puertos.BoletosDeNotificaciones;
 import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
@@ -186,9 +188,39 @@ public class OrquestadorDeCompra {
         }
     }
 
-    /** Órdenes en un paso intermedio que no cambian desde hace {@code sinCambios}: las que dejó a medias una caída. */
+    /** pagosDisponibles indica si Pagos puede atender una llamada ahora, según el puerto de cobros */
+    public boolean pagosDisponibles() {
+        return cobros.disponible();
+    }
+
+    /** inventarioDisponible indica si Inventario puede atender una llamada ahora, según el puerto de reservas */
+    public boolean inventarioDisponible() {
+        return reservas.disponible();
+    }
+
+    /**
+     * detenidas devuelve las órdenes en un paso intermedio que no cambian desde hace {@code sinCambios}, las que dejó
+     * a medias una caída, pero solo las que se pueden avanzar con los módulos disponibles: PAGO_APROBADO y
+     * CONFIRMANDO_ASIENTO necesitan Inventario, PENDIENTE_BOLETO no necesita ninguno y COMPENSANDO necesita Pagos e
+     * Inventario
+     */
     public List<Orden> detenidas(Duration sinCambios, int limite) {
-        return ordenes.detenidas(reloj.instant().minus(sinCambios), limite);
+        return ordenes.detenidas(reloj.instant().minus(sinCambios), limite,
+                atendibles(pagosDisponibles(), inventarioDisponible()));
+    }
+
+    /** atendibles devuelve los estados intermedios que se pueden avanzar con los módulos que están disponibles */
+    private static Set<EstadoOrden> atendibles(boolean pagos, boolean inventario) {
+        Set<EstadoOrden> estados = EnumSet.noneOf(EstadoOrden.class);
+        estados.add(EstadoOrden.PENDIENTE_BOLETO);
+        if (inventario) {
+            estados.add(EstadoOrden.PAGO_APROBADO);
+            estados.add(EstadoOrden.CONFIRMANDO_ASIENTO);
+            if (pagos) {
+                estados.add(EstadoOrden.COMPENSANDO);
+            }
+        }
+        return estados;
     }
 
     /**

@@ -17,11 +17,25 @@
     <name>monolito</name>
     <description>Ejecutable único que arranca y ensambla los módulos de la plataforma</description>
 
-    <!-- Versiones del serializador de Confluent, de la misma línea que el registro de esquemas, y del Avro que este usa -->
+    <!-- Versiones del serializador de Confluent, del Avro que este usa y de Resilience4j -->
     <properties>
         <confluent.version>8.4.1</confluent.version>
         <avro.version>1.12.1</avro.version>
+        <resilience4j.version>2.4.0</resilience4j.version>
     </properties>
+
+    <!-- Versión única de todos los módulos de Resilience4j, tomada de su BOM -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-bom</artifactId>
+                <version>${resilience4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <!-- Repositorio donde Confluent publica el serializador -->
     <repositories>
@@ -100,6 +114,24 @@
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- Circuit breaker, bulkhead y reintentos de las llamadas a Pagos e Inventario, y sus métricas en Micrometer -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-circuitbreaker</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-bulkhead</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-retry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-micrometer</artifactId>
         </dependency>
 
         <!-- Validación de tokens JWT firmados con las llaves publicadas en un JWKS -->

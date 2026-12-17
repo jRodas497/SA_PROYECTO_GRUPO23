@@ -26,4 +26,12 @@ public interface ReservasDeInventario {
 
     /** Devuelve el asiento si la reserva sigue activa; si ya estaba libre o vencida no hace nada. */
     void liberar(UUID reservaId);
+
+    /**
+     * disponible indica si Inventario puede atender una llamada ahora; la Saga lo consulta para no insistir mientras
+     * un circuito esté abierto, y un destino en el mismo proceso siempre está disponible
+     */
+    default boolean disponible() {
+        return true;
+    }
 }
