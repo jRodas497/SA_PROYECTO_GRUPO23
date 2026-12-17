@@ -12,6 +12,8 @@ import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -122,10 +124,13 @@ class MetricasDeResilienciaTest {
         inventario = Grpc.newServerBuilderForPort(0, InsecureServerCredentials.create())
                 .addService(new InventarioFalso()).build().start();
         crearBase();
+        puertoDeMetricas = puertoLibre();
+        List<String> argumentos = argumentos();
+        argumentos.add("--server.port=" + puertoDeMetricas);
+        argumentos.add("--management.server.port=" + puertoDeMetricas);
         contexto = new SpringApplicationBuilder(Aplicacion.class)
                 .initializers(SinClasesDePrueba::en)
-                .run(argumentos().toArray(String[]::new));
-        puertoDeMetricas = contexto.getEnvironment().getRequiredProperty("local.management.port", Integer.class);
+                .run(argumentos.toArray(String[]::new));
     }
 
     /** detener cierra el monolito y los servidores */
@@ -330,7 +335,7 @@ class MetricasDeResilienciaTest {
                 Instant.ofEpochSecond(1_800_000_000L));
     }
 
-    /** argumentos arma los de arranque: puertos libres, los dos destinos por grpc, circuitos cortos y tareas apagadas */
+    /** argumentos arma los de arranque, sin el puerto HTTP: los dos destinos por grpc, circuitos cortos y tareas apagadas */
     private static List<String> argumentos() {
         return new ArrayList<>(List.of(
                 "--POSTGRES_HOST=" + POSTGRES.getHost(),
@@ -358,6 +363,13 @@ class MetricasDeResilienciaTest {
                 "--ticketera.resiliencia.pagos.concurrentes=1",
                 "--ticketera.resiliencia.inventario.espera-inicial=10ms",
                 "--ticketera.resiliencia.inventario.espera-abierto=10m"));
+    }
+
+    /** puertoLibre devuelve un puerto local que estaba sin usar al pedirlo */
+    private static int puertoLibre() throws IOException {
+        try (ServerSocket libre = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            return libre.getLocalPort();
+        }
     }
 
     /** crearBase crea la base lógica con los esquemas de los módulos */
