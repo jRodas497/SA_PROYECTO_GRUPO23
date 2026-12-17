@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,10 +24,12 @@ import ticketera.pagos.dominio.ModoDeCobro;
 import ticketera.plataforma.observabilidad.Correlacion;
 
 /**
- * ConfiguracionDePagos ensambla el módulo de Pagos con su pasarela simulada. El modo se elige con
- * ticketera.pagos.modo (variable TICKETERA_PAGOS_MODO): APROBAR, RECHAZAR, RECHAZAR_FONDOS o APROBAR_TARDE.
+ * ConfiguracionDePagos ensambla el módulo de Pagos con su pasarela simulada cuando el destino es en-proceso. El modo
+ * se elige con ticketera.pagos.modo (variable TICKETERA_PAGOS_MODO): APROBAR, RECHAZAR, RECHAZAR_FONDOS o
+ * APROBAR_TARDE.
  */
 @Configuration(proxyBeanMethods = false)
+@Conditional(CondicionDePagosEnProceso.class)
 public class ConfiguracionDePagos {
 
     /** LOG deja en el arranque el modo de cobro activo, para no confundir un rechazo configurado con una falla */

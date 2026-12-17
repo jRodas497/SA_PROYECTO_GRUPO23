@@ -1,4 +1,5 @@
 # Analizadores que explican los fallos de configuración al arrancar
 org.springframework.boot.diagnostics.FailureAnalyzer=\
   ticketera.plataforma.configuracion.AnalizadorDeVariablesFaltantes,\
-  ticketera.plataforma.configuracion.AnalizadorDeDestinoInvalido
+  ticketera.plataforma.configuracion.AnalizadorDeDestinoInvalido,\
+  ticketera.plataforma.configuracion.AnalizadorDeDestinoDePagosInvalido

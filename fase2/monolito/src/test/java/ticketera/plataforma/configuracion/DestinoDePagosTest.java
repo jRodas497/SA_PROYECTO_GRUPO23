@@ -1,6 +1,7 @@
 package ticketera.plataforma.configuracion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,10 +10,15 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.diagnostics.FailureAnalysis;
+import org.springframework.boot.diagnostics.FailureAnalyzer;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.support.SpringFactoriesLoader;
+import ticketera.plataforma.Aplicacion;
 
 /** DestinoDePagosTest prueba la lectura del destino de Pagos y su efecto en los módulos, sin base de datos */
 class DestinoDePagosTest {
@@ -63,6 +69,28 @@ class DestinoDePagosTest {
                 () -> MigracionesConfiguracion.migrarAlCrearLaBase(entorno));
 
         assertTrue(falla.getMessage().contains("se recibió 'remoto'"), falla::getMessage);
+    }
+
+    /** elAnalizadorEstaRegistradoEnSpringFactories verifica que el arranque lo use para explicar el valor inválido */
+    @Test
+    void elAnalizadorEstaRegistradoEnSpringFactories() {
+        assertTrue(SpringFactoriesLoader.loadFactoryNames(FailureAnalyzer.class, getClass().getClassLoader())
+                .contains(AnalizadorDeDestinoDePagosInvalido.class.getName()));
+    }
+
+    /** unDestinoInvalidoDetieneElArranque verifica la aplicación real sin ninguna base y su explicación al usuario */
+    @Test
+    void unDestinoInvalidoDetieneElArranque() {
+        RuntimeException falla = assertThrows(RuntimeException.class,
+                () -> new SpringApplicationBuilder(Aplicacion.class)
+                        .web(WebApplicationType.NONE)
+                        .initializers(SinClasesDePrueba::en)
+                        .run("--ticketera.pagos.destino=remoto", "--spring.main.keep-alive=false"));
+
+        FailureAnalysis analisis = new AnalizadorDeDestinoDePagosInvalido().analyze(falla);
+        assertNotNull(analisis, falla::toString);
+        assertTrue(analisis.getDescription().contains("se recibió 'remoto'"), analisis::getDescription);
+        assertTrue(analisis.getAction().contains("TICKETERA_PAGOS_DESTINO"), analisis::getAction);
     }
 
     /** losModulosPropiosOmitenSoloLosEsquemasDeLosDestinosGrpc verifica las cuatro combinaciones de destinos */

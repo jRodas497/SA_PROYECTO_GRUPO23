@@ -66,6 +66,16 @@ ticketera:
       plazo-liberar: ${TICKETERA_INVENTARIO_GRPC_PLAZO_LIBERAR:2s}
       plazo-obtener-vigente: ${TICKETERA_INVENTARIO_GRPC_PLAZO_OBTENER_VIGENTE:1s}
 
+  # Pagos en este proceso o como servicio aparte; las propiedades de grpc solo se usan con el destino grpc
+  pagos:
+    destino: ${TICKETERA_PAGOS_DESTINO:en-proceso}
+    grpc:
+      direccion: ${TICKETERA_PAGOS_GRPC_DIRECCION:dns:///127.0.0.1:9095}
+      balanceo: ${TICKETERA_PAGOS_GRPC_BALANCEO:round_robin}
+      plazo-cobrar: ${TICKETERA_PAGOS_GRPC_PLAZO_COBRAR:2s}
+      plazo-revertir: ${TICKETERA_PAGOS_GRPC_PLAZO_REVERTIR:2s}
+      plazo-consultar: ${TICKETERA_PAGOS_GRPC_PLAZO_CONSULTAR:1s}
+
   seguridad:
     emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
     jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}
