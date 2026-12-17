@@ -136,11 +136,45 @@ class PasosDeSagaJdbcTest {
         ordenes.transicionar(reciente.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.PAGO_APROBADO, "a", AHORA);
         Orden esperandoPago = guardada(AHORA.minusSeconds(3600));
 
-        List<UUID> detenidas = ids(ordenes.detenidas(AHORA.minusSeconds(30), 1000));
+        List<UUID> detenidas = ids(ordenes.detenidas(AHORA.minusSeconds(30), 1000, EstadoOrden.intermedios()));
 
         assertTrue(detenidas.contains(vieja.ordenId()));
         assertFalse(detenidas.contains(reciente.ordenId()), "puede estar en manos de un consumidor");
         assertFalse(detenidas.contains(esperandoPago.ordenId()), "PENDIENTE_PAGO espera un evento, no está detenida");
+    }
+
+    @Test
+    void detenidasSoloDevuelveLosEstadosPedidosYElLoteSeLlenaConEllos() {
+        Instant remoto = Instant.parse("2000-01-01T00:00:00Z");
+        Orden aprobada = guardada(remoto);
+        ordenes.transicionar(aprobada.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.PAGO_APROBADO, "a",
+                remoto.plusSeconds(10));
+        Orden boleto = guardada(remoto);
+        ordenes.transicionar(boleto.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.PAGO_APROBADO, "a",
+                remoto.plusSeconds(20));
+        ordenes.transicionar(boleto.ordenId(), EstadoOrden.PAGO_APROBADO, EstadoOrden.CONFIRMANDO_ASIENTO, "b",
+                remoto.plusSeconds(30));
+        ordenes.transicionar(boleto.ordenId(), EstadoOrden.CONFIRMANDO_ASIENTO, EstadoOrden.PENDIENTE_BOLETO, "c",
+                remoto.plusSeconds(40));
+
+        List<UUID> soloBoleto = ids(ordenes.detenidas(AHORA.minusSeconds(30), 1,
+                java.util.EnumSet.of(EstadoOrden.PENDIENTE_BOLETO)));
+
+        assertEquals(List.of(boleto.ordenId()), soloBoleto,
+                "la orden más antigua es otra, pero el filtro por estado va en la consulta y no en Java");
+        assertTrue(ids(ordenes.detenidas(AHORA.minusSeconds(30), 1000,
+                java.util.EnumSet.of(EstadoOrden.PAGO_APROBADO, EstadoOrden.COMPENSANDO)))
+                .contains(aprobada.ordenId()));
+        assertFalse(ids(ordenes.detenidas(AHORA.minusSeconds(30), 1000,
+                java.util.EnumSet.of(EstadoOrden.PAGO_APROBADO, EstadoOrden.COMPENSANDO)))
+                .contains(boleto.ordenId()));
+    }
+
+    @Test
+    void detenidasSinEstadosNoConsultaYDevuelveVacio() {
+        guardada(AHORA);
+
+        assertEquals(List.of(), ordenes.detenidas(AHORA.minusSeconds(30), 1000, java.util.Set.of()));
     }
 
     @Test

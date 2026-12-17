@@ -305,7 +305,7 @@ class ConsumidorDeLaSagaTest {
                 }
 
                 @Override
-                public List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
+                public List<Orden> detenidas(Instant sinCambiosDesde, int limite, Set<EstadoOrden> estados) {
                     return List.of();
                 }
 
