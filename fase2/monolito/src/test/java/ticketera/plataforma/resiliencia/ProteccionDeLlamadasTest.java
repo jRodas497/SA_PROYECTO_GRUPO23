@@ -115,6 +115,44 @@ class ProteccionDeLlamadasTest {
         assertEquals(CircuitBreaker.State.OPEN, proteccion.estadoDelCircuito());
     }
 
+    /** laMitadDeLlamadasLentasAbreElCircuitoSegunElUmbral verifica el umbral de lentas con llamadas mezcladas */
+    @Test
+    void laMitadDeLlamadasLentasAbreElCircuitoSegunElUmbral() {
+        ProteccionDeLlamadas proteccion = proteccion(new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, 4,
+                4, 50, 50, Duration.ofMillis(20), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
+
+        for (int i = 0; i < 4; i++) {
+            boolean lenta = i % 2 == 0;
+            assertEquals("ok", proteccion.ejecutar("Operacion", () -> {
+                if (lenta) {
+                    dormir(Duration.ofMillis(60));
+                }
+                return "ok";
+            }));
+        }
+
+        assertEquals(CircuitBreaker.State.OPEN, proteccion.estadoDelCircuito());
+    }
+
+    /** unaDeCuatroLlamadasLentasNoAbreElCircuito verifica que por debajo del umbral el circuito sigue cerrado */
+    @Test
+    void unaDeCuatroLlamadasLentasNoAbreElCircuito() {
+        ProteccionDeLlamadas proteccion = proteccion(new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, 4,
+                4, 50, 50, Duration.ofMillis(20), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
+
+        for (int i = 0; i < 4; i++) {
+            boolean lenta = i == 0;
+            assertEquals("ok", proteccion.ejecutar("Operacion", () -> {
+                if (lenta) {
+                    dormir(Duration.ofMillis(60));
+                }
+                return "ok";
+            }));
+        }
+
+        assertEquals(CircuitBreaker.State.CLOSED, proteccion.estadoDelCircuito());
+    }
+
     /** unResultadoDeNegocioNoCuentaComoFallaNiSeRegistra verifica que el circuito no se abre por respuestas válidas */
     @Test
     void unResultadoDeNegocioNoCuentaComoFallaNiSeRegistra() {
@@ -358,6 +396,45 @@ class ProteccionDeLlamadasTest {
         }
     }
 
+    /** unCircuitoAbiertoNoSeReintentaAunqueElPredicadoAcepteTodo verifica que el rechazo local nunca se repite */
+    @Test
+    void unCircuitoAbiertoNoSeReintentaAunqueElPredicadoAcepteTodo() {
+        CircuitBreakerRegistry circuitos = CircuitBreakerRegistry.ofDefaults();
+        RetryRegistry reintentos = RetryRegistry.ofDefaults();
+        ProteccionDeLlamadas proteccion = permisiva(circuitos, reintentos, 3, 1, 1, 2);
+
+        assertThrows(SinRespuestaDePrueba.class, () -> proteccion.ejecutar("Operacion", this::fallar));
+
+        assertEquals(1, invocaciones.get());
+        assertEquals(1, circuitos.circuitBreaker("pagos").getMetrics().getNumberOfNotPermittedCalls(),
+                "el intento rechazado por el circuito no se vuelve a pedir");
+        assertEquals(1, reintentos.retry("pagos").getMetrics().getNumberOfFailedCallsWithoutRetryAttempt());
+        assertEquals(0, reintentos.retry("pagos").getMetrics().getNumberOfFailedCallsWithRetryAttempt());
+    }
+
+    /** unBulkheadLlenoNoSeReintentaAunqueElPredicadoAcepteTodo verifica que la saturación local nunca se repite */
+    @Test
+    void unBulkheadLlenoNoSeReintentaAunqueElPredicadoAcepteTodo() throws Exception {
+        RetryRegistry reintentos = RetryRegistry.ofDefaults();
+        ProteccionDeLlamadas proteccion = permisiva(CircuitBreakerRegistry.ofDefaults(), reintentos, 3, 10, 10, 1);
+        CountDownLatch dentro = new CountDownLatch(1);
+        CountDownLatch soltar = new CountDownLatch(1);
+        Future<String> ocupada = hilos.submit(() -> proteccion.ejecutar("Operacion", () -> {
+            dentro.countDown();
+            esperar(soltar);
+            return "terminada";
+        }));
+        assertTrue(dentro.await(5, TimeUnit.SECONDS));
+
+        assertThrows(SinRespuestaDePrueba.class, () -> proteccion.ejecutar("Operacion", () -> "no debe correr"));
+
+        assertEquals(1, proteccion.rechazosDelBulkhead());
+        assertEquals(1, reintentos.retry("pagos").getMetrics().getNumberOfFailedCallsWithoutRetryAttempt());
+        assertEquals(0, reintentos.retry("pagos").getMetrics().getNumberOfFailedCallsWithRetryAttempt());
+        soltar.countDown();
+        assertEquals("terminada", ocupada.get(5, TimeUnit.SECONDS));
+    }
+
     /** elBulkheadLlenoNoSeReintentaYSeCuentaUnaSolaVez verifica un intento y un rechazo con reintentos activos */
     @Test
     void elBulkheadLlenoNoSeReintentaYSeCuentaUnaSolaVez() throws Exception {
@@ -436,6 +513,19 @@ class ProteccionDeLlamadasTest {
 
         assertTrue(duracion.compareTo(Duration.ofMillis(95)) >= 0, "no esperó entre intentos: " + duracion);
         assertTrue(duracion.compareTo(Duration.ofSeconds(3)) < 0, "esperó de más: " + duracion);
+    }
+
+    /** permisiva arma una protección cuyo predicado acepta reintentar cualquier falla, con los registros indicados */
+    private ProteccionDeLlamadas permisiva(CircuitBreakerRegistry circuitos, RetryRegistry reintentos, int intentos,
+            int ventana, int minimo, int concurrentes) {
+        ParametrosDeResiliencia parametros = new ParametrosDeResiliencia(intentos, Duration.ofMillis(10), 2.0, 0.5,
+                ventana, minimo, 50, 50, Duration.ofSeconds(5), Duration.ofSeconds(30), 2, concurrentes,
+                Duration.ZERO);
+        ProteccionDeLlamadas proteccion = new ProteccionDeLlamadas("pagos", parametros, circuitos,
+                BulkheadRegistry.ofDefaults(), reintentos, ResultadoDeNegocio.class::isInstance, falla -> true,
+                SinRespuestaDePrueba::new);
+        creadas.add(proteccion);
+        return proteccion;
     }
 
     /** proteccion arma la protección de "pagos" sin reintentos, con registros nuevos y valores cortos */
