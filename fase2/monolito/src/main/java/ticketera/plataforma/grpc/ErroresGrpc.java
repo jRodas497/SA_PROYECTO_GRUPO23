@@ -1,6 +1,7 @@
 package ticketera.plataforma.grpc;
 
 import com.google.protobuf.Any;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.rpc.Code;
 import com.google.rpc.ErrorInfo;
 import com.google.rpc.Status;
@@ -37,6 +38,23 @@ public final class ErroresGrpc {
                 .setMessage(mensaje)
                 .addDetails(Any.pack(detalle))
                 .build());
+    }
+
+    /** razon devuelve la razón del ErrorInfo de la plataforma en el error, o vacío si el error no la trae */
+    public static String razon(StatusRuntimeException falla) {
+        for (Any detalle : StatusProto.fromThrowable(falla).getDetailsList()) {
+            if (detalle.is(ErrorInfo.class)) {
+                try {
+                    ErrorInfo info = detalle.unpack(ErrorInfo.class);
+                    if (DOMINIO.equals(info.getDomain())) {
+                        return info.getReason();
+                    }
+                } catch (InvalidProtocolBufferException ilegible) {
+                    return "";
+                }
+            }
+        }
+        return "";
     }
 
     /** tokenInvalido devuelve el error UNAUTHENTICATED, igual para cualquier falla del token */
