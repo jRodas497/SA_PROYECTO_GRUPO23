@@ -110,7 +110,7 @@ Este documento ordena los pasos del corte en el clúster. Cada paso usa una de e
     kubectl -n datos exec -i postgres-0 -- sh -s inventario revocar < infra/datos/postgres/corte/corte.sh
     ```
 
-    **Todavía no se puede correr (P-4 en [acuerdos-infra.md](../../../../docs/acuerdos-infra.md)).** El monolito migra el esquema `inventario` al arrancar aunque esté en `grpc`, porque `ModulosDePersistencia.NOMBRES` lo incluye siempre. Si se revoca, el monolito no vuelve a arrancar. Mientras Aplicación no lo quite, el disparador del paso 5 ya impide que el monolito escriba asientos y reservas.
+    Con `TICKETERA_INVENTARIO_DESTINO=grpc` (paso 6), el monolito ya no migra ni lee el esquema `inventario`, porque `ModulosDePersistencia.de(...)` lo deja fuera. Por eso sigue arrancando sin acceso a él; lo comprueba `MonolitoSinAccesoAInventarioTest` con este mismo `corte.sh`. La imagen del monolito tiene que incluir ese cambio (PR #23 o posterior). Si en un rollback el monolito vuelve a `en-proceso`, primero se corre `restaurar`, como dice el Rollback B.
 
 12. Cerrar la consola con `infra/datos/postgres/corte/consola-corte.sh borrar`.
 

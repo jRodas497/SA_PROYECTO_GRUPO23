@@ -70,9 +70,9 @@ pdb:
 antiafinidad: preferida
 
 metricas:
-  # En false hasta que T06 exponga /actuator/prometheus en 8081 (hoy el servicio no trae Actuator);
-  # así Prometheus no registra un target caído y la NetworkPolicy no abre un puerto que nadie escucha
-  habilitadas: false
+  # Actuator en 8081, solo con la ruta de Prometheus (RED por método gRPC de los dos puertos y asientos vendidos).
+  # La NetworkPolicy abre este puerto solo al namespace observabilidad
+  habilitadas: true
   serviceMonitor: true
   ruta: /actuator/prometheus
   intervalo: 15s
