@@ -1,5 +1,6 @@
 package ticketera.plataforma.configuracion;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -24,6 +25,7 @@ import ticketera.inventario.aplicacion.puertos.PublicadorEventos;
 import ticketera.inventario.aplicacion.puertos.RepositorioAsientos;
 import ticketera.inventario.aplicacion.puertos.RepositorioReservas;
 import ticketera.inventario.aplicacion.puertos.Transacciones;
+import ticketera.plataforma.observabilidad.AsientosConMetricas;
 import ticketera.plataforma.observabilidad.Correlacion;
 
 /**
@@ -38,9 +40,10 @@ public class ConfiguracionDeInventario {
     /** RELOJ es el reloj de todos los casos de uso de Inventario, en UTC */
     private static final Clock RELOJ = Clock.systemUTC();
 
+    /** asientosDeInventario crea la persistencia de los asientos, que además cuenta los que se venden */
     @Bean
-    RepositorioAsientos asientosDeInventario(JdbcClient jdbc) {
-        return new AsientosJdbc(jdbc);
+    RepositorioAsientos asientosDeInventario(JdbcClient jdbc, MeterRegistry registro) {
+        return new AsientosConMetricas(new AsientosJdbc(jdbc), registro);
     }
 
     @Bean
