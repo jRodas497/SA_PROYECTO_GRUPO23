@@ -17,8 +17,8 @@ COPY --from=compilacion /extraido/snapshot-dependencies/ ./
 COPY --from=compilacion /extraido/application/ ./
 # Memoria máxima relativa al límite del contenedor y salida inmediata si se agota
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
-# Puertos gRPC público e interno
-EXPOSE 9090 9091
+# Puertos gRPC público e interno y puerto HTTP de métricas
+EXPOSE 9090 9091 8081
 USER 65532:65532
 # Arranque sin argumentos fijos, para que quien ejecute la imagen agregue migrar o sembrar
 ENTRYPOINT ["/usr/bin/java", "-jar", "/app/app.jar"]
