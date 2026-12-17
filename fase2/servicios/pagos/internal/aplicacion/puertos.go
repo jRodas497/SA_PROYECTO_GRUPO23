@@ -5,6 +5,7 @@ package aplicacion
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,6 +33,10 @@ type Unidad interface {
 	// Registrar guarda el evento en la Outbox. No publica en Kafka: eso lo hace el relay después del commit.
 	Registrar(ctx context.Context, evento dominio.Evento) error
 }
+
+// ErrBaseNoDisponible indica que no se pudo hablar con la base: está caída, se reinicia o cortó la conexión. No
+// dice si un cobro en curso llegó a guardarse. Repetirlo es seguro porque CobrarOrden es idempotente.
+var ErrBaseNoDisponible = errors.New("la base de Pagos no está disponible")
 
 // Almacen es la base de datos de Pagos vista por los casos de uso.
 type Almacen interface {
