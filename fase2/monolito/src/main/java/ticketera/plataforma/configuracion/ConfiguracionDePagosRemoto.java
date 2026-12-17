@@ -1,18 +1,24 @@
 package ticketera.plataforma.configuracion;
 
+import io.github.resilience4j.bulkhead.BulkheadRegistry;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import ticketera.ordenes.adaptador.pagos.CobrosEnPagosConResiliencia;
 import ticketera.ordenes.adaptador.pagos.CobrosEnPagosRemoto;
+import ticketera.ordenes.adaptador.pagos.PagosSinRespuesta;
+import ticketera.ordenes.adaptador.pagos.ReversionSinPago;
 import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
 import ticketera.plataforma.grpc.CanalDeCliente;
+import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 
 /** ConfiguracionDePagosRemoto ensambla el cliente del servicio de Pagos cuando el destino es grpc */
 @Configuration(proxyBeanMethods = false)
 @Conditional(CondicionDePagosPorGrpc.class)
-@EnableConfigurationProperties(PropiedadesDePagosRemoto.class)
+@EnableConfigurationProperties({PropiedadesDePagosRemoto.class, PropiedadesDeResiliencia.class})
 public class ConfiguracionDePagosRemoto {
 
     /** canalDePagos abre el canal hacia el servicio de Pagos; Spring lo cierra al apagar */
@@ -21,11 +27,21 @@ public class ConfiguracionDePagosRemoto {
         return CanalDeCliente.hacia(propiedades.direccion(), propiedades.balanceo());
     }
 
-    /** cobrosParaOrdenes pide, consulta y revierte cobros en Pagos por la red, con el plazo de cada operación */
+    /** proteccionDePagos arma el bulkhead y el circuit breaker de Pagos; Spring la cierra al apagar */
+    @Bean(destroyMethod = "cerrar")
+    ProteccionDeLlamadas proteccionDePagos(PropiedadesDeResiliencia propiedades, CircuitBreakerRegistry circuitos,
+            BulkheadRegistry bulkheads) {
+        return new ProteccionDeLlamadas("pagos", propiedades.pagos(), circuitos, bulkheads,
+                ReversionSinPago.class::isInstance, PagosSinRespuesta::new);
+    }
+
+    /** cobrosParaOrdenes pide, consulta y revierte cobros en Pagos por la red, con plazos y bajo la protección */
     @Bean
     CobrosDePagos cobrosParaOrdenes(@Qualifier("canalDePagos") CanalDeCliente canal,
-            PropiedadesDePagosRemoto propiedades) {
-        return new CobrosEnPagosRemoto(canal.canal(), new CobrosEnPagosRemoto.Plazos(
-                propiedades.plazoCobrar(), propiedades.plazoRevertir(), propiedades.plazoConsultar()));
+            PropiedadesDePagosRemoto propiedades, @Qualifier("proteccionDePagos") ProteccionDeLlamadas proteccion) {
+        return new CobrosEnPagosConResiliencia(new CobrosEnPagosRemoto(canal.canal(),
+                new CobrosEnPagosRemoto.Plazos(
+                        propiedades.plazoCobrar(), propiedades.plazoRevertir(), propiedades.plazoConsultar())),
+                proteccion);
     }
 }
