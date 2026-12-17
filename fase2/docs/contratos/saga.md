@@ -1,6 +1,6 @@
 # Saga de compra con Inventario y Pagos por red (Fase 2)
 
-- **Estado:** en parte hecho. El monolito ya puede llamar a Inventario y a Pagos por red, y cada uno se elige con su propia propiedad (sección 13). Los circuit breakers, los bulkheads, los reintentos y los límites del consumidor siguen siendo diseño.
+- **Estado:** en parte hecho. El monolito ya puede llamar a Inventario y a Pagos por red, y cada uno se elige con su propia propiedad (sección 13). Los reintentos, el límite de llamadas simultáneas y el circuit breaker de cada módulo ya están (sección 14). Los límites del consumidor siguen siendo diseño.
 - **Base:** la Saga orquestada del [ADR-003](../adr/ADR-003-saga-orquestada.md).
 - **Relacionados:** [inventario.md](inventario.md) y [pagos.md](pagos.md).
 
@@ -8,7 +8,7 @@
 
 Órdenes sigue siendo el orquestador, con los mismos nueve estados, las mismas transiciones y la tabla `saga_pasos`. Lo que cambia es que `obtenerVigente`, `confirmar`, `liberar`, `cobrar` y `revertir` pasan por la red: pueden tardar, fallar o quedar sin respuesta aunque se hayan aplicado.
 
-Los límites que todavía no se midieron van marcados como **propuesta**. Los plazos, reintentos y umbrales están en la sección 13 de [inventario.md](inventario.md) y la 6 de [pagos.md](pagos.md), y hay que medirlos.
+Los límites que todavía no se midieron van marcados como **propuesta**. Los plazos, reintentos y umbrales que usa el monolito son los valores por defecto de `application.yml` y están en la sección 14; todavía no se midieron con carga.
 
 ## 2. Estados
 
@@ -80,13 +80,13 @@ Entre que se guarda el rechazo y que Inventario libera, la orden ya se ve `RECHA
 
 **`CrearOrden` sin Inventario.** Responde `UNAVAILABLE` con razón `INVENTARIO_NO_DISPONIBLE`, no `INTERNAL`. El comprador puede reintentar con la misma `reserva_id`: hay una sola orden por reserva. Si la orden ya existía, se devuelve sin llamar a Inventario.
 
-**Circuit breaker de Inventario abierto** (todavía no está en el código; es el diseño):
+**Circuit breaker de Inventario abierto** (detalle en la sección 14):
 
 - `retomarDetenidas` deja para después las órdenes que necesitan Inventario y sigue con las de `PENDIENTE_BOLETO`. Sin esto, las que fallan ocuparían el lote de 50, que se ordena por la última actualización.
-- El consumidor sigue leyendo y guardando estados. No llama a Inventario mientras el circuito está abierto.
+- El consumidor sigue leyendo y guardando estados. No consulta el circuito: llama a Inventario igual, el circuito rechaza la llamada sin enviarla y la orden queda en el estado que ya se guardó.
 - Cuando el circuito pasa a semiabierto, `retomarDetenidas` hace las llamadas de prueba.
 
-Las llamadas a Inventario tienen su propio **bulkhead**, separado del de Pagos.
+Las llamadas a Inventario tienen su propio límite de llamadas simultáneas (bulkhead), separado del de Pagos.
 
 ### Backpressure del consumidor
 
@@ -130,15 +130,15 @@ La orden se queda en `COMPENSANDO`. No pasa a `COMPENSADA`, porque no se sabe si
 
 ### Circuit breaker de Pagos abierto
 
-Todavía no está en el código; es el diseño.
+Detalle en la sección 14.
 
-- `pedirCobros` **no llama**. La orden queda en `PENDIENTE_PAGO`; si Pagos vuelve antes de que venza la reserva se cobra en una pasada siguiente, y si no, pasa a `EXPIRADA` con `ReservaExpirada`.
-- Las órdenes en `COMPENSANDO` esperan en ese estado y `retomarDetenidas` las vuelve a intentar. Ningún reembolso se pierde.
+- `pedirCobros` **no llama**: si Pagos no está disponible no consulta las órdenes, y si deja de estarlo a mitad de la pasada corta ahí. La orden queda en `PENDIENTE_PAGO`; si Pagos vuelve antes de que venza la reserva se cobra en una pasada siguiente, y si no, pasa a `EXPIRADA` con `ReservaExpirada`.
+- Las órdenes en `COMPENSANDO` esperan en ese estado y `retomarDetenidas` las vuelve a intentar cuando Pagos e Inventario están disponibles. Ningún reembolso se pierde.
 - Las reservas, las consultas y `CrearOrden` siguen funcionando.
 
 ### Bulkhead de Pagos
 
-`CobrarOrden`, `ConsultarPago` y `RevertirPago` comparten un límite de llamadas simultáneas por réplica (la propuesta de partida es 10), aparte del de Inventario. Estas llamadas no corren en los hilos que atienden gRPC, así que un Pagos lento no deja sin atención a las compras ni a las consultas.
+`CobrarOrden` y `RevertirPago` comparten un límite de llamadas simultáneas por réplica (10 por defecto), aparte del de Inventario. `ConsultarPago` no tiene uno propio: se hace dentro de la llamada protegida de `CobrarOrden` o de `RevertirPago`. Estas llamadas no corren en los hilos que atienden gRPC: `cobrar` lo llama `pedirCobros`, `revertir` lo llaman `retomarDetenidas` y el consumidor de Kafka (cuando llega un pago tardío o la reserva ya no está vigente), y `ConsultarPago` va dentro de las dos. El servicio gRPC de órdenes (`CrearOrden` y `ConsultarOrden`) no usa el puerto de cobros. Así, un Pagos lento puede demorar esos procesos y al consumidor, pero no deja sin atención a las compras ni a las consultas.
 
 ## 8. Pago tardío y expiración concurrente
 
@@ -175,7 +175,7 @@ A `PENDIENTE_BOLETO` solo se llega cuando `ConfirmarReserva` respondió `CONFIRM
 
 ## 12. Pruebas esperadas
 
-`SagaPorGrpcTest` recorre la Saga con el monolito real, PostgreSQL y dos servidores de prueba por la red: el flujo feliz, Inventario sin respuesta al confirmar, Pagos sin respuesta con pago y sin pago, el rechazo con la liberación pendiente y el pago tardío. Los eventos los entrega llamando al orquestador, sin Kafka.
+`SagaPorGrpcTest` recorre la Saga con el monolito real, PostgreSQL y dos servidores de prueba por la red: el flujo feliz, Inventario sin respuesta al confirmar, Pagos sin respuesta con pago y sin pago, el rechazo con la liberación pendiente, el pago tardío y el circuito de Pagos abierto. Los eventos los entrega llamando al orquestador, sin Kafka.
 
 En [fixtures/saga/](fixtures/saga/) hay datos de ejemplo del flujo feliz, el rechazo, los dos timeouts, el pago tardío y el evento duplicado. El reinicio, Inventario caído y el circuito de Pagos abierto no tienen fixture: se prueban deteniendo procesos.
 
@@ -209,8 +209,75 @@ Con `grpc`, el monolito no migra ni usa el esquema de ese módulo, no publica su
 
 Por eso el cambio se hace solo cuando no hay compras en curso: ninguna orden en `PENDIENTE_PAGO` ni en un estado intermedio, y ningún pago tardío esperando. Volver de `grpc` a `en-proceso` tiene el problema contrario si el servicio ya recibió pagos.
 
-## 14. Por confirmar
+## 14. Cuando Pagos o Inventario no responden
 
-- Qué biblioteca se usa para el circuit breaker y el bulkhead.
-- Los plazos, reintentos, umbrales y límites de los dos circuit breakers y bulkheads.
+Esto aplica con el destino `grpc`. Con `en-proceso` no hay red, así que no hay protección ni métricas de resiliencia.
+
+### Qué se protege y con qué
+
+Cada llamada a Pagos o a Inventario pasa, de afuera hacia adentro, por tres capas y después llega a gRPC:
+
+1. **Reintento.** Si Pagos o Inventario no dieron un resultado, se vuelve a intentar.
+2. **Límite de llamadas simultáneas** (bulkhead). Deja pasar 10 llamadas a la vez por servicio y no espera: la que sobra se rechaza al instante.
+3. **Circuit breaker.** Si está abierto, rechaza la llamada sin enviarla.
+4. La llamada gRPC, con su plazo.
+
+Cada intento vuelve a pasar por el límite y por el circuito. Pagos e Inventario tienen cada uno el suyo, así que lo que le pase a uno no frena al otro.
+
+| Operación | Módulo | Plazo por intento | Peor caso con reintento |
+|---|---|---|---|
+| `CobrarOrden` | Pagos | 2 s, más 1 s de `ConsultarPago` si no responde | 6.3 s |
+| `RevertirPago` | Pagos | 2 s, más 1 s de `ConsultarPago` si no responde | 6.3 s |
+| `ObtenerReservaVigente` | Inventario | 1 s | 2.3 s |
+| `ConfirmarReserva` | Inventario | 2 s | 4.3 s |
+| `LiberarReserva` | Inventario | 2 s | 4.3 s |
+
+Los valores por defecto son los mismos para los dos módulos (`ticketera.resiliencia.pagos.*` y `ticketera.resiliencia.inventario.*`, o la variable `TICKETERA_RESILIENCIA_<PAGOS|INVENTARIO>_<NOMBRE>`):
+
+| Qué | Valor |
+|---|---|
+| Intentos | 2 en total |
+| Espera entre intentos | 200 ms, con factor 2 y variación de 50 %: queda entre 100 y 300 ms |
+| Llamadas simultáneas | 10, sin espera |
+| Ventana del circuito | las últimas 20 llamadas, y no decide antes de tener 10 |
+| El circuito se abre | con 50 % de fallas o con 50 % de llamadas de más de 1 s |
+| Abierto | 10 s; después pasa solo a semiabierto y deja pasar 3 llamadas de prueba |
+
+El peor caso son los dos intentos con su plazo completo más la espera más larga entre ellos (300 ms). Lo que Inventario responde como resultado de negocio (`ARGUMENTO_INVALIDO`, `NO_ENCONTRADO`, `RESERVA_NO_VIGENTE`, `TRANSICION_INVALIDA`) y `ReversionSinPago` de Pagos no se reintentan y no cuentan como falla del circuito. Se reintenta solo cuando el cliente lanzó `PagosSinRespuesta` o `InventarioSinRespuesta`, y no cuando el código es `RESOURCE_EXHAUSTED`: un servicio saturado no mejora si se le insiste.
+
+### Qué ve la Saga
+
+Con el circuito abierto o el límite lleno, el cliente lanza `PagosSinRespuesta` o `InventarioSinRespuesta` sin llamar al servicio, con código `UNAVAILABLE` (circuito) o `RESOURCE_EXHAUSTED` (límite). Es la misma excepción que cuando se acaba el plazo, así que la Saga la trata igual: la orden se queda en el estado que ya tenía guardado y nada se pierde. El consumidor confirma el evento (sección 4) y la orden se retoma en una pasada posterior de `pedirCobros` o de `retomarDetenidas`, cuando el circuito deja pasar llamadas otra vez.
+
+### `disponible()`
+
+Los puertos `CobrosDePagos` y `ReservasDeInventario` tienen un método `disponible()`. Con el circuito abierto devuelve `false`; cerrado o semiabierto devuelve `true`. Con el destino `en-proceso` siempre es `true`, porque no hay red. Solo lo consultan `pedirCobros` y `retomarDetenidas`, a través del orquestador; el consumidor no lo usa.
+
+- **`pedirCobros`**: con Pagos no disponible se omite entera y ni siquiera consulta las órdenes. Si Pagos deja de estar disponible a mitad de la pasada, corta en esa orden. Si una orden no obtiene respuesta pero el circuito sigue cerrado, sigue con la siguiente: una falla aislada no detiene el lote.
+- **`retomarDetenidas`**: pide a la base solo las órdenes que puede avanzar con lo que está disponible. El filtro va en la consulta (`estado IN (...)`) y no después, porque el lote de 50 se ordena por última actualización y las órdenes que hoy no se pueden atender lo llenarían. Si Inventario no está disponible, tampoco reintenta las liberaciones pendientes.
+
+| Pagos | Inventario | Estados que se atienden |
+|---|---|---|
+| disponible | disponible | `PAGO_APROBADO`, `CONFIRMANDO_ASIENTO`, `PENDIENTE_BOLETO`, `COMPENSANDO` |
+| no disponible | disponible | `PAGO_APROBADO`, `CONFIRMANDO_ASIENTO`, `PENDIENTE_BOLETO` |
+| disponible | no disponible | `PENDIENTE_BOLETO` |
+| no disponible | no disponible | `PENDIENTE_BOLETO` |
+
+`PAGO_APROBADO` y `CONFIRMANDO_ASIENTO` necesitan a Inventario. `COMPENSANDO` necesita a los dos, porque revierte el pago y libera el asiento. `PENDIENTE_BOLETO` no necesita a ninguno de los dos. Con Pagos caído sigue atendiéndose `CONFIRMANDO_ASIENTO`, porque confirmar solo necesita a Inventario. Si `ConfirmarReserva` responde `NO_VIGENTE`, la orden se guarda como `COMPENSANDO` y, en la misma llamada, el orquestador intenta revertir el pago. Con Pagos caído ese intento se rechaza sin salir a la red, la orden se queda en `COMPENSANDO` y no se pierde nada: `retomarDetenidas` la vuelve a tomar cuando Pagos e Inventario están disponibles.
+
+### Qué se registra
+
+- **WARN**, uno por llamada que falló, escrito al terminar los intentos y sin traza. Lleva `servicio`, `operacion`, `codigo`, `intentos` (los que llegaron al servicio) y `circuito`. Sale cuando la falla fue real, es decir, cuando Pagos o Inventario no respondieron y se agotaron los intentos. También sale, una sola vez, si un intento falló de verdad y el siguiente se rechazó porque el circuito se abrió o el límite se llenó: lleva el código y los intentos de la falla real. Un rechazo local sin una falla real antes en la misma llamada (el circuito ya estaba abierto, o el límite ya estaba lleno) no escribe ningún WARN; con el límite lleno solo sube el contador de rechazos (ver Métricas, más abajo). Un resultado de negocio tampoco escribe nada. Además, cuando el circuito se abre se escribe un WARN (`Cambió el estado del circuito`), y los otros cambios de estado salen como INFO.
+- **DEBUG**, una sola vez por pasada, cuando `pedirCobros` o `retomarDetenidas` omiten o recortan lo que hacen porque un circuito está abierto.
+- **ERROR**, solo para fallas inesperadas: cualquier excepción que no sea `PagosSinRespuesta` ni `InventarioSinRespuesta` sale con su traza y `resultado=REINTENTO`. Por eso `ReversionSinPago` sigue escribiendo su ERROR en cada pasada (sección 7), junto con `LIBERACION_ABANDONADA` (sección 5).
+
+`CrearOrden` con Inventario sin respuesta sigue respondiendo `UNAVAILABLE` con razón `INVENTARIO_NO_DISPONIBLE` (sección 6) y no escribe un registro propio. Lo que queda en el registro depende del caso: si Inventario falló de verdad y se agotaron los intentos, el WARN de la llamada; si el primer intento falló y el siguiente se rechazó por el circuito o el límite, ese mismo WARN, con el código de la falla real; y si el circuito ya estaba abierto o el límite ya estaba lleno, ningún WARN en esa llamada (el circuito dejó el suyo cuando se abrió, y el límite lleno solo cuenta en el contador).
+
+### Métricas
+
+Las series salen por el puerto 8081, en `/actuator/prometheus`. Son las de Resilience4j (estado y tasa de fallas del circuito, llamadas no permitidas, llamadas con reintento, cupos del límite) y un contador propio de las llamadas que rechazó el límite (`ticketera_resiliencia_bulkhead_rechazos_total`). Todas llevan la etiqueta `name` con el valor `pagos` o `inventario`. Con un destino en el mismo proceso no aparece ninguna serie de ese módulo.
+
+## 15. Por confirmar
+
+- Los plazos, reintentos, umbrales y límites de los dos circuit breakers y bulkheads, con una prueba de carga (los de la sección 14 son los valores por defecto).
 - El máximo de mensajes por lectura, la concurrencia y el tamaño de la cola del consumidor.
