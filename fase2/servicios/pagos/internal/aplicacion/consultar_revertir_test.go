@@ -31,6 +31,10 @@ func TestRevierteUnPagoAprobadoYRepetirloNoCambiaNada(t *testing.T) {
 		if r.Resultado != Revertido || !r.HayPago || r.Pago.Estado != dominio.Revertido {
 			t.Fatalf("intento %d: %+v; se esperaba REVERTIDO con el pago revertido", intento, r)
 		}
+		// Solo la primera llamada cambió el pago; las métricas cuentan reversiones, no llamadas repetidas
+		if r.Aplicada != (intento == 1) {
+			t.Fatalf("intento %d: Aplicada=%v", intento, r.Aplicada)
+		}
 	}
 	if n := len(almacen.eventos()); n != 1 {
 		t.Fatalf("%d eventos; revertir no registra eventos", n)
