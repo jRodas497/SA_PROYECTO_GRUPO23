@@ -1,4 +1,4 @@
-# Imagen del monolito; el contexto de construcción es la carpeta fase1
+# Imagen del monolito; el contexto de construcción es la carpeta fase2
 
 # Compilación de todos los módulos con el wrapper de Maven y extracción del jar en capas
 FROM eclipse-temurin:21-jdk AS compilacion

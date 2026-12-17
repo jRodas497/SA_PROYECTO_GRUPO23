@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import ticketera.inventario.adaptador.grpc.ServicioDeInventario;
 import ticketera.inventario.adaptador.grpc.ServicioDeInventarioInterno;
 import ticketera.inventario.adaptador.persistencia.AsientosJdbc;
+import ticketera.inventario.adaptador.persistencia.ConteoDeAsientosJdbc;
 import ticketera.inventario.adaptador.persistencia.OutboxJdbc;
 import ticketera.inventario.adaptador.persistencia.ReservasJdbc;
 import ticketera.inventario.adaptador.persistencia.TransaccionesJdbc;
@@ -25,6 +26,7 @@ import ticketera.inventario.aplicacion.ExpirarReservas;
 import ticketera.inventario.aplicacion.GestionReservas;
 import ticketera.inventario.aplicacion.InicializarAsientos;
 import ticketera.inventario.aplicacion.ReservarAsiento;
+import ticketera.inventario.aplicacion.puertos.ConteoDeAsientos;
 import ticketera.inventario.aplicacion.puertos.PublicadorEventos;
 import ticketera.inventario.aplicacion.puertos.RepositorioAsientos;
 import ticketera.inventario.aplicacion.puertos.RepositorioReservas;
@@ -34,6 +36,7 @@ import ticketera.plataforma.observabilidad.AsientosConMetricas;
 import ticketera.plataforma.observabilidad.Correlacion;
 import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
 import ticketera.plataforma.observabilidad.InterceptorDeMetricas;
+import ticketera.plataforma.observabilidad.MetricasDeAsientos;
 import ticketera.plataforma.resiliencia.InterceptorDeLimite;
 
 /** ConfiguracionDeInventario ensambla los casos de uso de Inventario con su persistencia en PostgreSQL */
@@ -51,6 +54,19 @@ public class ConfiguracionDeInventario {
     @Bean
     RepositorioAsientos asientosDeInventario(JdbcClient jdbc, MeterRegistry registro) {
         return new AsientosConMetricas(new AsientosJdbc(jdbc), registro);
+    }
+
+    /** conteoDeAsientos crea la lectura agrupada de asientos disponibles y reservados por evento */
+    @Bean
+    ConteoDeAsientos conteoDeAsientos(JdbcClient jdbc) {
+        return new ConteoDeAsientosJdbc(jdbc);
+    }
+
+    /** metricasDeAsientos publica los asientos disponibles y reservados por evento con una caché de vigencia corta */
+    @Bean
+    MetricasDeAsientos metricasDeAsientos(ConteoDeAsientos conteo, MeterRegistry registro,
+            @Value("${ticketera.inventario.metricas.asientos.vigencia}") Duration vigencia) {
+        return new MetricasDeAsientos(conteo, registro, RELOJ, vigencia);
     }
 
     /** reservasDeInventario crea la persistencia de las reservas */
