@@ -82,9 +82,10 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
     }
 
     @Override
-    public synchronized List<Orden> sinCobroSolicitado(int limite) {
+    public synchronized List<Orden> sinCobroSolicitado(Instant ahora, int limite) {
         return porId.values().stream()
                 .filter(o -> o.estado() == EstadoOrden.PENDIENTE_PAGO && !conCobroSolicitado.contains(o.ordenId()))
+                .filter(o -> o.reservaExpiraEn().isAfter(ahora))
                 .sorted(Comparator.comparing(Orden::creadaEn))
                 .limit(limite)
                 .toList();

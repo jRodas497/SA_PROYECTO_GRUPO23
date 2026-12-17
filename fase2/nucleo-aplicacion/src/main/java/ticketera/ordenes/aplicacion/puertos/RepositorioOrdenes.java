@@ -32,8 +32,12 @@ public interface RepositorioOrdenes {
     /** Anota que el cobro ya se pidió, para que la tarea de cobros no lo vuelva a pedir. */
     void marcarCobroSolicitado(UUID ordenId, Instant ahora);
 
-    /** Órdenes PENDIENTE_PAGO cuyo cobro todavía no se pidió, las más antiguas primero. */
-    List<Orden> sinCobroSolicitado(int limite);
+    /**
+     * sinCobroSolicitado devuelve las órdenes PENDIENTE_PAGO cuyo cobro todavía no se pidió y cuya reserva sigue
+     * vigente en {@code ahora}, las más antiguas primero; el vencimiento se filtra en la consulta para que las
+     * vencidas, que son las más antiguas, no ocupen el lote
+     */
+    List<Orden> sinCobroSolicitado(Instant ahora, int limite);
 
     /** Órdenes en un paso intermedio de la Saga que no cambian desde antes de {@code sinCambiosDesde}. */
     List<Orden> detenidas(Instant sinCambiosDesde, int limite);

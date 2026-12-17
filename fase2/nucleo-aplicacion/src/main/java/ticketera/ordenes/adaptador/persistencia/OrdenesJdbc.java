@@ -99,10 +99,12 @@ public class OrdenesJdbc implements RepositorioOrdenes {
     }
 
     @Override
-    public List<Orden> sinCobroSolicitado(int limite) {
+    public List<Orden> sinCobroSolicitado(Instant ahora, int limite) {
         return jdbc.sql("SELECT " + COLUMNAS + " FROM ordenes.ordenes"
-                        + " WHERE estado = 'PENDIENTE_PAGO' AND cobro_solicitado_en IS NULL ORDER BY creada_en LIMIT ?")
-                .param(limite).query(OrdenesJdbc::leer).list();
+                        + " WHERE estado = 'PENDIENTE_PAGO' AND cobro_solicitado_en IS NULL"
+                        + " AND reserva_expira_en > :ahora"
+                        + " ORDER BY creada_en LIMIT :limite")
+                .param("ahora", utc(ahora)).param("limite", limite).query(OrdenesJdbc::leer).list();
     }
 
     @Override

@@ -47,6 +47,14 @@ class OrquestadorDeCompraTest {
         return orden;
     }
 
+    /** ordenConReservaHasta guarda una orden nueva cuya reserva vence en el instante indicado */
+    private Orden ordenConReservaHasta(Instant vence) {
+        Orden orden = Orden.nueva(UUID.randomUUID(), UUID.randomUUID(), "comprador-1", "clave-1", "evento-1",
+                "A-1-1", new Dinero("GTQ", 80_000), vence, AHORA.minusSeconds(600));
+        ordenes.insertarSiNoExiste(orden);
+        return orden;
+    }
+
     private EstadoOrden estado(Orden orden) {
         return ordenes.buscar(orden.ordenId()).orElseThrow().estado();
     }
@@ -61,6 +69,22 @@ class OrquestadorDeCompraTest {
         assertEquals(List.of(orden.ordenId()), pagos.cobradas);
         assertEquals(List.of(), saga.pendientesDeCobro(10), "el cobro ya pedido no se vuelve a pedir");
         assertEquals(EstadoOrden.PENDIENTE_PAGO, estado(orden), "la respuesta llega después, como evento");
+    }
+
+    /** unaOrdenConLaReservaVencidaNoSeCobra verifica que la reserva vencida o por vencer ahora no se pide a Pagos */
+    @Test
+    void unaOrdenConLaReservaVencidaNoSeCobra() {
+        Orden vigente = ordenNueva();
+        Orden vencida = ordenConReservaHasta(AHORA.minusSeconds(1));
+        Orden venceAhora = ordenConReservaHasta(AHORA);
+
+        List<Orden> pendientes = saga.pendientesDeCobro(10);
+
+        assertEquals(List.of(vigente), pendientes);
+        pendientes.forEach(saga::solicitarCobro);
+        assertEquals(List.of(vigente.ordenId()), pagos.cobradas);
+        assertEquals(EstadoOrden.PENDIENTE_PAGO, estado(vencida), "espera el evento de expiración");
+        assertEquals(EstadoOrden.PENDIENTE_PAGO, estado(venceAhora), "espera el evento de expiración");
     }
 
     @Test

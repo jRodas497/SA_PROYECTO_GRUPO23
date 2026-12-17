@@ -61,9 +61,9 @@ public class OrquestadorDeCompra {
         return ordenes.correlacion(ordenId);
     }
 
-    /** Órdenes nuevas cuyo cobro todavía no se pidió. */
+    /** pendientesDeCobro devuelve las órdenes nuevas con la reserva vigente cuyo cobro todavía no se pidió */
     public List<Orden> pendientesDeCobro(int limite) {
-        return ordenes.sinCobroSolicitado(limite);
+        return ordenes.sinCobroSolicitado(reloj.instant(), limite);
     }
 
     /** Primer paso: pide el cobro. El resultado llega después como PagoAprobado o PagoRechazado. */

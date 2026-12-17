@@ -118,11 +118,11 @@ class PasosDeSagaJdbcTest {
     void lasOrdenesSinCobroPedidoSalenHastaQueSeAnotaElCobro() {
         Orden orden = guardada(AHORA.minusSeconds(3600));
 
-        assertTrue(ids(ordenes.sinCobroSolicitado(1000)).contains(orden.ordenId()));
+        assertTrue(ids(ordenes.sinCobroSolicitado(AHORA.minusSeconds(3600), 1000)).contains(orden.ordenId()));
 
         ordenes.marcarCobroSolicitado(orden.ordenId(), AHORA);
 
-        assertFalse(ids(ordenes.sinCobroSolicitado(1000)).contains(orden.ordenId()));
+        assertFalse(ids(ordenes.sinCobroSolicitado(AHORA.minusSeconds(3600), 1000)).contains(orden.ordenId()));
         assertEquals(AHORA, jdbc.sql("SELECT cobro_solicitado_en FROM ordenes.ordenes WHERE orden_id = ?")
                 .param(orden.ordenId()).query(java.time.OffsetDateTime.class).single().toInstant());
     }
@@ -161,6 +161,26 @@ class PasosDeSagaJdbcTest {
 
         assertEquals(java.util.Optional.of("correlacion-saga"), ordenes.correlacion(orden.ordenId()));
         assertEquals(java.util.Optional.empty(), new OrdenesJdbc(jdbc).correlacion(UUID.randomUUID()));
+    }
+
+    /** unaReservaVencidaNoSalePorCobrarNiOcupaElLote verifica que el vencimiento se filtra en la consulta */
+    @Test
+    void unaReservaVencidaNoSalePorCobrarNiOcupaElLote() {
+        Instant origen = Instant.parse("2001-01-01T00:00:00Z");
+        Orden vencida = guardada(origen);
+        Orden justoAhora = guardada(origen.plusSeconds(5));
+        Orden vigente = guardada(origen.plusSeconds(10));
+        Instant ahora = origen.plusSeconds(605);
+        assertEquals(ahora, justoAhora.reservaExpiraEn(), "vence exactamente ahora");
+
+        List<UUID> primeraDelLote = ids(ordenes.sinCobroSolicitado(ahora, 1));
+        List<UUID> todas = ids(ordenes.sinCobroSolicitado(ahora, 1000));
+
+        assertEquals(List.of(vigente.ordenId()), primeraDelLote,
+                "las vencidas, que son las más antiguas, no ocupan el lote");
+        assertFalse(todas.contains(vencida.ordenId()));
+        assertFalse(todas.contains(justoAhora.ordenId()), "una reserva que vence ahora ya no se cobra");
+        assertTrue(todas.contains(vigente.ordenId()));
     }
 
     /** laBanderaDeLiberacionSeEnciendeEnLaMismaSentenciaQuePasaARechazada verifica la bandera en cada transición */
