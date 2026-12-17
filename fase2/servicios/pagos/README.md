@@ -24,6 +24,7 @@ monolito ──gRPC──> servidor ──> casos de uso ──> PostgreSQL (pag
 | `internal/servidor` | gRPC: errores, correlación, salud, límite y pasarela simulada |
 | `internal/relay`, `internal/kafka` | Publicación de la Outbox en Avro |
 | `internal/arranque`, `internal/configuracion`, `internal/metricas` | Ciclo de vida, variables y Prometheus |
+| `corte` | Scripts para pasar los pagos del monolito a esta base, con su [procedimiento](corte/README.md) |
 | `gen/ticketerav1` | Código generado; se regenera con `go generate ./...` |
 
 ## Variables
@@ -82,7 +83,7 @@ go test -race ./...    # con Docker: PostgreSQL, Kafka y Schema Registry reales
 go test -short ./...   # sin Docker
 ```
 
-- `PAGOS_BD_PRUEBA=<url>` hace que las pruebas de PostgreSQL usen esa base, para un agente de Jenkins sin Docker. En ese caso se omite la prueba de punta a punta.
+- `PAGOS_BD_PRUEBA=<url>` hace que las pruebas de PostgreSQL usen esa base, para un agente de Jenkins sin Docker. En ese caso se omiten la prueba de punta a punta y la del corte.
 - La prueba de punta a punta (`internal/arranque`) crea la base, los tópicos y los esquemas con los scripts de `infra/`, corta la red con la base y con Kafka, y lee los mensajes con el consumidor de Confluent en Java.
 
 ## Si algo falla
