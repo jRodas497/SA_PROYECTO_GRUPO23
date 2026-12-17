@@ -102,7 +102,7 @@ Del lado del servicio: hasta 64 llamadas simultáneas por réplica y un pool de 
 - Base propia `pagos` con las tablas `pagos.pagos` y `pagos.outbox`, con las mismas columnas que la migración `V1__esquema_pagos.sql` de la Fase 1. Así la migración copia filas sin transformarlas y conserva los ids.
 - Si es una instancia PostgreSQL propia o una base aparte dentro de una instancia compartida, con usuario y contraseña exclusivos, depende de INC-04 y de Plataforma (T19).
 - Las migraciones se aplican al arrancar, con un candado de PostgreSQL (*advisory lock*) para que dos réplicas no migren a la vez.
-- La migración de datos y el corte con un solo escritor se documentan en T11: pausa breve de cobros en el monolito, copia con conteos, cambio del adaptador y `REVOKE` de los permisos del monolito sobre el esquema `pagos`.
+- La copia de los datos y el corte con un solo escritor están en [`servicios/pagos/corte`](../../servicios/pagos/corte/README.md). La venta sigue durante el corte: los cobros esperan unos segundos y la Saga los vuelve a pedir.
 
 ## 9. Pasarela simulada y fallas
 
@@ -126,8 +126,9 @@ En el clúster se cambian con `helm upgrade --set` o editando el ConfigMap y rei
 | Salud | `grpc.health.v1.Health`: el servicio `""` responde mientras el proceso vive, y `ticketera.v1.PagosService` solo cuando la base responde |
 | Probes | *startup* y *liveness* con `grpc: {port: 9090}` (servicio `""`); *readiness* con `grpc: {port: 9090, service: ticketera.v1.PagosService}`. Si se cae la base, el pod sale de los endpoints pero no se reinicia |
 | Imagen | Binario estático en `gcr.io/distroless/static-debian12:nonroot` (usuario 65532), con tag igual al SHA del commit |
-| Recursos | requests 50m CPU y 64Mi; limits 500m y 128Mi (a medir) |
+| Recursos | requests 50m CPU y 64Mi; limits 500m y 128Mi. Medido en local con una réplica y esos límites: a 100 cobros por segundo, p95 de 3 ms y unos 80m de CPU; saturada, unos 1400 por segundo. La memoria no pasó de 20 MiB |
 | Conexiones gRPC | El servidor pide renovarlas cada 30 s, sin cortar llamadas. Así un cliente con `round_robin` sobre `pagos-pods` vuelve a consultar el DNS y descubre las réplicas nuevas del HPA |
+| Actualizaciones | Un pod nuevo lleva 30 s listo antes de retirar uno viejo (`segundosListo`). Sin esa espera, las dos réplicas cambiaban en 12 s y un cliente con `round_robin` fallaba unos 5 s, hasta volver a consultar el DNS. Con ella, un despliegue y un rollback con Helm a 100 cobros por segundo terminaron sin fallas |
 | Kafka caído | No afecta a la *readiness*: se sigue cobrando y los eventos esperan en la Outbox |
 | Réplicas | 2, con PodDisruptionBudget `minAvailable: 1` y antiafinidad preferida por nodo |
 

@@ -99,6 +99,7 @@ La antiafinidad es preferida y no obligatoria a propósito: con dos workers, una
 | `secretos` | Variables tomadas de un Secret: `{variable, secreto, clave}` |
 | `puertosAdicionales` | Otro puerto gRPC con sus propios orígenes en la NetworkPolicy (Inventario: `grpc-interno` 9091, solo el monolito) |
 | `trabajos` | Jobs con la misma imagen como hooks de Helm (Inventario: `migrar` en `pre-install,pre-upgrade` y `sembrar`, apagado, en `post-install,post-upgrade`) |
+| `segundosListo` | Opcional. Segundos que un pod nuevo lleva listo antes de retirar uno viejo (`minReadySeconds`). Pagos usa 30: sus clientes consultan el DNS del Service headless cada 30 s y, sin la espera, se quedaban solo con direcciones de pods retirados |
 | `replicas` | Con `autoescalado.habilitado=false`, `replicas: 0` deja el servicio instalado sin réplicas (antes de su corte) |
 
 **Lo que existe antes de instalar un chart.** La base del servicio, su esquema y su usuario los crea `infra/datos/postgres/crear-bases.sh`; el Secret `<servicio>-bd`, `infra/secretos/crear-secretos.sh`; y el ConfigMap `plataforma-direcciones`, `infra/k8s/direcciones.sh`. Todo eso se crea en la instalación de la plataforma, así que un hook `pre-install` (por ejemplo `migrar` de Inventario) ya los encuentra. Esto responde el [CONFIRMAR] de la sección 10 del contrato de Inventario.
@@ -222,4 +223,4 @@ Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base
 | P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
 | P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
 | P-8 | Dockerfile e imagen de Inventario. El chart corre la imagen con los argumentos `migrar` y `sembrar`, así que el `ENTRYPOINT` debe ser `java -jar` y no fijar argumentos | Aplicación |
-| P-9 | Pagos todavía no tiene servidor gRPC, `main`, salud, métricas en 8081 ni Dockerfile, y su Outbox no publica a Kafka; el chart `pagos` no se puede instalar hasta entonces | Operación (T10, T11) |
+| P-9 | Resuelto: Pagos tiene servidor gRPC, salud, métricas, relay a Kafka y Dockerfile, y su chart se instaló en un clúster local. Falta publicar la imagen (P-2) | Operación (T12) |
