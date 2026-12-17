@@ -45,23 +45,30 @@ func NuevoAlmacen(pool *pgxpool.Pool) *Almacen {
 }
 
 func (a *Almacen) BuscarPorOrden(ctx context.Context, ordenID uuid.UUID) (dominio.Pago, bool, error) {
-	return buscarPorOrden(ctx, a.pool, ordenID)
+	pago, hay, err := buscarPorOrden(ctx, a.pool, ordenID)
+	return pago, hay, traducir(err)
 }
 
 func (a *Almacen) PendientesPorAprobar(ctx context.Context, ahora time.Time, limite int) ([]dominio.Pago, error) {
 	filas, err := a.pool.Query(ctx, "SELECT "+columnas+` FROM pagos.pagos
 		WHERE estado = 'PENDIENTE' AND aprobar_en <= $1 ORDER BY aprobar_en LIMIT $2`, ahora, limite)
 	if err != nil {
-		return nil, err
+		return nil, traducir(err)
 	}
-	return pgx.CollectRows(filas, func(f pgx.CollectableRow) (dominio.Pago, error) { return leer(f) })
+	pagos, err := pgx.CollectRows(filas, func(f pgx.CollectableRow) (dominio.Pago, error) { return leer(f) })
+	return pagos, traducir(err)
 }
 
 // Transaccion ejecuta el trabajo con BEGIN/COMMIT; si el trabajo devuelve error, hace ROLLBACK.
 func (a *Almacen) Transaccion(ctx context.Context, trabajo func(aplicacion.Unidad) error) error {
-	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+	return traducir(pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		return trabajo(unidad{db: tx})
-	})
+	}))
+}
+
+// Ping comprueba que la base responde; lo usa la salud del servicio (readiness).
+func (a *Almacen) Ping(ctx context.Context) error {
+	return traducir(a.pool.Ping(ctx))
 }
 
 // unidad son las operaciones dentro de una transacción.

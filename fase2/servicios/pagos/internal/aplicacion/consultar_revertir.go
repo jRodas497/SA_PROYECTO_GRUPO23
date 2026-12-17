@@ -46,6 +46,8 @@ type Reversion struct {
 	Resultado ResultadoReversion
 	Pago      dominio.Pago
 	HayPago   bool
+	// Aplicada es true solo si esta llamada cambió el pago; una repetición responde REVERTIDO con Aplicada=false.
+	Aplicada bool
 }
 
 // RevertirPago es la compensación del orquestador: revierte el pago aprobado de una orden cuya reserva ya venció.
@@ -74,7 +76,7 @@ func (r *RevertirPago) Ejecutar(ctx context.Context, ordenID uuid.UUID) (Reversi
 		if err != nil {
 			return err
 		}
-		resultado = Reversion{Resultado: SinPagoAprobado, Pago: pago, HayPago: hay}
+		resultado = Reversion{Resultado: SinPagoAprobado, Pago: pago, HayPago: hay, Aplicada: revertido}
 		if revertido || (hay && pago.Estado == dominio.Revertido) {
 			resultado.Resultado = Revertido
 		}
