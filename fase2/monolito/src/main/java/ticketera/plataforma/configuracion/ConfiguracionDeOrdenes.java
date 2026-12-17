@@ -1,8 +1,10 @@
 package ticketera.plataforma.configuracion;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -46,6 +48,7 @@ import ticketera.plataforma.outbox.PropiedadesDeEventos;
  * el mismo nombre.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(PropiedadesDelConsumidorDeLaSaga.class)
 public class ConfiguracionDeOrdenes {
 
     /** RELOJ es el reloj de todos los casos de uso de Órdenes, en UTC */
@@ -121,10 +124,10 @@ public class ConfiguracionDeOrdenes {
 
     /** consumidorDeLaSaga escucha pago-aprobado, pago-rechazado y reserva-expirada mientras vive la aplicación */
     @Bean(initMethod = "iniciar", destroyMethod = "detener")
-    ConsumidorDeLaSaga consumidorDeLaSaga(PropiedadesDeEventos propiedades, OrquestadorDeCompra saga,
-            ConsumidorIdempotente idempotente) {
+    ConsumidorDeLaSaga consumidorDeLaSaga(PropiedadesDeEventos propiedades, PropiedadesDelConsumidorDeLaSaga consumidor,
+            MeterRegistry registro, OrquestadorDeCompra saga, ConsumidorIdempotente idempotente) {
         EventosDeLaSaga eventos = EventosDeLaSaga.de(saga);
-        return ConsumidorDeLaSaga.conectadoA(propiedades,
+        return ConsumidorDeLaSaga.conectadoA(propiedades, consumidor, registro,
                 (topico, valor) -> eventos.atender(topico, valor).map(EstadoOrden::name).orElse("SIN_ORDEN"),
                 idempotente::procesar);
     }

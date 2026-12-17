@@ -29,7 +29,7 @@ import ticketera.v1.ReservarAsientoResponse;
 /** ServicioDeInventario atiende las llamadas gRPC de Inventario con sus casos de uso y traduce sus errores al contrato */
 public class ServicioDeInventario extends InventarioServiceGrpc.InventarioServiceImplBase {
 
-    /** LOG registra las fallas inesperadas con su causa, que nunca viaja al cliente */
+    /** LOG registra las fallas inesperadas con su causa, que nunca viaja al cliente, y en DEBUG el pool agotado */
     private static final Logger LOG = LoggerFactory.getLogger(ServicioDeInventario.class);
 
     private final ConsultarDisponibilidad consultarDisponibilidad;
@@ -81,14 +81,27 @@ public class ServicioDeInventario extends InventarioServiceGrpc.InventarioServic
             respuesta.onError(contrato);
             return;
         } catch (RuntimeException inesperada) {
-            LOG.error("Falló {}", metodo, inesperada);
-            respuesta.onError(FallasDeBaseDeDatos.esBaseNoDisponible(inesperada)
-                    ? ErroresGrpc.baseNoDisponible()
-                    : ErroresGrpc.errorInterno());
+            if (FallasDeBaseDeDatos.esPoolAgotado(inesperada)) {
+                LOG.debug("{} rechazada porque el pool de conexiones está agotado", metodo);
+            } else {
+                LOG.error("Falló {}", metodo, inesperada);
+            }
+            respuesta.onError(traducirFallaInesperada(inesperada));
             return;
         }
         respuesta.onNext(resultado);
         respuesta.onCompleted();
+    }
+
+    /** traducirFallaInesperada distingue la base caída, el pool sin conexiones libres y cualquier otra falla */
+    private static StatusRuntimeException traducirFallaInesperada(RuntimeException inesperada) {
+        if (FallasDeBaseDeDatos.esBaseNoDisponible(inesperada)) {
+            return ErroresGrpc.baseNoDisponible();
+        }
+        if (FallasDeBaseDeDatos.esPoolAgotado(inesperada)) {
+            return ErroresGrpc.inventarioSaturado();
+        }
+        return ErroresGrpc.errorInterno();
     }
 
     /** traducir aplica la tabla de errores de proto/README.md: el reason es el nombre del motivo del dominio */

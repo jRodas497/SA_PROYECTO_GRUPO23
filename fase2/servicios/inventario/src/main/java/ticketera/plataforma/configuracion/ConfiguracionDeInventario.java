@@ -1,6 +1,8 @@
 package ticketera.plataforma.configuracion;
 
+import io.grpc.BindableService;
 import io.grpc.ServerInterceptors;
+import io.grpc.ServerServiceDefinition;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.InetSocketAddress;
 import java.time.Clock;
@@ -32,6 +34,7 @@ import ticketera.plataforma.observabilidad.AsientosConMetricas;
 import ticketera.plataforma.observabilidad.Correlacion;
 import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
 import ticketera.plataforma.observabilidad.InterceptorDeMetricas;
+import ticketera.plataforma.resiliencia.InterceptorDeLimite;
 
 /** ConfiguracionDeInventario ensambla los casos de uso de Inventario con su persistencia en PostgreSQL */
 @Configuration(proxyBeanMethods = false)
@@ -40,6 +43,9 @@ public class ConfiguracionDeInventario {
 
     /** RELOJ es el reloj de todos los casos de uso de Inventario, en UTC */
     private static final Clock RELOJ = Clock.systemUTC();
+
+    /** NOMBRE_LIMITE_INTERNO es el valor de la etiqueta name en las métricas del límite del puerto interno */
+    static final String NOMBRE_LIMITE_INTERNO = "inventario-interno";
 
     /** asientosDeInventario crea la persistencia de los asientos, que además cuenta los que se venden */
     @Bean
@@ -85,19 +91,27 @@ public class ConfiguracionDeInventario {
         return new ServicioDeInventario(consultarDisponibilidad, reservarAsiento);
     }
 
-    /** servidorInterno publica InventarioInternoService en su propio puerto, sin token y con la correlación y las métricas */
+    /** servidorInterno publica InventarioInternoService en su propio puerto, sin token y con su propio límite */
     @Bean
     ServidorInterno servidorInterno(GestionReservas gestionReservas, InterceptorDeCorrelacion correlacion,
-            InterceptorDeMetricas metricas,
+            InterceptorDeMetricas metricas, MeterRegistry registro,
             @Value("${spring.grpc.server.address}") String direccion,
             @Value("${ticketera.inventario.interno.puerto}") int puerto,
-            @Value("${ticketera.inventario.interno.espera-apagado}") Duration esperaDeApagado) {
+            @Value("${ticketera.inventario.interno.espera-apagado}") Duration esperaDeApagado,
+            @Value("${ticketera.inventario.limite.interno.concurrentes}") int limite) {
         InetSocketAddress escucha = "*".equals(direccion)
                 ? new InetSocketAddress(puerto)
                 : new InetSocketAddress(direccion, puerto);
+        InterceptorDeLimite limiteInterno = new InterceptorDeLimite(limite, registro, NOMBRE_LIMITE_INTERNO);
         return new ServidorInterno(escucha,
-                ServerInterceptors.intercept(new ServicioDeInventarioInterno(gestionReservas), correlacion, metricas),
+                cadenaInterna(new ServicioDeInventarioInterno(gestionReservas), limiteInterno, correlacion, metricas),
                 esperaDeApagado);
+    }
+
+    /** cadenaInterna arma el servicio con las métricas afuera, luego la correlación y el límite pegado al servicio */
+    static ServerServiceDefinition cadenaInterna(BindableService servicio, InterceptorDeLimite limite,
+            InterceptorDeCorrelacion correlacion, InterceptorDeMetricas metricas) {
+        return ServerInterceptors.intercept(servicio, limite, correlacion, metricas);
     }
 
     /** expirarReservas crea el caso de uso que vence las reservas pasadas de tiempo */

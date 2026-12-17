@@ -76,6 +76,18 @@ ticketera:
       plazo-revertir: ${TICKETERA_PAGOS_GRPC_PLAZO_REVERTIR:2s}
       plazo-consultar: ${TICKETERA_PAGOS_GRPC_PLAZO_CONSULTAR:1s}
 
+  # Consumidor de la Saga: eventos por poll, intervalo máximo entre polls y tiempo de lote antes de cortarlo
+  ordenes:
+    saga:
+      consumidor:
+        max-poll-registros: ${TICKETERA_ORDENES_SAGA_CONSUMIDOR_MAX_POLL_REGISTROS:50}
+        max-poll-intervalo: ${TICKETERA_ORDENES_SAGA_CONSUMIDOR_MAX_POLL_INTERVALO:5m}
+        presupuesto-poll: ${TICKETERA_ORDENES_SAGA_CONSUMIDOR_PRESUPUESTO_POLL:60s}
+
+  # Llamadas simultáneas que atiende cada réplica por el puerto gRPC público; el exceso se rechaza sin esperar
+  entrada:
+    concurrentes: ${TICKETERA_ENTRADA_CONCURRENTES:64}
+
   resiliencia:
     # Reintentos, circuit breaker y bulkhead de las llamadas a Pagos
     pagos:

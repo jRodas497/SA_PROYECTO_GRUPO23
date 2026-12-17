@@ -118,7 +118,7 @@ class MetricasDeLlamadasTest {
         AnnotationAwareOrderComparator.sort(interceptores);
 
         assertEquals(List.of("InterceptorDeMetricas=0", "GrpcExceptionHandlerInterceptor=1",
-                        "InterceptorDeCorrelacion=6", "InterceptorDeSeguridad=11"),
+                        "InterceptorDeCorrelacion=6", "InterceptorDeLimite=8", "InterceptorDeSeguridad=11"),
                 interceptores.stream()
                         .map(cada -> cada.getClass().getSimpleName() + "=" + OrderUtils.getOrder(cada.getClass()))
                         .toList());

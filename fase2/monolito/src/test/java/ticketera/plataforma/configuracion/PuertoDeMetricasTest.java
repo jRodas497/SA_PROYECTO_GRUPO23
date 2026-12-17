@@ -100,7 +100,7 @@ class PuertoDeMetricasTest {
         assertFalse(respuesta.body().contains("grpc_server_seconds"));
         assertFalse(Pattern.compile("[{,]servicio=\"").matcher(respuesta.body()).find());
         assertFalse(respuesta.body().contains("resilience4j_"), "con los dos destinos en proceso no hay circuitos");
-        assertFalse(respuesta.body().contains("ticketera_resiliencia_"));
+        assertFalse(respuesta.body().contains("ticketera_resiliencia_bulkhead"));
     }
 
     /** cualquierOtraRutaResponde404 verifica que no hay otros endpoints ni rutas, y que ninguna pide credenciales */
