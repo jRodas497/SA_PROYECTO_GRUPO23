@@ -148,7 +148,7 @@ Se recomienda el **puerto interno aparte**:
 
 - El puerto público atiende `InventarioService` y la salud, con la validación de JWT de siempre.
 - El puerto interno atiende solo `InventarioInternoService`. Una NetworkPolicy deja entrar únicamente a los pods del monolito, y la fachada no lo publica.
-- El puerto interno también necesita el interceptor de correlación.
+- El puerto interno también necesita el interceptor de correlación y el de métricas (ver Métricas, en la sección 10).
 - En local con Docker Compose no hay NetworkPolicy: el puerto interno no se publica en el equipo.
 
 `ObtenerReservaVigente` recibe `comprador_id` en la petición: Inventario confía en que Órdenes ya validó el token. Esa confianza es la razón para no exponer el puerto.
@@ -259,7 +259,8 @@ Para revisar que no hubo sobreventa están la [auditoría de Inventario](../../s
 | Kafka y Schema Registry | `TICKETERA_EVENTOS_SERVIDORES`, `TICKETERA_EVENTOS_REGISTRO_URL`; los tópicos y esquemas ya existen |
 | Keycloak | `TICKETERA_SEGURIDAD_EMISOR`, `TICKETERA_SEGURIDAD_JWKS_URI`, `TICKETERA_SEGURIDAD_AUDIENCIA` con la misma audiencia del monolito, `ticketera-monolito`; el realm no cambia |
 | Puertos | público 9090 (`SPRING_GRPC_SERVER_PORT`) e interno 9091 (`TICKETERA_INVENTARIO_INTERNO_PUERTO`), sección 4 |
-| Dirección de escucha | `SPRING_GRPC_SERVER_ADDRESS=0.0.0.0`. Por defecto es `127.0.0.1`, y vale para los dos puertos |
+| Métricas | HTTP en el 8081 (`MANAGEMENT_SERVER_PORT`), solo la ruta `/actuator/prometheus`; ver Métricas, más abajo |
+| Dirección de escucha | `SPRING_GRPC_SERVER_ADDRESS=0.0.0.0`. Por defecto es `127.0.0.1`, y vale para los dos puertos de gRPC y para el de las métricas |
 | Salud | servicio de salud gRPC en el puerto público, con los nombres `liveness` (sin dependencias) y `readiness` (con la base) |
 | Réplicas | dos o más, con HPA |
 
@@ -305,10 +306,53 @@ docker build -f servicios/inventario/Dockerfile -t ghcr.io/isaacloarca/ticketera
 | Base | `gcr.io/distroless/java21-debian12:nonroot` fijada por digest, sin shell, `psql` ni `pg_dump` |
 | Usuario | 65532; funciona con la raíz en solo lectura y `/tmp` escribible |
 | `ENTRYPOINT` | `java -jar /app/app.jar`, sin `CMD`: sin argumentos arranca el servicio, con `migrar` o `sembrar` corre ese modo y termina |
+| Puertos | `EXPOSE 9090 9091 8081`: público, interno y métricas |
 | Opciones de la JVM | variable `JAVA_TOOL_OPTIONS`; por defecto `-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError` |
 | Contexto de construcción | solo lo que lista [Dockerfile.dockerignore](../../servicios/inventario/Dockerfile.dockerignore); un módulo nuevo en el pom padre hay que agregarlo ahí |
 
 La construcción usa `RUN --mount`, así que necesita BuildKit.
+
+### Métricas
+
+El servicio y el monolito publican sus métricas en formato Prometheus por HTTP. Los dos usan la misma configuración y los mismos nombres, así que una consulta sirve para los dos.
+
+| Tema | Valor |
+|---|---|
+| Puerto | 8081 (`management.server.port`) |
+| Ruta | `/actuator/prometheus` |
+| Qué responde ese puerto | solo esa ruta; cualquier otra devuelve 404 |
+| Dirección de escucha | la de `SPRING_GRPC_SERVER_ADDRESS`: `127.0.0.1` por defecto y `0.0.0.0` en la imagen del clúster, porque así lo ponen los valores de los charts de Inventario y del monolito |
+
+**Mover el puerto.** Se cambia con `MANAGEMENT_SERVER_PORT`. Sirve cuando el monolito y Inventario corren en la misma máquina, donde los dos querrían el 8081. Pero entonces también chocan en el puerto público de gRPC, que en los dos es el 9090 por defecto: a uno de los dos hay que cambiarle también `SPRING_GRPC_SERVER_PORT`. Por ejemplo, Inventario con `MANAGEMENT_SERVER_PORT=8082` y `SPRING_GRPC_SERVER_PORT=9092`.
+
+**Series propias.**
+
+| Serie | Tipo | Etiquetas |
+|---|---|---|
+| `grpc_server_handled_total` | contador de llamadas terminadas | `grpc_service`, `grpc_method`, `grpc_code` |
+| `grpc_server_handling_seconds` | histograma de duración: `_bucket`, `_count` y `_sum` | `grpc_service`, `grpc_method`, y `le` en `_bucket` |
+| `ticketera_asientos_vendidos_total` | contador de asientos vendidos | ninguna |
+
+- Los buckets de `grpc_server_handling_seconds` son, en segundos, `0.005`, `0.01`, `0.025`, `0.05`, `0.1`, `0.25`, `0.5`, `1.0`, `2.5`, `5.0` y `10.0`, más `+Inf`. Micrometer publica además `grpc_server_handling_seconds_max`.
+- `grpc_code` usa los nombres de Go: `OK`, `Canceled`, `Unknown`, `InvalidArgument`, `DeadlineExceeded`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `ResourceExhausted`, `FailedPrecondition`, `Aborted`, `OutOfRange`, `Unimplemented`, `Internal`, `Unavailable`, `DataLoss` y `Unauthenticated`.
+- No hay una etiqueta llamada `servicio`. El servicio gRPC va en `grpc_service`, por ejemplo `ticketera.v1.InventarioService` o `ticketera.v1.InventarioInternoService`. Las etiquetas salen del descriptor del método, nunca de la petición, así que no aparecen ids de órdenes, usuarios ni asientos.
+- En Inventario se miden los dos puertos de gRPC. El interceptor está por fuera del manejo de excepciones, la correlación y la seguridad, así que también cuenta las llamadas rechazadas (`Unauthenticated`). Cada llamada se cuenta una sola vez, termine con respuesta, con una excepción o con una cancelación.
+- La salud gRPC también se cuenta, bajo `grpc_service="grpc.health.v1.Health"`. Las sondas de salud pasan por ahí, y eso infla la tasa, así que conviene filtrarla en los tableros de tasa, por ejemplo con `grpc_service!="grpc.health.v1.Health"`.
+- Además salen las series estándar de Micrometer, como las de la JVM y, en Inventario, las del pool de conexiones.
+
+**`DeadlineExceeded` y `Canceled`.** Cuando una llamada se cancela, el servidor no recibe del cliente el motivo. Lo que hace es mirar el plazo de la llamada: si le faltan 50 ms o menos, la cuenta como `DeadlineExceeded` y si no, como `Canceled`. El margen existe porque el reloj del cliente empezó a contar antes que el del servidor, así que cuando el plazo del cliente vence al servidor todavía le pueden faltar unos milisegundos. Por eso no es una señal exacta: un cliente que cancela a mano dentro de esos 50 ms antes del plazo se cuenta como `DeadlineExceeded`. Además, una llamada cancelada se anota cuando el servicio termina de verdad, y su duración incluye todo ese tiempo.
+
+**`ticketera_asientos_vendidos_total`.**
+
+- Suma 1 por cada asiento que pasa a `VENDIDO`, solo si esa llamada cambió la fila, y solo después del commit. Repetir la confirmación, un rollback o un commit que falla no suman.
+- Vive en la memoria del proceso: al reiniciar el servicio vuelve a cero, aunque la base tenga ventas.
+- Es por réplica. Para el total hay que sumar las réplicas, por ejemplo con `sum(increase(ticketera_asientos_vendidos_total[1h]))`.
+- La fuente de verdad sigue siendo la base de datos y su [auditoría](../../servicios/inventario/auditoria/README.md). Si el proceso muere justo después del commit, esa venta queda en la base y no en el contador, y las ventas que llegan con la copia del corte tampoco se cuentan.
+- En el monolito la serie solo existe con el destino `en-proceso`. Con `grpc` el monolito no tiene el repositorio de asientos ni vende asientos, y no publica la serie. Así, al sumar los dos servicios, cada venta se cuenta una sola vez.
+
+**Kafka.** El lag de Kafka no lo calculan los servicios.
+
+Lo que se comprobó con la imagen y lo que falta, que es el raspado de Prometheus en el clúster, está en la sección 14 y en la sección 15.
 
 ## 11. Migración y corte
 
@@ -450,6 +494,8 @@ Lo que ya se prueba:
 - La auditoría de Inventario encuentra cada problema metido a propósito (`AuditoriaSobreventaTest`).
 - Lo que siembra el servicio es igual, fila por fila, a lo que dejan las migraciones de Catálogo (`IdsDeCatalogoTest`).
 - La auditoría de Órdenes encuentra cada problema y falla si le falta un parámetro (`AuditoriaDeOrdenesTest`, en el monolito).
+- Las métricas, con llamadas reales a los dos puertos de gRPC y lectura de `/actuator/prometheus` (`PuertoDeMetricasTest`, `MetricasDeLlamadasTest` e `InterceptorDeMetricasTest`, en el servicio y en el monolito). El contador de asientos vendidos se prueba con PostgreSQL real, con rollback, commit fallido y confirmaciones a la vez (`AsientosVendidosTest`, en los dos), y con `grpc` el monolito no publica la serie.
+- La imagen de Inventario, con Docker y a mano: se construyó y declara los puertos 8081, 9090 y 9091. Con `SPRING_GRPC_SERVER_ADDRESS=0.0.0.0` y los puertos 9090 y 8081 publicados en `127.0.0.1`, el 8081 responde 200 en `/actuator/prometheus` y 404 en `/actuator` y en `/error`, y el 9090 responde. Una llamada de salud con `grpcurl` devolvió `SERVING` y quedó contada como `grpc_server_handled_total` con `grpc_code="OK"`, `grpc_method="Check"` y `grpc_service="grpc.health.v1.Health"`; también salió `grpc_server_handling_seconds_max`. Sin esa variable, el 8081 no se alcanza desde fuera del contenedor.
 
 **La sobreventa se frena en dos capas.** La reserva es un `UPDATE` condicionado a `estado = 'DISPONIBLE'`, y además el índice único parcial `una_reserva_viva_por_asiento` no admite dos reservas vivas del mismo asiento. Se probó a mano: quitando solo la condición, `VentaFlashTest` siguió pasando, porque el índice rechaza la segunda reserva y la transacción se deshace; quitando también el índice, falló con 2,000 reservas en lugar de 1,000.
 
@@ -463,6 +509,7 @@ Lo que todavía no:
 - La copia desde la base que migró el monolito, ni entre dos servidores.
 - La publicación real desde Inventario a Kafka y Schema Registry.
 - Las NetworkPolicy, el balanceo y las probes, que necesitan el clúster.
+- Que Prometheus raspe `/actuator/prometheus` dentro del clúster [CONFIRMAR].
 - Una base que deja de contestar a mitad de una consulta: no hay `socketTimeout`, así que la petición podría quedar esperando [CONFIRMAR].
 
 ## 15. Por confirmar
@@ -473,6 +520,7 @@ Lo que todavía no:
 - Que `sembrar` funcione desde el jar empaquetado y como Job en el clúster, y cuándo se activa ese Job (sección 9).
 - El recorrido completo de una compra con el monolito en `grpc` (sección 14).
 - El regreso a `en-proceso` en una base que nunca tuvo las tablas de Inventario no se probó de punta a punta: el paso de carga necesita que las tablas existan y solo las crea un arranque con `en-proceso` (sección 12) [CONFIRMAR].
+- Que Prometheus raspe `/actuator/prometheus` de Inventario y del monolito dentro del clúster [CONFIRMAR].
 
 Por medir o verificar en el clúster: que se apliquen las NetworkPolicy, el balanceo de gRPC (`Service` *headless* con `round_robin` en el camino interno y reparto por petición en la fachada), los valores de la sección 13 y el límite de entrada.
 
