@@ -1,0 +1,199 @@
+<mxfile host="app.diagrams.net" pages="1">
+  <diagram id="sf1" name="Strangler-Fig-Fase2">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1540" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sf-marco-antes" parent="1" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#666666;dashed=1;" value="" vertex="1">
+          <mxGeometry x="30" y="20" width="1540" height="470" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-titulo-antes" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;" value="Antes: todo vive dentro del monolito" vertex="1">
+          <mxGeometry x="50" y="28" width="600" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-comprador" parent="1" style="rounded=1;arcSize=40;whiteSpace=wrap;html=1;fillColor=#08427b;strokeColor=#073b6f;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Comprador / Staff&lt;/b&gt;&lt;br&gt;[persona]&lt;br&gt;compra asientos numerados" vertex="1">
+          <mxGeometry x="60" y="100" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-fachada" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1168bd;strokeColor=#0b4884;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Fachada&lt;/b&gt;&lt;br&gt;[Envoy 1.40, NodePort 30090]&lt;br&gt;todas las rutas apuntan al monolito" vertex="1">
+          <mxGeometry x="330" y="95" width="260" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-monolito" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;verticalAlign=top;fontSize=12;fontStyle=1;spacingTop=4;" value="Monolito [Java 21, Spring Boot]" vertex="1">
+          <mxGeometry x="760" y="70" width="380" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-mod0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1a1a1a;fontSize=11;" value="Catálogo" vertex="1">
+          <mxGeometry x="780" y="125" width="105" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-mod1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontColor=#1a1a1a;fontSize=11;" value="Inventario" vertex="1">
+          <mxGeometry x="895" y="125" width="105" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-mod2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1a1a1a;fontSize=11;" value="Órdenes" vertex="1">
+          <mxGeometry x="1010" y="125" width="105" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-mod3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontColor=#1a1a1a;fontSize=11;" value="Pagos" vertex="1">
+          <mxGeometry x="780" y="195" width="105" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-mod4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1a1a1a;fontSize=11;" value="Notificaciones" vertex="1">
+          <mxGeometry x="895" y="195" width="105" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-leyenda" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=10;fontColor=#ffffff;whiteSpace=wrap;" value="en amarillo, los módulos que se extraen" vertex="1">
+          <mxGeometry x="1010" y="195" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-bd" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Base ticketera&lt;/b&gt;&lt;br&gt;[PostgreSQL 18, rol monolito]&lt;br&gt;esquemas catalogo, ordenes, notificaciones, inventario y pagos" vertex="1">
+          <mxGeometry x="790" y="330" width="320" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-kafka" parent="1" style="shape=process;whiteSpace=wrap;html=1;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Kafka&lt;/b&gt;&lt;br&gt;[Strimzi]&lt;br&gt;el relay del monolito publica todas las outbox" vertex="1">
+          <mxGeometry x="1260" y="95" width="270" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-bd-inv" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#ffffff;strokeColor=#3c7fc0;fontColor=#333333;dashed=1;fontSize=11;" value="&lt;b&gt;Base inventario&lt;/b&gt;&lt;br&gt;existe, sin datos" vertex="1">
+          <mxGeometry x="1230" y="330" width="150" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-bd-pag" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#ffffff;strokeColor=#3c7fc0;fontColor=#333333;dashed=1;fontSize=11;" value="&lt;b&gt;Base pagos&lt;/b&gt;&lt;br&gt;existe, sin datos" vertex="1">
+          <mxGeometry x="1400" y="330" width="150" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-a-e1" edge="1" parent="1" source="sf-a-comprador" target="sf-a-fachada" style="exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="gRPC + JWT">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="250" y="145" as="sourcePoint" />
+            <mxPoint x="330" y="145" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-a-e2" edge="1" parent="1" source="sf-a-fachada" target="sf-a-monolito" style="exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.3571;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="todos los métodos">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="145" as="sourcePoint" />
+            <mxPoint x="760" y="145" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-a-e3" edge="1" parent="1" source="sf-a-monolito" target="sf-a-bd" style="exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="950" y="280" as="sourcePoint" />
+            <mxPoint x="950" y="330" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-a-e4" edge="1" parent="1" source="sf-a-monolito" target="sf-a-kafka" style="exitX=1.0;exitY=0.3571;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="outbox y relay">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1140" y="145" as="sourcePoint" />
+            <mxPoint x="1260" y="145" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-extrae" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=12;fontStyle=1;fontColor=#08427b;" value="▼ se extraen Inventario y Pagos del monolito" vertex="1">
+          <mxGeometry x="500" y="492" width="600" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-marco-despues" parent="1" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#666666;dashed=1;" value="" vertex="1">
+          <mxGeometry x="30" y="520" width="1540" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-titulo-despues" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;" value="Después: Inventario y Pagos son servicios aparte, cada uno con su base" vertex="1">
+          <mxGeometry x="50" y="528" width="900" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-comprador" parent="1" style="rounded=1;arcSize=40;whiteSpace=wrap;html=1;fillColor=#08427b;strokeColor=#073b6f;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Comprador / Staff&lt;/b&gt;&lt;br&gt;[persona]&lt;br&gt;compra asientos numerados" vertex="1">
+          <mxGeometry x="60" y="615" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-fachada" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1168bd;strokeColor=#0b4884;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Fachada&lt;/b&gt; [Envoy 1.40, NodePort 30090]&lt;br&gt;una ruta por método gRPC; cada ruta tiene como destino el monolito o Inventario" vertex="1">
+          <mxGeometry x="330" y="600" width="760" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-nota-pagos" parent="1" style="shape=note;size=12;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;align=left;spacingLeft=6;verticalAlign=top;spacingTop=4;" value="Pagos no tiene ruta en la fachada: solo lo llama el monolito. Un método sin ruta responde UNIMPLEMENTED." vertex="1">
+          <mxGeometry x="1190" y="610" width="360" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-bd-inv" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Base inventario&lt;/b&gt;&lt;br&gt;[PostgreSQL 18, rol inventario]&lt;br&gt;esquema inventario: asientos_evento, reservas y outbox" vertex="1">
+          <mxGeometry x="375" y="780" width="170" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-bd-mono" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Base ticketera&lt;/b&gt;&lt;br&gt;[PostgreSQL 18, rol monolito]&lt;br&gt;catalogo, ordenes, notificaciones" vertex="1">
+          <mxGeometry x="805" y="780" width="170" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-bd-pag" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Base pagos&lt;/b&gt;&lt;br&gt;[PostgreSQL 18, rol pagos]&lt;br&gt;esquema pagos: pagos y outbox" vertex="1">
+          <mxGeometry x="1235" y="780" width="170" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-inv" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Servicio Inventario&lt;/b&gt;&lt;br&gt;[Java 21, Spring Boot]&lt;br&gt;9090 público, con JWT (la fachada)&lt;br&gt;9091 interno, sin JWT (el monolito)" vertex="1">
+          <mxGeometry x="330" y="940" width="260" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-mono" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Monolito&lt;/b&gt;&lt;br&gt;[Java 21, Spring Boot]&lt;br&gt;Catálogo, Órdenes y Notificaciones&lt;br&gt;orquesta la Saga y consume sus eventos" vertex="1">
+          <mxGeometry x="760" y="940" width="260" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-pag" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Servicio Pagos&lt;/b&gt;&lt;br&gt;[Go]&lt;br&gt;9090, solo lo llama el monolito&lt;br&gt;cobra una vez por orden" vertex="1">
+          <mxGeometry x="1190" y="940" width="260" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-kafka" parent="1" style="shape=process;whiteSpace=wrap;html=1;fillColor=#438dd5;strokeColor=#3c7fc0;fontColor=#ffffff;fontSize=11;" value="&lt;b&gt;Kafka&lt;/b&gt; [Strimzi]&lt;br&gt;cada servicio publica su outbox con su propio relay; el monolito consume pago-aprobado, pago-rechazado y reserva-expirada con el consumer group ordenes-saga" vertex="1">
+          <mxGeometry x="330" y="1200" width="1120" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-t-inv" parent="1" style="text;html=1;whiteSpace=wrap;align=right;verticalAlign=top;fontSize=11;fontColor=#1a1a1a;" value="ObtenerDisponibilidad&lt;br&gt;ReservarAsiento" vertex="1">
+          <mxGeometry x="150" y="790" width="190" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-t-mono" parent="1" style="text;html=1;whiteSpace=wrap;align=right;verticalAlign=top;fontSize=11;fontColor=#1a1a1a;" value="ListarEventos&lt;br&gt;CrearOrden&lt;br&gt;ConsultarOrden&lt;br&gt;Health/Check" vertex="1">
+          <mxGeometry x="585" y="750" width="185" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="sf-d-e1" edge="1" parent="1" source="sf-d-comprador" target="sf-d-fachada" style="exitX=1.0;exitY=0.4444;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="gRPC + JWT">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="250" y="655" as="sourcePoint" />
+            <mxPoint x="330" y="655" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e2" edge="1" parent="1" source="sf-d-fachada" target="sf-d-inv" style="exitX=0.0263;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0769;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="350" y="710" as="sourcePoint" />
+            <mxPoint x="350" y="940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e3" edge="1" parent="1" source="sf-d-fachada" target="sf-d-mono" style="exitX=0.5921;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0769;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="780" y="710" as="sourcePoint" />
+            <mxPoint x="780" y="940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e4" edge="1" parent="1" source="sf-d-inv" target="sf-d-bd-inv" style="exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="460" y="940" as="sourcePoint" />
+            <mxPoint x="460" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e5" edge="1" parent="1" source="sf-d-mono" target="sf-d-bd-mono" style="exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="890" y="940" as="sourcePoint" />
+            <mxPoint x="890" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e6" edge="1" parent="1" source="sf-d-pag" target="sf-d-bd-pag" style="exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1320" y="940" as="sourcePoint" />
+            <mxPoint x="1320" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e7" edge="1" parent="1" source="sf-d-mono" target="sf-d-inv" style="exitX=0.0;exitY=0.6923;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.6923;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="puerto 9091&lt;br&gt;ObtenerReservaVigente&lt;br&gt;ConfirmarReserva&lt;br&gt;LiberarReserva">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="760" y="1030" as="sourcePoint" />
+            <mxPoint x="590" y="1030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e8" edge="1" parent="1" source="sf-d-mono" target="sf-d-pag" style="exitX=1.0;exitY=0.6923;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.6923;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="CobrarOrden&lt;br&gt;ConsultarPago&lt;br&gt;RevertirPago&lt;br&gt;con plazo, reintentos&lt;br&gt;y circuit breaker">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1020" y="1030" as="sourcePoint" />
+            <mxPoint x="1190" y="1030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e9" edge="1" parent="1" source="sf-d-inv" target="sf-d-kafka" style="exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.1161;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="outbox y relay">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="460" y="1070" as="sourcePoint" />
+            <mxPoint x="460" y="1200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e10" edge="1" parent="1" source="sf-d-mono" target="sf-d-kafka" style="exitX=0.2692;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.4464;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="outbox y relay">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="830" y="1070" as="sourcePoint" />
+            <mxPoint x="830" y="1200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e11" edge="1" parent="1" source="sf-d-kafka" target="sf-d-mono" style="exitX=0.5625;exitY=0.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.7692;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="pago-aprobado&lt;br&gt;pago-rechazado&lt;br&gt;reserva-expirada">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="960" y="1200" as="sourcePoint" />
+            <mxPoint x="960" y="1070" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-d-e12" edge="1" parent="1" source="sf-d-pag" target="sf-d-kafka" style="exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.8839;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;rounded=0;html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="outbox y relay">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1320" y="1070" as="sourcePoint" />
+            <mxPoint x="1320" y="1200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sf-corte" parent="1" style="shape=note;size=12;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;align=left;spacingLeft=6;verticalAlign=top;spacingTop=4;" value="&lt;b&gt;El corte de cada servicio, en orden&lt;/b&gt;&lt;br&gt;1. Se pausa el método en la fachada (destino rechazar). 2. Se congelan las escrituras de la base vieja con un disparador y se espera a que la outbox quede vacía. 3. Se pasa el monolito a destino grpc. 4. Se copian los datos en una sola transacción y se comparan con equivalencia.sql. 5. Se arranca el servicio. 6. Se mueven las rutas de la fachada al servicio. 7. Se le quitan al monolito los permisos sobre el esquema viejo.&lt;br&gt;&lt;b&gt;Vuelta atrás:&lt;/b&gt; antes de arrancar el servicio basta quitar el disparador y devolver el destino y la ruta al monolito; después hay que pausar de nuevo, restaurar los permisos y copiar los datos de vuelta, o el monolito podría vender dos veces un asiento. En Pagos la venta no se detiene: solo se congelan los cobros y la Saga vuelve a pedirlos cada segundo; el límite de la ventana es la reserva, que dura 10 minutos." vertex="1">
+          <mxGeometry x="30" y="1375" width="1540" height="130" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
