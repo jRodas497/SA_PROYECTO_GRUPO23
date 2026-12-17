@@ -25,6 +25,10 @@ spec:
     rollingUpdate:
       maxUnavailable: 0
       maxSurge: 1
+  {{- with .Values.segundosListo }}
+  # Tiempo que un pod nuevo debe llevar listo antes de retirar uno viejo
+  minReadySeconds: {{ . }}
+  {{- end }}
   # Un despliegue que no progresa en este tiempo queda marcado como fallido (helm --wait lo detecta)
   progressDeadlineSeconds: {{ .Values.plazoDespliegue | default 600 }}
   selector:

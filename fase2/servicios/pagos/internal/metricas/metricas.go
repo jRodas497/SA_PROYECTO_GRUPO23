@@ -32,10 +32,13 @@ type Metricas struct {
 	// RPC mide tasa, errores y duración de cada método gRPC.
 	RPC *grpcprom.ServerMetrics
 
-	registro        *prometheus.Registry
-	cobros          *prometheus.CounterVec
-	reversiones     *prometheus.CounterVec
-	fallasSimuladas prometheus.Counter
+	registro         *prometheus.Registry
+	cobros           *prometheus.CounterVec
+	reversiones      *prometheus.CounterVec
+	fallasSimuladas  prometheus.Counter
+	aprobadosTarde   prometheus.Counter
+	outboxPendientes prometheus.Gauge
+	outboxPublicados *prometheus.CounterVec
 }
 
 // Nuevas crea y registra las métricas. Las series con etiquetas fijas empiezan en cero.
@@ -50,6 +53,12 @@ func Nuevas() *Metricas {
 			Help: "Reversiones por resultado; repetir una reversión ya aplicada no cuenta."}, []string{"resultado"}),
 		fallasSimuladas: prometheus.NewCounter(prometheus.CounterOpts{Name: "ticketera_pagos_fallas_simuladas_total",
 			Help: "Llamadas que fallaron a propósito por PAGOS_FALLAS_PORCENTAJE."}),
+		aprobadosTarde: prometheus.NewCounter(prometheus.CounterOpts{Name: "ticketera_pagos_aprobados_tarde_total",
+			Help: "Pagos pendientes aprobados después del retraso (modo APROBAR_TARDE)."}),
+		outboxPendientes: prometheus.NewGauge(prometheus.GaugeOpts{Name: "ticketera_outbox_pendientes",
+			Help: "Eventos de la Outbox sin publicar. Todas las réplicas leen la misma tabla: se agrega con max."}),
+		outboxPublicados: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "ticketera_outbox_publicados_total",
+			Help: "Eventos confirmados por Kafka, por tópico."}, []string{"topico"}),
 	}
 	for _, resultado := range resultadoDeCobro {
 		m.cobros.WithLabelValues(resultado)
@@ -57,8 +66,11 @@ func Nuevas() *Metricas {
 	for _, resultado := range resultadoDeReversion {
 		m.reversiones.WithLabelValues(resultado)
 	}
-	m.registro.MustRegister(m.RPC, m.cobros, m.reversiones, m.fallasSimuladas, collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	for _, topico := range []string{"pago-aprobado", "pago-rechazado"} {
+		m.outboxPublicados.WithLabelValues(topico)
+	}
+	m.registro.MustRegister(m.RPC, m.cobros, m.reversiones, m.fallasSimuladas, m.aprobadosTarde, m.outboxPendientes,
+		m.outboxPublicados, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
 }
 
@@ -79,6 +91,21 @@ func (m *Metricas) Reversion(r aplicacion.Reversion) {
 // FallaSimulada cuenta una falla inyectada.
 func (m *Metricas) FallaSimulada() {
 	m.fallasSimuladas.Inc()
+}
+
+// AprobadosTarde cuenta los pagos que aprobó una pasada de la tarea de tardíos.
+func (m *Metricas) AprobadosTarde(cantidad int) {
+	m.aprobadosTarde.Add(float64(cantidad))
+}
+
+// OutboxPendientes guarda cuántos eventos faltan por publicar.
+func (m *Metricas) OutboxPendientes(cantidad int) {
+	m.outboxPendientes.Set(float64(cantidad))
+}
+
+// OutboxPublicado cuenta un evento que Kafka confirmó.
+func (m *Metricas) OutboxPublicado(topico string) {
+	m.outboxPublicados.WithLabelValues(topico).Inc()
 }
 
 // Manejador atiende GET /metrics.

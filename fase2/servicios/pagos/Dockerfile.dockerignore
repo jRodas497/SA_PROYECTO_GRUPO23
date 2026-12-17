@@ -1,0 +1,8 @@
+# Todo queda fuera del contexto salvo lo que la compilación necesita
+*
+!servicios/pagos/go.mod
+!servicios/pagos/go.sum
+!servicios/pagos/cmd
+!servicios/pagos/gen
+!servicios/pagos/internal
+**/*_test.go

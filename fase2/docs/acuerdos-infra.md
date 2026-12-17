@@ -99,6 +99,7 @@ La antiafinidad es preferida y no obligatoria a propósito: con dos workers, una
 | `secretos` | Variables tomadas de un Secret: `{variable, secreto, clave}` |
 | `puertosAdicionales` | Otro puerto gRPC con sus propios orígenes en la NetworkPolicy (Inventario: `grpc-interno` 9091, solo el monolito) |
 | `trabajos` | Jobs con la misma imagen como hooks de Helm (Inventario: `migrar` en `pre-install,pre-upgrade` y `sembrar`, apagado, en `post-install,post-upgrade`) |
+| `segundosListo` | Opcional. Segundos que un pod nuevo lleva listo antes de retirar uno viejo (`minReadySeconds`). Pagos usa 30: sus clientes consultan el DNS del Service headless cada 30 s y, sin la espera, se quedaban solo con direcciones de pods retirados |
 | `replicas` | Con `autoescalado.habilitado=false`, `replicas: 0` deja el servicio instalado sin réplicas (antes de su corte) |
 
 **Lo que existe antes de instalar un chart.** La base del servicio, su esquema y su usuario los crea `infra/datos/postgres/crear-bases.sh`; el Secret `<servicio>-bd`, `infra/secretos/crear-secretos.sh`; y el ConfigMap `plataforma-direcciones`, `infra/k8s/direcciones.sh`. Todo eso se crea en la instalación de la plataforma, así que un hook `pre-install` (por ejemplo `migrar` de Inventario) ya los encuentra. Esto responde el [CONFIRMAR] de la sección 10 del contrato de Inventario.
@@ -221,6 +222,5 @@ Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base
 | P-5 | **Resuelto (PR #20 y #26).** El monolito llama a Inventario y a Pagos con `round_robin` sobre sus Services headless; las direcciones están en el chart del monolito | Aplicación (T04, T05) |
 | P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
 | P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
-| P-8 | **Resuelto (PR #23).** `servicios/inventario/Dockerfile`: `ENTRYPOINT java -jar` sin argumentos fijos, usuario 65532 y `EXPOSE 9090 9091 8081` | Aplicación |
-| P-9 | Pagos ya tiene servidor gRPC, salud, métricas y límite de llamadas (PR #24). Faltan el `main`, que lo arranca y lee las variables de entorno; el Dockerfile; y el publicador de su Outbox a Kafka en Go (ADR-008). Sin ese publicador, `PagoAprobado` y `PagoRechazado` no llegan a Kafka. El chart `pagos` no se puede instalar hasta entonces, y sus variables `PAGOS_*` se revisan contra el `main` | Operación (T10, T11) |
-| P-10 | Gauge `ticketera_asientos_disponibles{evento_id}` para el dashboard de disponibilidad (sección 10). Si no se implementa, el dashboard se arma solo con los vendidos | Aplicación (T06) con Operación (T14) |
+| P-8 | Dockerfile e imagen de Inventario. El chart corre la imagen con los argumentos `migrar` y `sembrar`, así que el `ENTRYPOINT` debe ser `java -jar` y no fijar argumentos | Aplicación |
+| P-9 | Resuelto: Pagos tiene servidor gRPC, salud, métricas, relay a Kafka y Dockerfile, y su chart se instaló en un clúster local. Falta publicar la imagen (P-2) | Operación (T12) |

@@ -39,7 +39,11 @@ func TestLasSeriesDeNegocioExistenEnCeroDesdeElArranque(t *testing.T) {
 		`ticketera_pagos_cobros_total{resultado="rechazado"} 0`,
 		`ticketera_pagos_reversiones_total{resultado="revertido"} 0`,
 		`ticketera_pagos_reversiones_total{resultado="sin_pago_aprobado"} 0`,
-		`ticketera_pagos_fallas_simuladas_total 0`)
+		`ticketera_pagos_fallas_simuladas_total 0`,
+		`ticketera_pagos_aprobados_tarde_total 0`,
+		`ticketera_outbox_pendientes 0`,
+		`ticketera_outbox_publicados_total{topico="pago-aprobado"} 0`,
+		`ticketera_outbox_publicados_total{topico="pago-rechazado"} 0`)
 }
 
 func TestCuentaPagosNuevosYReversionesAplicadasNoRepeticiones(t *testing.T) {
@@ -62,4 +66,20 @@ func TestCuentaPagosNuevosYReversionesAplicadasNoRepeticiones(t *testing.T) {
 		`ticketera_pagos_reversiones_total{resultado="revertido"} 1`,
 		`ticketera_pagos_reversiones_total{resultado="sin_pago_aprobado"} 1`,
 		`ticketera_pagos_fallas_simuladas_total 1`)
+}
+
+func TestMideLaOutboxYLosPagosTardios(t *testing.T) {
+	m := Nuevas()
+	m.OutboxPendientes(7)
+	m.OutboxPendientes(3)
+	m.OutboxPublicado("pago-aprobado")
+	m.OutboxPublicado("pago-aprobado")
+	m.AprobadosTarde(4)
+	m.AprobadosTarde(0)
+
+	tieneLineas(t, exposicion(t, m),
+		`ticketera_outbox_pendientes 3`,
+		`ticketera_outbox_publicados_total{topico="pago-aprobado"} 2`,
+		`ticketera_outbox_publicados_total{topico="pago-rechazado"} 0`,
+		`ticketera_pagos_aprobados_tarde_total 4`)
 }

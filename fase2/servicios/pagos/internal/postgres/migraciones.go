@@ -31,13 +31,13 @@ func archivosDeMigracion() ([]string, error) {
 // Migrar aplica, en orden, las migraciones que falten. Todo ocurre en una transacción que empieza tomando un
 // advisory lock: si dos réplicas arrancan a la vez, la segunda espera a que la primera termine y después ya no
 // encuentra nada pendiente. Como el DDL de PostgreSQL es transaccional, una migración que falla no deja nada a
-// medias.
+// medias. Si la base no responde, el error es aplicacion.ErrBaseNoDisponible y se puede volver a intentar.
 func Migrar(ctx context.Context, pool *pgxpool.Pool) error {
 	archivos, err := archivosDeMigracion()
 	if err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	return traducir(pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", candadoDeMigracion); err != nil {
 			return fmt.Errorf("tomar el candado de migración: %w", err)
 		}
@@ -70,5 +70,5 @@ func Migrar(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 		return nil
-	})
+	}))
 }

@@ -216,7 +216,8 @@ kubectl get node -l ticketera.io/datos=si
 | Cambiar un método al servicio extraído | `helm -n plataforma upgrade fachada charts/fachada --reuse-values --set rutas.reservarAsiento.destino=inventario --wait` |
 | Pausar un método (responde `UNAVAILABLE`) | `helm -n plataforma upgrade fachada charts/fachada --reuse-values --set rutas.reservarAsiento.destino=rechazar --wait` |
 | Procedimiento del corte de Inventario y sus rollback | [infra/datos/postgres/corte/README.md](../../infra/datos/postgres/corte/README.md) |
-| Consola con `psql` 18 para el corte | `infra/datos/postgres/corte/consola-corte.sh crear`, luego `entrar`, y `borrar` al terminar |
+| Procedimiento del corte de Pagos y sus rollback | [servicios/pagos/corte/README.md](../../servicios/pagos/corte/README.md) |
+| Consola con `psql` 18 para el corte | `infra/datos/postgres/corte/consola-corte.sh crear`, luego `entrar`, y `borrar` al terminar. Para Pagos se agrega `pagos` al final |
 | Logs de la migración de Inventario (hook) | `kubectl -n aplicacion logs job/inventario-migrar` (un Job exitoso se borra solo) |
 | Corte de permisos del monolito (después de pasarlo a `grpc`) | `kubectl -n datos exec -i postgres-0 -- sh -s inventario revocar < infra/datos/postgres/corte/corte.sh` |
 | Estado del corte | `kubectl -n datos exec -i postgres-0 -- sh -s inventario estado < infra/datos/postgres/corte/corte.sh` |

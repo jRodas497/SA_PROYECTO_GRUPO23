@@ -15,6 +15,10 @@ imagen:
 
 replicas: 2
 
+# Pagos arranca en un segundo: sin esta espera se reemplazan las dos réplicas antes de que el monolito vuelva a
+# consultar el DNS del Service headless (cada 30 s) y sus llamadas fallan hasta entonces
+segundosListo: 30
+
 puertos:
   grpc: 9090
   metricas: 8081
