@@ -25,6 +25,9 @@ public final class ErroresGrpc {
     /** BASE_NO_DISPONIBLE es la razón de una base de datos que no responde, para que quien llama sepa que puede reintentar */
     public static final String BASE_NO_DISPONIBLE = "BASE_NO_DISPONIBLE";
 
+    /** INVENTARIO_SATURADO es la razón de una llamada rechazada por haber llegado al límite de llamadas simultáneas */
+    public static final String INVENTARIO_SATURADO = "INVENTARIO_SATURADO";
+
     /** ErroresGrpc es privado porque la clase solo tiene métodos estáticos */
     private ErroresGrpc() {
     }
@@ -55,6 +58,12 @@ public final class ErroresGrpc {
     /** baseNoDisponible devuelve el error UNAVAILABLE de una base de datos que no responde, sin ningún detalle de la causa */
     public static StatusRuntimeException baseNoDisponible() {
         return crear(Code.UNAVAILABLE, BASE_NO_DISPONIBLE, "La base de datos no está disponible");
+    }
+
+    /** inventarioSaturado devuelve el error RESOURCE_EXHAUSTED de una llamada rechazada antes de llegar al servicio */
+    public static StatusRuntimeException inventarioSaturado() {
+        return crear(Code.RESOURCE_EXHAUSTED, INVENTARIO_SATURADO,
+                "Inventario llegó a su límite de llamadas simultáneas");
     }
 
     /** errorInterno devuelve el error INTERNAL, sin ningún detalle de la causa */

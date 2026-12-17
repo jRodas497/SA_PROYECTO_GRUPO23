@@ -67,7 +67,7 @@ management:
       discovery:
         enabled: false
 
-# Puerto interno, expiración, validación de tokens y publicación de la Outbox
+# Puerto interno, expiración, límites de entrada, validación de tokens y publicación de la Outbox
 ticketera:
   inventario:
     interno:
@@ -75,6 +75,10 @@ ticketera:
       espera-apagado: ${TICKETERA_INVENTARIO_INTERNO_ESPERA_APAGADO:10s}
     expiracion:
       intervalo: ${TICKETERA_INVENTARIO_EXPIRACION_INTERVALO:PT15S}
+    # Llamadas simultáneas que atiende cada réplica por el puerto público; el exceso se rechaza sin esperar
+    limite:
+      publico:
+        concurrentes: ${TICKETERA_INVENTARIO_LIMITE_PUBLICO_CONCURRENTES:64}
 
   # El emisor y las llaves van por separado porque pueden tener direcciones distintas
   seguridad:
