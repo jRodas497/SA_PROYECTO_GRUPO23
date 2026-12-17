@@ -383,7 +383,7 @@ Sobre el cliente:
 - Envía `x-correlation-id`.
 - Va sin TLS, porque es tráfico interno, y no reintenta.
 - Si una llamada falla con `UNAVAILABLE`, pide reconectar sin cumplir la espera de gRPC, como máximo una vez por segundo. Usa `resetConnectBackoff`, que grpc-java marca como experimental.
-- Solo toma como rechazo las parejas de código y razón de este contrato. Ante `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED` o `CANCELLED` no da nada por hecho: la Saga reintenta el paso más tarde y `CrearOrden` responde `INTERNAL` [CONFIRMAR].
+- Solo toma como rechazo las parejas de código y razón de este contrato. Ante `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED` o `CANCELLED` no da nada por hecho: la Saga reintenta el paso más tarde y `CrearOrden` responde `UNAVAILABLE` con razón `INVENTARIO_NO_DISPONIBLE`, para que el comprador pueda intentar de nuevo.
 
 El código en proceso se queda en el monolito hasta que el corte esté validado y se borra al final. Así, mientras tanto, se puede volver atrás.
 
