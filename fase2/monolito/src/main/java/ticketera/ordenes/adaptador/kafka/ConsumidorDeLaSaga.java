@@ -3,8 +3,13 @@ package ticketera.ordenes.adaptador.kafka;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroDeserializerConfig;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -22,6 +27,7 @@ import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ticketera.plataforma.configuracion.PropiedadesDelConsumidorDeLaSaga;
 import ticketera.plataforma.idempotencia.EventoEnProcesoException;
 import ticketera.plataforma.observabilidad.Correlacion;
 import ticketera.plataforma.observabilidad.CorrelacionKafka;
@@ -39,6 +45,9 @@ import ticketera.plataforma.outbox.PropiedadesDeEventos;
  *   <li>Cada evento pasa por el deduplicador (Redis) con su eventId, y la Saga es idempotente en PostgreSQL por si
  *       Redis no está.</li>
  *   <li>El id de correlación del header queda abierto mientras se atiende, así los pasos y el boleto lo heredan.</li>
+ *   <li>Si atender un lote ya tomó el presupuesto de tiempo, no se atiende ningún evento más: el lote se corta entre
+ *       eventos, se confirma lo atendido y cada partición vuelve a su primer evento sin atender, así el siguiente poll
+ *       llega antes de que Kafka dé por caído al consumidor.</li>
  * </ul>
  */
 public class ConsumidorDeLaSaga {
@@ -48,6 +57,15 @@ public class ConsumidorDeLaSaga {
 
     /** CONSUMIDOR es el nombre con que se deduplica en Redis */
     static final String CONSUMIDOR = "ordenes";
+
+    /** NOMBRE_METRICAS es el valor de la etiqueta name en las métricas del consumidor */
+    static final String NOMBRE_METRICAS = "ordenes-saga";
+
+    /** DURACION_DEL_LOTE es el nombre de la serie con lo que tarda en atenderse cada lote */
+    static final String DURACION_DEL_LOTE = "ticketera.saga.consumidor.lote";
+
+    /** LOTES_RECORTADOS es el nombre del contador de lotes que se cortaron al agotar el presupuesto */
+    static final String LOTES_RECORTADOS = "ticketera.saga.consumidor.lotes.recortados";
 
     /** LOG registra cada evento atendido y las fallas, con el eventId y la correlación */
     private static final Logger LOG = LoggerFactory.getLogger(ConsumidorDeLaSaga.class);
@@ -69,6 +87,10 @@ public class ConsumidorDeLaSaga {
     private final Deduplicador deduplicador;
     private final Duration espera;
     private final Duration pausa;
+    private final Duration presupuesto;
+    private final Clock reloj;
+    private final Timer duracionDelLote;
+    private final Counter lotesRecortados;
 
     private volatile boolean activo;
     private volatile Consumer<String, Object> enUso;
@@ -77,32 +99,56 @@ public class ConsumidorDeLaSaga {
     /**
      * @param espera cuánto espera cada poll
      * @param pausa cuánto espera antes de reintentar un evento que falló
+     * @param presupuesto cuánto puede tardar la atención de un lote antes de cortarlo entre dos eventos
+     * @param reloj de donde se toma el tiempo del lote
+     * @param registro donde se publican la duración de los lotes y los lotes recortados
      */
     public ConsumidorDeLaSaga(Supplier<Consumer<String, Object>> fabrica, Atencion atencion,
-            Deduplicador deduplicador, Duration espera, Duration pausa) {
+            Deduplicador deduplicador, Duration espera, Duration pausa, Duration presupuesto, Clock reloj,
+            MeterRegistry registro) {
         this.fabrica = fabrica;
         this.atencion = atencion;
         this.deduplicador = deduplicador;
         this.espera = espera;
         this.pausa = pausa;
+        this.presupuesto = presupuesto;
+        this.reloj = reloj;
+        this.duracionDelLote = Timer.builder(DURACION_DEL_LOTE)
+                .description("Tiempo que tarda en atenderse un lote de eventos de la Saga")
+                .tag("name", NOMBRE_METRICAS)
+                .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(5), Duration.ofSeconds(15),
+                        Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofSeconds(120),
+                        Duration.ofSeconds(300))
+                .register(registro);
+        this.lotesRecortados = Counter.builder(LOTES_RECORTADOS)
+                .description("Lotes que se cortaron porque la atención agotó el presupuesto de tiempo")
+                .tag("name", NOMBRE_METRICAS)
+                .register(registro);
     }
 
     /** conectadoA crea el consumidor contra el Kafka y el Schema Registry de ticketera.eventos */
-    public static ConsumidorDeLaSaga conectadoA(PropiedadesDeEventos propiedades, Atencion atencion,
+    public static ConsumidorDeLaSaga conectadoA(PropiedadesDeEventos propiedades,
+            PropiedadesDelConsumidorDeLaSaga consumidor, MeterRegistry registro, Atencion atencion,
             Deduplicador deduplicador) {
-        return new ConsumidorDeLaSaga(() -> new KafkaConsumer<>(configuracion(propiedades)), atencion, deduplicador,
-                Duration.ofMillis(500), Duration.ofSeconds(1));
+        return new ConsumidorDeLaSaga(() -> new KafkaConsumer<>(configuracion(propiedades, consumidor)), atencion,
+                deduplicador, Duration.ofMillis(500), Duration.ofSeconds(1), consumidor.presupuestoPoll(),
+                Clock.systemUTC(), registro);
     }
 
-    /** configuracion lee Avro genérico, empieza desde el principio la primera vez y confirma a mano */
-    static Map<String, Object> configuracion(PropiedadesDeEventos propiedades) {
+    /**
+     * configuracion lee Avro genérico, empieza desde el principio la primera vez, confirma a mano y fija cuántos
+     * eventos trae cada poll y cuánto puede pasar entre dos polls
+     */
+    static Map<String, Object> configuracion(PropiedadesDeEventos propiedades,
+            PropiedadesDelConsumidorDeLaSaga consumidor) {
         Map<String, Object> valores = new HashMap<>();
         valores.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, propiedades.servidores());
         valores.put(ConsumerConfig.GROUP_ID_CONFIG, GRUPO);
         valores.put(ConsumerConfig.CLIENT_ID_CONFIG, GRUPO);
         valores.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         valores.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-        valores.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 50);
+        valores.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, consumidor.maxPollRegistros());
+        valores.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, (int) consumidor.maxPollIntervalo().toMillis());
         valores.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         valores.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, KafkaAvroDeserializer.class);
         valores.put(AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG, propiedades.registroUrl());
@@ -166,10 +212,21 @@ public class ConsumidorDeLaSaga {
             kafka.seek(ilegible.topicPartition(), ilegible.offset() + 1);
             return;
         }
+        Instant inicio = reloj.instant();
         Map<TopicPartition, OffsetAndMetadata> atendidos = new HashMap<>();
         boolean reintentar = false;
+        boolean recortado = false;
+        int intentados = 0;
         for (TopicPartition particion : lote.partitions()) {
             for (ConsumerRecord<String, Object> mensaje : lote.records(particion)) {
+                if (!recortado && intentados > 0 && presupuestoAgotado(inicio)) {
+                    recortado = true;
+                }
+                if (recortado) {
+                    kafka.seek(particion, mensaje.offset());
+                    break;
+                }
+                intentados++;
                 if (!atender(mensaje)) {
                     kafka.seek(particion, mensaje.offset());
                     reintentar = true;
@@ -181,9 +238,20 @@ public class ConsumidorDeLaSaga {
         if (!atendidos.isEmpty()) {
             kafka.commitSync(atendidos);
         }
+        if (!lote.isEmpty()) {
+            duracionDelLote.record(Duration.between(inicio, reloj.instant()));
+        }
+        if (recortado) {
+            lotesRecortados.increment();
+        }
         if (reintentar) {
             dormir(pausa);
         }
+    }
+
+    /** presupuestoAgotado dice si la atención del lote ya tardó lo que permite el presupuesto */
+    private boolean presupuestoAgotado(Instant inicio) {
+        return Duration.between(inicio, reloj.instant()).compareTo(presupuesto) >= 0;
     }
 
     /** atender aplica un mensaje con su correlación; devuelve false si hay que volver a intentarlo */

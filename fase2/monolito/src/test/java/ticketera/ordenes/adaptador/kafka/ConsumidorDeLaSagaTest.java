@@ -3,6 +3,7 @@ package ticketera.ordenes.adaptador.kafka;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -66,7 +67,8 @@ class ConsumidorDeLaSagaTest {
         }
         atendidos.add(valor.get("ordenId") + " " + Correlacion.actual());
         return "COMPLETADA";
-    }, deduplicador, Duration.ofMillis(10), Duration.ZERO);
+    }, deduplicador, Duration.ofMillis(10), Duration.ZERO, Duration.ofSeconds(60), Clock.systemUTC(),
+            new SimpleMeterRegistry());
 
     @BeforeEach
     void asignar() {
@@ -158,7 +160,8 @@ class ConsumidorDeLaSagaTest {
         EventosDeLaSaga eventos = EventosDeLaSaga.de(saga.orquestador);
         return new ConsumidorDeLaSaga(() -> kafka,
                 (topico, valor) -> eventos.atender(topico, valor).map(Enum::name).orElse("SIN_ORDEN"),
-                deduplicador, Duration.ofMillis(10), Duration.ZERO);
+                deduplicador, Duration.ofMillis(10), Duration.ZERO, Duration.ofSeconds(60), Clock.systemUTC(),
+                new SimpleMeterRegistry());
     }
 
     /** unEventoRepetidoNoSeAtiendeDosVeces verifica la deduplicación por eventId */
