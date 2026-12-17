@@ -7,6 +7,10 @@ spring:
   main:
     banner-mode: off
 
+  # Sin la ruta /error de Spring MVC, para que el puerto HTTP solo responda las métricas
+  autoconfigure:
+    exclude: org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfiguration
+
   # Hilos de las tareas programadas: expiración de reservas, pagos tardíos y los cobros y la recuperación de la Saga.
   # Con uno solo, una tarea lenta retrasaría a las demás
   task:
@@ -26,6 +30,11 @@ spring:
             include: ping
           readiness:
             include: db
+      # El gRPC queda en Netty y sin la observación automática, que publicaría métricas con otros nombres
+      servlet:
+        enabled: false
+      observation:
+        enabled: false
 
   # Redis para la idempotencia de los consumidores; con límites cortos para no frenar si está caído
   data:
@@ -73,8 +82,22 @@ ticketera:
     refresco-tablas: ${TICKETERA_EVENTOS_REFRESCO_TABLAS:30s}
     tiempo-envio: ${TICKETERA_EVENTOS_TIEMPO_ENVIO:5s}
 
+# Servidor HTTP, solo para las métricas, con la misma dirección de escucha que el gRPC
+server:
+  address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
+  port: ${management.server.port}
+
+# Actuator comparte ese puerto y solo expone la ruta de Prometheus, sin índice de endpoints.
 # Redis no cuenta para la salud: si se cae, la base de datos sigue evitando los efectos duplicados
 management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+      discovery:
+        enabled: false
   health:
     redis:
       enabled: false
