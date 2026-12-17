@@ -82,6 +82,10 @@ ticketera:
       # En el puerto interno debe ser mayor o igual a las réplicas máximas del monolito por 10 (con 6 réplicas, 60)
       interno:
         concurrentes: ${TICKETERA_INVENTARIO_LIMITE_INTERNO_CONCURRENTES:64}
+    # Asientos disponibles y reservados por evento: se leen de la base a lo sumo una vez por vigencia (PT1S a PT5M)
+    metricas:
+      asientos:
+        vigencia: ${TICKETERA_INVENTARIO_METRICAS_ASIENTOS_VIGENCIA:PT5S}
 
   # El emisor y las llaves van por separado porque pueden tener direcciones distintas
   seguridad:
