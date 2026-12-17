@@ -177,7 +177,7 @@ Se adopta la convención del contrato de Pagos §11, aquí obligatoria para los 
 | Buckets (segundos) | 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, idénticos en Java y Go |
 | Unidades | Segundos y bytes, en el nombre (`_seconds`, `_bytes`); contadores con `_total` |
 | Etiquetas permitidas | `servicio`, `resultado`, `topico`, `evento_id` y las RED de arriba. **Prohibidas:** `orden_id`, `reserva_id`, `asiento_id`, `pago_id`, comprador o cualquier id por petición |
-| Negocio, fuente única | `ticketera_asientos_vendidos_total` (contador; lo incrementa **solo** quien confirma el asiento: el módulo de Inventario del monolito antes del corte y el servicio después) y `ticketera_asientos_disponibles{evento_id}` (gauge, se agrega con `max`). Ventas por minuto = `sum(rate(ticketera_asientos_vendidos_total[1m])) * 60`. **Estado:** el contador ya existe en el monolito y en Inventario (PR #23); con `grpc`, el monolito deja de publicarlo. El gauge de disponibles todavía no existe (P-10) |
+| Negocio, fuente única | `ticketera_asientos_vendidos_total` (contador; lo incrementa **solo** quien confirma el asiento: el módulo de Inventario del monolito antes del corte y el servicio después) y `ticketera_asientos_disponibles{evento_id}` (gauge, se agrega con `max`). Ventas por minuto = `sum(rate(ticketera_asientos_vendidos_total[1m])) * 60`. **Estado:** el contador existe en el monolito y en Inventario (PR #23); con `grpc`, el monolito deja de publicarlo. Los gauges `ticketera_asientos_disponibles{evento_id}` y `ticketera_asientos_reservados{evento_id}` los publica **solo el servicio de Inventario** (PR #30), leídos de la base cada 5 s (`TICKETERA_INVENTARIO_METRICAS_ASIENTOS_VIGENCIA`). Antes del corte de Inventario no hay serie de disponibles: un panel de disponibilidad solo tiene datos después del corte |
 | Lag de Kafka | `kafka_consumergroup_lag{consumergroup, topic, partition}` lo publica Strimzi (Extra Metrics); los servicios no lo calculan |
 | Réplicas | `kube_deployment_status_replicas_available` y `kube_horizontalpodautoscaler_status_current_replicas` (kube-state-metrics) |
 | Fachada | `envoy_cluster_upstream_rq_total`, `envoy_cluster_upstream_rq_time_bucket` y `envoy_cluster_upstream_rq_pending_overflow` (rechazos por backpressure) |
@@ -211,6 +211,8 @@ Cambiar un destino es `helm upgrade fachada ... --set rutas.<clave>.destino=inve
 
 Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base por servicio y migración, resiliencia), 010–011 Plataforma (topología y fachada), 012 en adelante Operación (objetivo p95, pipeline).
 
+En `develop` ya están 007–009 y 014 (Aplicación; la resiliencia quedó en 014) y 010–011 (Plataforma). Quedan libres 012 y 013 para Operación; si necesita más, sigue en 015.
+
 ## 14. Pendientes y dependencias
 
 | Id | Pendiente | De quién |
@@ -222,5 +224,6 @@ Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base
 | P-5 | **Resuelto (PR #20 y #26).** El monolito llama a Inventario y a Pagos con `round_robin` sobre sus Services headless; las direcciones están en el chart del monolito | Aplicación (T04, T05) |
 | P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
 | P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
-| P-8 | Dockerfile e imagen de Inventario. El chart corre la imagen con los argumentos `migrar` y `sembrar`, así que el `ENTRYPOINT` debe ser `java -jar` y no fijar argumentos | Aplicación |
+| P-8 | **Resuelto (PR #23).** `servicios/inventario/Dockerfile`: `ENTRYPOINT java -jar` sin argumentos fijos, usuario 65532 y `EXPOSE 9090 9091 8081` | Aplicación |
 | P-9 | Resuelto: Pagos tiene servidor gRPC, salud, métricas, relay a Kafka y Dockerfile, y su chart se instaló en un clúster local. Falta publicar la imagen (P-2) | Operación (T12) |
+| P-10 | **Resuelto (PR #30).** Gauge `ticketera_asientos_disponibles{evento_id}` en el servicio de Inventario (sección 10); el monolito no lo publica | Aplicación (T06) con Operación (T14) |
