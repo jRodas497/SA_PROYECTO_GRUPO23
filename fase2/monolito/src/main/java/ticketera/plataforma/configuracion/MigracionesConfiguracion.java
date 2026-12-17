@@ -16,7 +16,7 @@ public class MigracionesConfiguracion {
     @Bean
     static BeanPostProcessor migrarAlCrearLaBase(Environment entorno) {
         VariablesDeBaseDeDatos.exigir(entorno);
-        List<String> modulos = ModulosDePersistencia.de(DestinoDeInventario.de(entorno));
+        List<String> modulos = ModulosDePersistencia.de(DestinoDeInventario.de(entorno), DestinoDePagos.de(entorno));
         return new MigradorDeFuenteDeDatos(new MigracionesPorModulo(modulos));
     }
 
