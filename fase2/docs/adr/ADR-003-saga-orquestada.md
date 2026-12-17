@@ -1,9 +1,7 @@
 # ADR-003: Saga orquestada desde Órdenes para la compra
 
-- **Estado:** aceptado (revisado por el equipo el 2026-12-12)
+- **Estado:** aceptado (revisado el 2026-12-12)
 - **Fecha:** 2026-12-11
-- **Responsable:** Integrante 2 (Aplicación)
-- **Tareas:** T12, T13, T14 y T16
 
 ## Contexto
 
@@ -122,7 +120,7 @@ SELECT orden_id, :desde, :hacia, :motivo, :ahora, :correlacion FROM movida
 | Disparador | Cuándo | Qué hace |
 |---|---|---|
 | Tarea `pedirCobros` | cada 1 s | pide el cobro de las órdenes en `PENDIENTE_PAGO` con `cobro_solicitado_en` vacío y con la reserva vigente (`reserva_expira_en` posterior a la hora actual), y lo anota. Si se pide dos veces, Pagos cobra una sola vez por su `UNIQUE (orden_id)` |
-| Consumidor `ordenes-saga` | al llegar un evento | confirma el offset a mano después de atenderlo. Si falla, vuelve a leer el mismo evento. Descarta repetidos por `eventId` con Redis ([ADR-005](ADR-005-idempotencia-de-consumidores.md)) |
+| Consumidor `ordenes-saga` | al llegar un evento | confirma el offset a mano después de atenderlo. Si el otro módulo no da un resultado (no responde, se acaba el plazo o está saturado), confirma igual y la recuperación termina el paso; cualquier otra falla hace que vuelva a leer el mismo evento. Descarta repetidos por `eventId` con Redis ([ADR-005](ADR-005-idempotencia-de-consumidores.md)) |
 | Tarea `retomarDetenidas` | cada 15 s | retoma las órdenes que llevan 30 s sin cambios en un estado intermedio |
 
 Los intervalos se configuran con `ticketera.ordenes.saga.intervalo-cobros`, `ticketera.ordenes.saga.intervalo-recuperacion` y `ticketera.ordenes.saga.detenida-tras`.
@@ -253,4 +251,4 @@ FROM ordenes.saga_pasos WHERE orden_id = '<orden>' ORDER BY id;
 
 ## Seguimiento
 
-- Revisado y aceptado por el equipo el 2026-12-12.
+- Revisado y aceptado el 2026-12-12.
