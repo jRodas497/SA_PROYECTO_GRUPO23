@@ -242,10 +242,28 @@ class SagaPorGrpcTest {
         }
     }
 
-    /** pagosSinRespuestaSinPagoRepiteElCobro verifica que sin pago la pasada siguiente cobre otra vez */
+    /** pagosSinRespuestaSinPagoSeReintentaEnLaMismaPasada verifica que el reintento cobre sin esperar a la pasada */
+    @Test
+    void pagosSinRespuestaSinPagoSeReintentaEnLaMismaPasada() throws Exception {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_pago_reintento"))) {
+            JdbcClient jdbc = contexto.getBean(JdbcClient.class);
+            UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
+            COBROS.primero(orden.toString(), callar());
+
+            tareas(contexto).pedirCobros();
+
+            assertEquals(2, llamadas("CobrarOrden", orden));
+            assertEquals(1, llamadas("ConsultarPago", orden));
+            assertTrue(cobroSolicitado(jdbc, orden));
+            assertEquals("PENDIENTE_PAGO", estado(jdbc, orden));
+        }
+    }
+
+    /** pagosSinRespuestaSinPagoRepiteElCobro verifica que sin reintentos la pasada siguiente cobre otra vez */
     @Test
     void pagosSinRespuestaSinPagoRepiteElCobro() throws Exception {
-        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_pago"))) {
+        try (ConfigurableApplicationContext contexto = monolito(nuevaBase("saga_sin_pago"),
+                "--ticketera.resiliencia.pagos.intentos-maximos=1")) {
             JdbcClient jdbc = contexto.getBean(JdbcClient.class);
             UUID orden = insertarOrden(jdbc, UUID.randomUUID(), "PENDIENTE_PAGO");
             COBROS.primero(orden.toString(), callar());
@@ -399,7 +417,7 @@ class SagaPorGrpcTest {
     }
 
     /** monolito arranca la aplicación real con los dos destinos por grpc, plazos cortos y tareas sin disparar */
-    private static ConfigurableApplicationContext monolito(String base) {
+    private static ConfigurableApplicationContext monolito(String base, String... adicionales) {
         List<String> argumentos = new ArrayList<>(List.of(
                 "--POSTGRES_HOST=" + POSTGRES.getHost(),
                 "--POSTGRES_PUERTO=" + POSTGRES.getMappedPort(5432),
@@ -425,6 +443,7 @@ class SagaPorGrpcTest {
                 "--ticketera.ordenes.saga.intervalo-cobros=PT1H",
                 "--ticketera.ordenes.saga.intervalo-recuperacion=PT1H",
                 "--ticketera.ordenes.saga.detenida-tras=PT0S"));
+        argumentos.addAll(List.of(adicionales));
         return new SpringApplicationBuilder(Aplicacion.class)
                 .initializers(SinClasesDePrueba::en)
                 .run(argumentos.toArray(String[]::new));

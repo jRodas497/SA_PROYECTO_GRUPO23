@@ -27,12 +27,13 @@ public class ConfiguracionDePagosRemoto {
         return CanalDeCliente.hacia(propiedades.direccion(), propiedades.balanceo());
     }
 
-    /** proteccionDePagos arma el bulkhead y el circuit breaker de Pagos; Spring la cierra al apagar */
+    /** proteccionDePagos arma los reintentos, el bulkhead y el circuit breaker de Pagos; Spring la cierra al apagar */
     @Bean(destroyMethod = "cerrar")
     ProteccionDeLlamadas proteccionDePagos(PropiedadesDeResiliencia propiedades, CircuitBreakerRegistry circuitos,
             BulkheadRegistry bulkheads) {
         return new ProteccionDeLlamadas("pagos", propiedades.pagos(), circuitos, bulkheads,
-                ReversionSinPago.class::isInstance, PagosSinRespuesta::new);
+                ReversionSinPago.class::isInstance, CobrosEnPagosConResiliencia::esReintentable,
+                PagosSinRespuesta::new);
     }
 
     /** cobrosParaOrdenes pide, consulta y revierte cobros en Pagos por la red, con plazos y bajo la protección */

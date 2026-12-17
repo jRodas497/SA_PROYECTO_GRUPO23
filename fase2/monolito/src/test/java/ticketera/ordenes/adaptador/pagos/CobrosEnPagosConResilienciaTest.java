@@ -56,7 +56,7 @@ import ticketera.v1.RevertirPagoResponse;
 
 /**
  * CobrosEnPagosConResilienciaTest prueba el decorador de Pagos contra un servidor en proceso que no es el servicio
- * real: el circuito, el bulkhead y que lo que el servicio responde como negocio no cuenta como falla
+ * real: los reintentos, el circuito, el bulkhead y que lo que el servicio responde como negocio no cuenta como falla
  */
 class CobrosEnPagosConResilienciaTest {
 
@@ -75,17 +75,30 @@ class CobrosEnPagosConResilienciaTest {
     private ProteccionDeLlamadas proteccion;
     private CobrosEnPagosConResiliencia cliente;
 
-    /** arrancar levanta el servidor en proceso y arma el decorador con un circuito de ventana corta */
+    /** arrancar levanta el servidor en proceso y arma el decorador sin reintentos y con un circuito de ventana corta */
     @BeforeEach
     void arrancar() throws IOException {
         String nombre = InProcessServerBuilder.generateName();
         servidor = InProcessServerBuilder.forName(nombre).addService(pagos).build().start();
         canal = InProcessChannelBuilder.forName(nombre).build();
-        ParametrosDeResiliencia parametros = new ParametrosDeResiliencia(2, Duration.ofMillis(10), 2.0, 0.5, 4, 2,
-                50, 50, Duration.ofMillis(150), Duration.ofMillis(400), 2, 2, Duration.ZERO);
+        armar(parametros(1, 4, 2));
+    }
+
+    /** armar cierra la protección anterior, si hay, y crea el decorador con los parámetros indicados */
+    private void armar(ParametrosDeResiliencia parametros) {
+        if (proteccion != null) {
+            proteccion.cerrar();
+        }
         proteccion = new ProteccionDeLlamadas("pagos", parametros, CircuitBreakerRegistry.ofDefaults(),
-                BulkheadRegistry.ofDefaults(), ReversionSinPago.class::isInstance, PagosSinRespuesta::new);
+                BulkheadRegistry.ofDefaults(), ReversionSinPago.class::isInstance,
+                CobrosEnPagosConResiliencia::esReintentable, PagosSinRespuesta::new);
         cliente = new CobrosEnPagosConResiliencia(new CobrosEnPagosRemoto(canal, PLAZOS), proteccion);
+    }
+
+    /** parametros arma valores cortos con los intentos, la ventana y el mínimo de llamadas indicados */
+    private static ParametrosDeResiliencia parametros(int intentos, int ventana, int minimo) {
+        return new ParametrosDeResiliencia(intentos, Duration.ofMillis(10), 2.0, 0.5, ventana, minimo, 50, 50,
+                Duration.ofMillis(150), Duration.ofMillis(400), 2, 2, Duration.ZERO);
     }
 
     /** detener cierra la protección, el canal y el servidor */
@@ -201,9 +214,10 @@ class CobrosEnPagosConResilienciaTest {
         assertEquals(6, cobros.get());
     }
 
-    /** elBulkheadLlenoRespondeSinEsperarNiLlegarAlServidor verifica RESOURCE_EXHAUSTED y el contador de rechazos */
+    /** elBulkheadLlenoRespondeSinEsperarNiLlegarAlServidor verifica RESOURCE_EXHAUSTED sin reintento y el contador */
     @Test
     void elBulkheadLlenoRespondeSinEsperarNiLlegarAlServidor() throws Exception {
+        armar(parametros(2, 4, 2));
         CountDownLatch soltar = new CountDownLatch(1);
         pagos.alCobrar = (entrada, salida) -> {
             esperar(soltar);
@@ -244,9 +258,150 @@ class CobrosEnPagosConResilienciaTest {
             assertEquals(1, avisos.size());
             assertEquals("CobrarOrden", valor(avisos.getFirst(), "operacion"));
             assertEquals("UNAVAILABLE", valor(avisos.getFirst(), "codigo"));
+            assertEquals(1, valor(avisos.getFirst(), "intentos"));
             assertEquals("CLOSED", valor(avisos.getFirst(), "circuito"));
             assertNull(avisos.getFirst().getThrowableProxy());
         }
+    }
+
+    /** unCobroQueFallaUnaVezYLuegoRespondeTieneExitoSinWarn verifica el reintento que se recupera */
+    @Test
+    void unCobroQueFallaUnaVezYLuegoRespondeTieneExitoSinWarn() {
+        armar(parametros(2, 10, 10));
+        pagos.alCobrar = (entrada, salida) -> {
+            if (cobros.get() == 1) {
+                salida.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            responder(salida, CobrarOrdenResponse.newBuilder()
+                    .setPago(pago(EstadoPago.ESTADO_PAGO_APROBADO)).setCreado(true).build());
+        };
+        pagos.alConsultar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+
+        try (RegistroCapturado registro = new RegistroCapturado(ProteccionDeLlamadas.class.getName())) {
+            cliente.cobrar(orden());
+
+            assertEquals(List.of(), registro.todos());
+        }
+        assertEquals(2, cobros.get());
+        assertEquals(1, consultas.get());
+        assertEquals(CircuitBreaker.State.CLOSED, proteccion.estadoDelCircuito());
+    }
+
+    /** unCobroQueFallaDosVecesLanzaPagosSinRespuestaConUnSoloWarn verifica el WARN al agotar los intentos */
+    @Test
+    void unCobroQueFallaDosVecesLanzaPagosSinRespuestaConUnSoloWarn() {
+        armar(parametros(2, 10, 10));
+        pagos.alCobrar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+        pagos.alConsultar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+
+        try (RegistroCapturado registro = new RegistroCapturado(ProteccionDeLlamadas.class.getName())) {
+            PagosSinRespuesta sinRespuesta = assertThrows(PagosSinRespuesta.class, () -> cliente.cobrar(orden()));
+
+            assertEquals(Status.Code.UNAVAILABLE, sinRespuesta.codigo());
+            List<ILoggingEvent> avisos = registro.eventos(Level.WARN);
+            assertEquals(1, avisos.size());
+            assertEquals(2, valor(avisos.getFirst(), "intentos"));
+            assertEquals("CobrarOrden", valor(avisos.getFirst(), "operacion"));
+            assertEquals("UNAVAILABLE", valor(avisos.getFirst(), "codigo"));
+        }
+        assertEquals(2, cobros.get());
+        assertEquals(2, consultas.get());
+    }
+
+    /** unaReversionSinRespuestaTambienSeReintentaYTerminaRevertida verifica el reintento de una operación idempotente */
+    @Test
+    void unaReversionSinRespuestaTambienSeReintentaYTerminaRevertida() {
+        armar(parametros(2, 10, 10));
+        pagos.alRevertir = (entrada, salida) -> {
+            if (reversiones.get() == 1) {
+                salida.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            responder(salida, RevertirPagoResponse.newBuilder()
+                    .setResultado(ResultadoReversion.RESULTADO_REVERSION_REVERTIDO).build());
+        };
+        pagos.alConsultar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+
+        cliente.revertir(UUID.randomUUID());
+
+        assertEquals(2, reversiones.get());
+        assertEquals(1, consultas.get());
+    }
+
+    /** conUnSoloIntentoUnaFallaNoSeReintenta verifica que intentos-maximos igual a uno apaga los reintentos */
+    @Test
+    void conUnSoloIntentoUnaFallaNoSeReintenta() {
+        pagos.alCobrar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+        pagos.alConsultar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+
+        assertThrows(PagosSinRespuesta.class, () -> cliente.cobrar(orden()));
+
+        assertEquals(1, cobros.get());
+        assertEquals(1, consultas.get());
+    }
+
+    /** reversionSinPagoYCobroDistintoSeIntentanUnaVezSinWarn verifica que el negocio no se reintenta ni abre el circuito */
+    @Test
+    void reversionSinPagoYCobroDistintoSeIntentanUnaVezSinWarn() {
+        armar(parametros(2, 4, 2));
+        pagos.alRevertir = (entrada, salida) -> responder(salida, RevertirPagoResponse.newBuilder()
+                .setResultado(ResultadoReversion.RESULTADO_REVERSION_SIN_PAGO_APROBADO).build());
+        pagos.alCobrar = (entrada, salida) -> salida.onError(ErroresGrpc.crear(
+                com.google.rpc.Code.FAILED_PRECONDITION, "COBRO_DISTINTO", "otro monto"));
+
+        try (RegistroCapturado registro = new RegistroCapturado(ProteccionDeLlamadas.class.getName())) {
+            assertThrows(ReversionSinPago.class, () -> cliente.revertir(UUID.randomUUID()));
+            cliente.cobrar(orden());
+
+            assertEquals(List.of(), registro.todos());
+        }
+        assertEquals(1, reversiones.get());
+        assertEquals(1, cobros.get());
+        assertEquals(CircuitBreaker.State.CLOSED, proteccion.estadoDelCircuito());
+    }
+
+    /** unRechazoPorSaturacionDePagosNoSeReintentaNiSeConsulta verifica RESOURCE_EXHAUSTED que devuelve Pagos */
+    @Test
+    void unRechazoPorSaturacionDePagosNoSeReintentaNiSeConsulta() {
+        armar(parametros(2, 10, 10));
+        pagos.alCobrar = (entrada, salida) -> salida.onError(Status.RESOURCE_EXHAUSTED.asRuntimeException());
+
+        try (RegistroCapturado registro = new RegistroCapturado(ProteccionDeLlamadas.class.getName())) {
+            PagosSinRespuesta sinRespuesta = assertThrows(PagosSinRespuesta.class, () -> cliente.cobrar(orden()));
+
+            assertEquals(Status.Code.RESOURCE_EXHAUSTED, sinRespuesta.codigo());
+            List<ILoggingEvent> avisos = registro.eventos(Level.WARN);
+            assertEquals(1, avisos.size());
+            assertEquals(1, valor(avisos.getFirst(), "intentos"));
+            assertEquals("RESOURCE_EXHAUSTED", valor(avisos.getFirst(), "codigo"));
+        }
+        assertEquals(1, cobros.get());
+        assertEquals(0, consultas.get());
+    }
+
+    /** siElCircuitoSeAbreEnElPrimerIntentoElSegundoNoLlegaAlServidor verifica el rechazo local tras una falla real */
+    @Test
+    void siElCircuitoSeAbreEnElPrimerIntentoElSegundoNoLlegaAlServidor() {
+        armar(parametros(2, 1, 1));
+        pagos.alCobrar = (entrada, salida) -> salida.onError(Status.DEADLINE_EXCEEDED.asRuntimeException());
+        pagos.alConsultar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+
+        try (RegistroCapturado registro = new RegistroCapturado(ProteccionDeLlamadas.class.getName())) {
+            PagosSinRespuesta rechazada = assertThrows(PagosSinRespuesta.class, () -> cliente.cobrar(orden()));
+
+            assertEquals(Status.Code.UNAVAILABLE, rechazada.codigo());
+            assertInstanceOf(CallNotPermittedException.class, rechazada.getCause());
+            List<ILoggingEvent> fallas = registro.eventos(Level.WARN).stream()
+                    .filter(evento -> evento.getKeyValuePairs().stream().anyMatch(par -> par.key.equals("operacion")))
+                    .toList();
+            assertEquals(1, fallas.size());
+            assertEquals("DEADLINE_EXCEEDED", valor(fallas.getFirst(), "codigo"));
+            assertEquals(1, valor(fallas.getFirst(), "intentos"), "el rechazado por el circuito no cuenta");
+            assertEquals("OPEN", valor(fallas.getFirst(), "circuito"));
+        }
+        assertEquals(1, cobros.get(), "el segundo intento no llegó al servidor");
+        assertEquals(1, consultas.get());
     }
 
     /** orden arma una orden de prueba con un monto cualquiera */

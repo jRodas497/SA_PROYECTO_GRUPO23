@@ -9,6 +9,9 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import io.github.resilience4j.core.IntervalFunction;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryConfig;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.Objects;
@@ -20,9 +23,10 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
 
 /**
- * ProteccionDeLlamadas protege las llamadas a un servicio remoto con un bulkhead y un circuit breaker. Traduce el
- * circuito abierto y el bulkhead lleno a la excepción de falta de respuesta del servicio, registra una sola vez cada
- * llamada que falló y cada cambio de estado del circuito, y cuenta los rechazos del bulkhead
+ * ProteccionDeLlamadas protege las llamadas a un servicio remoto con reintentos, un bulkhead y un circuit breaker. Cada
+ * intento pasa por el bulkhead y por el circuito. Traduce el circuito abierto y el bulkhead lleno a la excepción de
+ * falta de respuesta del servicio, registra una sola vez cada llamada que falló y cada cambio de estado del circuito, y
+ * cuenta los rechazos del bulkhead
  */
 public final class ProteccionDeLlamadas {
 
@@ -40,18 +44,28 @@ public final class ProteccionDeLlamadas {
     private final String servicio;
     private final CircuitBreaker circuito;
     private final Bulkhead bulkhead;
+    private final Retry reintentos;
     private final Predicate<Throwable> resultadoDeNegocio;
     private final FabricaDeSinRespuesta sinRespuesta;
     private final LongAdder rechazosDelBulkhead = new LongAdder();
     private volatile boolean cerrada;
 
+    /** Seguimiento lleva la cuenta de los intentos que llegaron al servicio y la última falla real de la llamada */
+    private static final class Seguimiento {
+
+        private int intentos;
+        private Throwable ultimaFalla;
+    }
+
     /**
      * ProteccionDeLlamadas recibe el nombre del servicio, sus parámetros, los registros donde se crean el circuito y
-     * el bulkhead, qué excepciones son un resultado de negocio que no cuenta como falla y cómo se crea la excepción
-     * de falta de respuesta
+     * el bulkhead, qué excepciones son un resultado de negocio que no cuenta como falla, cuáles se pueden reintentar
+     * y cómo se crea la excepción de falta de respuesta
      */
     public ProteccionDeLlamadas(String servicio, ParametrosDeResiliencia parametros, CircuitBreakerRegistry circuitos,
-            BulkheadRegistry bulkheads, Predicate<Throwable> resultadoDeNegocio, FabricaDeSinRespuesta sinRespuesta) {
+            BulkheadRegistry bulkheads, Predicate<Throwable> resultadoDeNegocio, Predicate<Throwable> reintentable,
+            FabricaDeSinRespuesta sinRespuesta) {
+        Objects.requireNonNull(reintentable, "reintentable");
         this.servicio = Objects.requireNonNull(servicio, "servicio");
         this.resultadoDeNegocio = Objects.requireNonNull(resultadoDeNegocio, "resultadoDeNegocio");
         this.sinRespuesta = Objects.requireNonNull(sinRespuesta, "sinRespuesta");
@@ -71,25 +85,34 @@ public final class ProteccionDeLlamadas {
                 .maxConcurrentCalls(parametros.concurrentes())
                 .maxWaitDuration(parametros.esperaBulkhead())
                 .build());
+        this.reintentos = Retry.of(servicio, RetryConfig.custom()
+                .maxAttempts(parametros.intentosMaximos())
+                .intervalFunction(intervaloDeReintentos(parametros))
+                .retryOnException(falla -> !esRechazoLocal(falla) && reintentable.test(falla))
+                .failAfterMaxAttempts(false)
+                .build());
         this.circuito.getEventPublisher().onStateTransition(this::registrarTransicion);
     }
 
     /**
-     * ejecutar corre la llamada dentro del bulkhead y del circuito. Con el circuito abierto o el bulkhead lleno no
-     * llama al servicio y lanza la excepción de falta de respuesta; una falla que cuenta para el circuito se registra
-     * una sola vez y se relanza igual
+     * ejecutar corre la llamada con reintentos y, en cada intento, dentro del bulkhead y del circuito. Con el circuito
+     * abierto o el bulkhead lleno no llama al servicio, no reintenta y lanza la excepción de falta de respuesta; una
+     * llamada que termina fallando se registra una sola vez al acabar los intentos y se relanza igual
      */
     public <T> T ejecutar(String operacion, Supplier<T> llamada) {
+        Seguimiento seguimiento = new Seguimiento();
         try {
-            return protegida(llamada);
+            return reintentos.executeSupplier(() -> intento(seguimiento, llamada));
         } catch (CallNotPermittedException abierto) {
+            registrarFallaPrevia(operacion, seguimiento);
             throw sinRespuesta.crear(operacion, Status.Code.UNAVAILABLE, abierto);
         } catch (BulkheadFullException lleno) {
             rechazosDelBulkhead.increment();
+            registrarFallaPrevia(operacion, seguimiento);
             throw sinRespuesta.crear(operacion, Status.Code.RESOURCE_EXHAUSTED, lleno);
         } catch (RuntimeException falla) {
             if (!resultadoDeNegocio.test(falla)) {
-                registrarFalla(operacion, falla);
+                registrarFalla(operacion, falla, seguimiento.intentos);
             }
             throw falla;
         }
@@ -130,17 +153,47 @@ public final class ProteccionDeLlamadas {
         circuito.reset();
     }
 
-    /** protegida pasa la llamada por el bulkhead y, dentro de él, por el circuito */
-    private <T> T protegida(Supplier<T> llamada) {
-        return Bulkhead.decorateSupplier(bulkhead, CircuitBreaker.decorateSupplier(circuito, llamada)).get();
+    /** intervaloDeReintentos arma la espera exponencial con jitter que se aplica entre un intento y el siguiente */
+    public static IntervalFunction intervaloDeReintentos(ParametrosDeResiliencia parametros) {
+        return IntervalFunction.ofExponentialRandomBackoff(
+                parametros.esperaInicial().toMillis(), parametros.multiplicador(), parametros.jitter());
     }
 
-    /** registrarFalla escribe un WARN sin traza con la operación, el código y el estado del circuito */
-    private void registrarFalla(String operacion, RuntimeException falla) {
+    /** intento pasa la llamada por el bulkhead y el circuito, cuenta solo si llegó a ejecutarse y guarda su falla real */
+    private <T> T intento(Seguimiento seguimiento, Supplier<T> llamada) {
+        Supplier<T> contada = () -> {
+            seguimiento.intentos++;
+            return llamada.get();
+        };
+        try {
+            return Bulkhead.decorateSupplier(bulkhead, CircuitBreaker.decorateSupplier(circuito, contada)).get();
+        } catch (RuntimeException falla) {
+            if (!esRechazoLocal(falla) && !resultadoDeNegocio.test(falla)) {
+                seguimiento.ultimaFalla = falla;
+            }
+            throw falla;
+        }
+    }
+
+    /** esRechazoLocal indica si la falla es el circuito abierto o el bulkhead lleno y no una respuesta del servicio */
+    private static boolean esRechazoLocal(Throwable falla) {
+        return falla instanceof CallNotPermittedException || falla instanceof BulkheadFullException;
+    }
+
+    /** registrarFallaPrevia escribe el WARN de un rechazo local solo si antes hubo una falla real del servicio */
+    private void registrarFallaPrevia(String operacion, Seguimiento seguimiento) {
+        if (seguimiento.ultimaFalla != null) {
+            registrarFalla(operacion, seguimiento.ultimaFalla, seguimiento.intentos);
+        }
+    }
+
+    /** registrarFalla escribe un WARN sin traza con la operación, el código, los intentos y el estado del circuito */
+    private void registrarFalla(String operacion, Throwable falla, int intentos) {
         LOG.atWarn()
                 .addKeyValue("servicio", servicio)
                 .addKeyValue("operacion", operacion)
                 .addKeyValue("codigo", codigoDe(falla))
+                .addKeyValue("intentos", intentos)
                 .addKeyValue("circuito", circuito.getState().name())
                 .log("Falló una llamada protegida");
     }

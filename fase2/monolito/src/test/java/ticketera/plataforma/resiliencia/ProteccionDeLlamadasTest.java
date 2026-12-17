@@ -16,6 +16,7 @@ import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.core.IntervalFunction;
 import io.grpc.Status;
 import java.time.Duration;
 import java.util.ConcurrentModificationException;
@@ -32,7 +33,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ticketera.plataforma.seguridad.RegistroCapturado;
 
-/** ProteccionDeLlamadasTest verifica el circuito, el bulkhead, la traducción y los registros con operaciones simples */
+/**
+ * ProteccionDeLlamadasTest verifica los reintentos, el circuito, el bulkhead, la traducción y los registros con
+ * operaciones simples
+ */
 class ProteccionDeLlamadasTest {
 
     private final ExecutorService hilos = Executors.newCachedThreadPool();
@@ -268,16 +272,197 @@ class ProteccionDeLlamadasTest {
         assertSame(original, relanzada);
     }
 
-    /** proteccion arma la protección de "pagos" con registros nuevos y valores cortos para las pruebas */
+    /** unReintentoQueTieneExitoDevuelveElResultadoYNoEscribeWarn verifica la recuperación sin ruido en el registro */
+    @Test
+    void unReintentoQueTieneExitoDevuelveElResultadoYNoEscribeWarn() {
+        ProteccionDeLlamadas proteccion = proteccionConIntentos(2, 10, 10, 2);
+
+        try (RegistroCapturado registro = registro()) {
+            String resultado = proteccion.ejecutar("Operacion", () -> {
+                if (invocaciones.incrementAndGet() == 1) {
+                    throw new IllegalStateException("falló");
+                }
+                return "listo";
+            });
+
+            assertEquals("listo", resultado);
+            assertEquals(2, invocaciones.get());
+            assertEquals(List.of(), registro.todos());
+        }
+    }
+
+    /** unaLlamadaQueFallaEnTodosLosIntentosEscribeUnSoloWarnConLosIntentos verifica el WARN al agotar los intentos */
+    @Test
+    void unaLlamadaQueFallaEnTodosLosIntentosEscribeUnSoloWarnConLosIntentos() {
+        ProteccionDeLlamadas proteccion = proteccionConIntentos(2, 10, 10, 2);
+
+        try (RegistroCapturado registro = registro()) {
+            assertThrows(IllegalStateException.class, () -> proteccion.ejecutar("CobrarOrden", this::fallar));
+
+            List<ILoggingEvent> fallas = llamadasFallidas(registro);
+            assertEquals(2, invocaciones.get());
+            assertEquals(1, fallas.size());
+            assertEquals(2, valor(fallas.getFirst(), "intentos"));
+            assertEquals("UNAVAILABLE", valor(fallas.getFirst(), "codigo"));
+            assertNull(fallas.getFirst().getThrowableProxy());
+        }
+    }
+
+    /** unaFallaQueNoEsReintentableNoSeRepite verifica que el predicado decide qué se vuelve a intentar */
+    @Test
+    void unaFallaQueNoEsReintentableNoSeRepite() {
+        ProteccionDeLlamadas proteccion = proteccionConIntentos(2, 10, 10, 2);
+
+        try (RegistroCapturado registro = registro()) {
+            assertThrows(IllegalArgumentException.class, () -> proteccion.ejecutar("Operacion", () -> {
+                invocaciones.incrementAndGet();
+                throw new IllegalArgumentException("no se repite");
+            }));
+
+            assertEquals(1, invocaciones.get());
+            assertEquals(1, valor(llamadasFallidas(registro).getFirst(), "intentos"));
+        }
+    }
+
+    /** conUnSoloIntentoNoReintenta verifica que intentos-maximos igual a uno apaga los reintentos */
+    @Test
+    void conUnSoloIntentoNoReintenta() {
+        ProteccionDeLlamadas proteccion = proteccionConIntentos(1, 10, 10, 2);
+
+        try (RegistroCapturado registro = registro()) {
+            assertThrows(IllegalStateException.class, () -> proteccion.ejecutar("Operacion", this::fallar));
+
+            assertEquals(1, invocaciones.get());
+            assertEquals(1, valor(llamadasFallidas(registro).getFirst(), "intentos"));
+        }
+    }
+
+    /** siElCircuitoSeAbreEnElPrimerIntentoElSegundoSeRechazaConUnSoloWarn verifica el código y que el rechazo no cuente */
+    @Test
+    void siElCircuitoSeAbreEnElPrimerIntentoElSegundoSeRechazaConUnSoloWarn() {
+        ProteccionDeLlamadas proteccion = proteccionConIntentos(2, 1, 1, 2);
+
+        try (RegistroCapturado registro = registro()) {
+            SinRespuestaDePrueba rechazada = assertThrows(SinRespuestaDePrueba.class,
+                    () -> proteccion.ejecutar("Operacion", () -> fallarCon(Status.Code.DEADLINE_EXCEEDED)));
+
+            assertEquals(Status.Code.UNAVAILABLE, rechazada.codigo);
+            assertInstanceOf(CallNotPermittedException.class, rechazada.getCause());
+            assertEquals(1, invocaciones.get(), "el segundo intento no llegó a la operación");
+            List<ILoggingEvent> fallas = llamadasFallidas(registro);
+            assertEquals(1, fallas.size());
+            assertEquals("DEADLINE_EXCEEDED", valor(fallas.getFirst(), "codigo"));
+            assertEquals(1, valor(fallas.getFirst(), "intentos"), "el rechazado por el circuito no cuenta");
+            assertEquals("OPEN", valor(fallas.getFirst(), "circuito"));
+        }
+    }
+
+    /** elBulkheadLlenoNoSeReintentaYSeCuentaUnaSolaVez verifica un intento y un rechazo con reintentos activos */
+    @Test
+    void elBulkheadLlenoNoSeReintentaYSeCuentaUnaSolaVez() throws Exception {
+        ProteccionDeLlamadas proteccion = proteccionConIntentos(2, 10, 10, 1);
+        CountDownLatch dentro = new CountDownLatch(1);
+        CountDownLatch soltar = new CountDownLatch(1);
+        Future<String> ocupada = hilos.submit(() -> proteccion.ejecutar("Operacion", () -> {
+            dentro.countDown();
+            esperar(soltar);
+            return "terminada";
+        }));
+        assertTrue(dentro.await(5, TimeUnit.SECONDS));
+
+        try (RegistroCapturado registro = registro()) {
+            SinRespuestaDePrueba rechazada = assertThrows(SinRespuestaDePrueba.class,
+                    () -> proteccion.ejecutar("Operacion", this::fallar));
+
+            assertEquals(Status.Code.RESOURCE_EXHAUSTED, rechazada.codigo);
+            assertEquals(1, proteccion.rechazosDelBulkhead());
+            assertEquals(0, invocaciones.get());
+            assertEquals(List.of(), registro.todos());
+        }
+        soltar.countDown();
+        assertEquals("terminada", ocupada.get(5, TimeUnit.SECONDS));
+    }
+
+    /** laEsperaEntreIntentosCaeDentroDelJitter muestrea la función de intervalo con 200 ms y jitter de 0.5 */
+    @Test
+    void laEsperaEntreIntentosCaeDentroDelJitter() {
+        ParametrosDeResiliencia parametros = new ParametrosDeResiliencia(3, Duration.ofMillis(200), 2.0, 0.5, 4, 2, 50,
+                50, Duration.ofSeconds(1), Duration.ofSeconds(1), 2, 2, Duration.ZERO);
+        IntervalFunction intervalo = ProteccionDeLlamadas.intervaloDeReintentos(parametros);
+        long menor = Long.MAX_VALUE;
+        long mayor = Long.MIN_VALUE;
+
+        for (int i = 0; i < 5_000; i++) {
+            long espera = intervalo.apply(1);
+            menor = Math.min(menor, espera);
+            mayor = Math.max(mayor, espera);
+            long segunda = intervalo.apply(2);
+            assertTrue(segunda >= 200 && segunda <= 600, "segunda espera de " + segunda + " ms");
+        }
+
+        assertTrue(menor >= 100, "la menor espera fue de " + menor + " ms");
+        assertTrue(mayor <= 300, "la mayor espera fue de " + mayor + " ms");
+        assertTrue(mayor - menor > 100, "las esperas no varían entre " + menor + " y " + mayor + " ms");
+    }
+
+    /** sinJitterLaEsperaEsLaInicial verifica que un jitter de cero deja la espera exponencial sin variación */
+    @Test
+    void sinJitterLaEsperaEsLaInicial() {
+        ParametrosDeResiliencia parametros = new ParametrosDeResiliencia(2, Duration.ofMillis(200), 2.0, 0.0, 4, 2, 50,
+                50, Duration.ofSeconds(1), Duration.ofSeconds(1), 2, 2, Duration.ZERO);
+        IntervalFunction intervalo = ProteccionDeLlamadas.intervaloDeReintentos(parametros);
+
+        for (int i = 0; i < 1_000; i++) {
+            long espera = intervalo.apply(1);
+            assertTrue(espera >= 200 && espera <= 200, "espera de " + espera + " ms");
+        }
+    }
+
+    /** elReintentoEsperaElBackoffAntesDeRepetir mide una vez el tiempo real con una tolerancia amplia */
+    @Test
+    void elReintentoEsperaElBackoffAntesDeRepetir() {
+        ProteccionDeLlamadas proteccion = proteccion(new ParametrosDeResiliencia(2, Duration.ofMillis(200), 2.0, 0.5,
+                10, 10, 50, 50, Duration.ofSeconds(5), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
+
+        long inicio = System.nanoTime();
+        proteccion.ejecutar("Operacion", () -> {
+            if (invocaciones.incrementAndGet() == 1) {
+                throw new IllegalStateException("falló");
+            }
+            return "listo";
+        });
+        Duration duracion = Duration.ofNanos(System.nanoTime() - inicio);
+
+        assertTrue(duracion.compareTo(Duration.ofMillis(95)) >= 0, "no esperó entre intentos: " + duracion);
+        assertTrue(duracion.compareTo(Duration.ofSeconds(3)) < 0, "esperó de más: " + duracion);
+    }
+
+    /** proteccion arma la protección de "pagos" sin reintentos, con registros nuevos y valores cortos */
     private ProteccionDeLlamadas proteccion(int ventana, int minimo, Duration lenta, Duration abierto, int prueba,
             int concurrentes) {
-        ParametrosDeResiliencia parametros = new ParametrosDeResiliencia(2, Duration.ofMillis(10), 2.0, 0.5, ventana,
-                minimo, 50, 50, lenta, abierto, prueba, concurrentes, Duration.ZERO);
+        return proteccion(new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, ventana, minimo, 50, 50,
+                lenta, abierto, prueba, concurrentes, Duration.ZERO));
+    }
+
+    /** proteccionConIntentos arma la protección con los intentos indicados y un circuito que no se abre fácilmente */
+    private ProteccionDeLlamadas proteccionConIntentos(int intentos, int ventana, int minimo, int concurrentes) {
+        return proteccion(new ParametrosDeResiliencia(intentos, Duration.ofMillis(10), 2.0, 0.5, ventana, minimo, 50,
+                50, Duration.ofSeconds(5), Duration.ofSeconds(30), 2, concurrentes, Duration.ZERO));
+    }
+
+    /** proteccion arma la protección de "pagos" con los parámetros indicados y registros nuevos */
+    private ProteccionDeLlamadas proteccion(ParametrosDeResiliencia parametros) {
         ProteccionDeLlamadas proteccion = new ProteccionDeLlamadas("pagos", parametros,
                 CircuitBreakerRegistry.ofDefaults(), BulkheadRegistry.ofDefaults(), ResultadoDeNegocio.class::isInstance,
-                SinRespuestaDePrueba::new);
+                IllegalStateException.class::isInstance, SinRespuestaDePrueba::new);
         creadas.add(proteccion);
         return proteccion;
+    }
+
+    /** fallarCon cuenta la invocación y falla con una causa gRPC del código indicado */
+    private String fallarCon(Status.Code codigo) {
+        invocaciones.incrementAndGet();
+        throw new IllegalStateException("falló", Status.fromCode(codigo).asRuntimeException());
     }
 
     /** fallar cuenta la invocación y falla como una llamada que el servicio no pudo atender */

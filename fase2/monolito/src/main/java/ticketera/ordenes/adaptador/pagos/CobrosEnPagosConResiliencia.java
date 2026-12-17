@@ -1,5 +1,6 @@
 package ticketera.ordenes.adaptador.pagos;
 
+import io.grpc.Status;
 import java.util.Objects;
 import java.util.UUID;
 import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
@@ -7,9 +8,9 @@ import ticketera.ordenes.dominio.Orden;
 import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 
 /**
- * CobrosEnPagosConResiliencia protege con un bulkhead y un circuit breaker las llamadas del puerto de cobros a Pagos.
- * Con el circuito abierto o el bulkhead lleno lanza PagosSinRespuesta sin llamar al servicio, así que la orden queda
- * pendiente o en compensación y el consumidor no se retiene
+ * CobrosEnPagosConResiliencia protege con reintentos, un bulkhead y un circuit breaker las llamadas del puerto de
+ * cobros a Pagos. Con el circuito abierto o el bulkhead lleno lanza PagosSinRespuesta sin llamar al servicio, así que
+ * la orden queda pendiente o en compensación y el consumidor no se retiene
  */
 public class CobrosEnPagosConResiliencia implements CobrosDePagos {
 
@@ -32,6 +33,12 @@ public class CobrosEnPagosConResiliencia implements CobrosDePagos {
     @Override
     public void revertir(UUID ordenId) {
         proteccion.ejecutarSinResultado("RevertirPago", () -> cobros.revertir(ordenId));
+    }
+
+    /** esReintentable indica si la falla es una falta de respuesta de Pagos que no se debe a que Pagos está saturado */
+    public static boolean esReintentable(Throwable falla) {
+        return falla instanceof PagosSinRespuesta sinRespuesta
+                && sinRespuesta.codigo() != Status.Code.RESOURCE_EXHAUSTED;
     }
 
     /** envuelto devuelve el cliente al que delega */
