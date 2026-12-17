@@ -1,6 +1,7 @@
 package ticketera.ordenes.adaptador.pagos;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -150,6 +151,23 @@ class CobrosEnPagosConResilienciaTest {
         assertEquals(2, consultas.get(), "tampoco la consulta");
         assertThrows(PagosSinRespuesta.class, () -> cliente.revertir(UUID.randomUUID()));
         assertEquals(0, reversiones.get());
+    }
+
+    /** laDisponibilidadSigueAlCircuitoDePagos verifica que solo el circuito abierto deja a Pagos no disponible */
+    @Test
+    void laDisponibilidadSigueAlCircuitoDePagos() {
+        pagos.alCobrar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+        pagos.alConsultar = (entrada, salida) -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+        assertTrue(cliente.disponible(), "con el circuito cerrado");
+        assertThrows(PagosSinRespuesta.class, () -> cliente.cobrar(orden()));
+        assertTrue(cliente.disponible(), "una falla aislada no lo abre");
+        assertThrows(PagosSinRespuesta.class, () -> cliente.cobrar(orden()));
+
+        assertEquals(CircuitBreaker.State.OPEN, proteccion.estadoDelCircuito());
+        assertFalse(cliente.disponible(), "con el circuito abierto");
+
+        esperar(() -> proteccion.estadoDelCircuito() == CircuitBreaker.State.HALF_OPEN);
+        assertTrue(cliente.disponible(), "el semiabierto deja pasar las llamadas de prueba");
     }
 
     /** pagosLentoAbrePorLlamadasLentasAunqueResponda verifica el umbral de más de un segundo, aquí 150 ms */

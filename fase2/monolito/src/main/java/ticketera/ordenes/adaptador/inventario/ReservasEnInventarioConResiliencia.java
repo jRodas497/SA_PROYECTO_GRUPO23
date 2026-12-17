@@ -42,6 +42,12 @@ public class ReservasEnInventarioConResiliencia implements ReservasDeInventario 
         proteccion.ejecutarSinResultado("LiberarReserva", () -> reservas.liberar(reservaId));
     }
 
+    /** disponible indica que Inventario puede atender una llamada mientras el circuito no esté abierto */
+    @Override
+    public boolean disponible() {
+        return proteccion.disponible();
+    }
+
     /** esResultadoDeNegocio indica si la excepción es una respuesta definitiva de Inventario y no una falla */
     public static boolean esResultadoDeNegocio(Throwable falla) {
         return falla instanceof ErrorOrdenes;

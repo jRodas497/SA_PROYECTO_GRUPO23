@@ -35,6 +35,12 @@ public class CobrosEnPagosConResiliencia implements CobrosDePagos {
         proteccion.ejecutarSinResultado("RevertirPago", () -> cobros.revertir(ordenId));
     }
 
+    /** disponible indica que Pagos puede atender una llamada mientras el circuito no esté abierto */
+    @Override
+    public boolean disponible() {
+        return proteccion.disponible();
+    }
+
     /** esReintentable indica si la falla es una falta de respuesta de Pagos que no se debe a que Pagos está saturado */
     public static boolean esReintentable(Throwable falla) {
         return falla instanceof PagosSinRespuesta sinRespuesta

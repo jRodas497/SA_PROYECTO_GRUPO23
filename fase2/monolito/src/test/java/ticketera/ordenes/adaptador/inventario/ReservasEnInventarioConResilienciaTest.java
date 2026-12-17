@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import ch.qos.logback.classic.Level;
@@ -316,6 +317,24 @@ class ReservasEnInventarioConResilienciaTest {
         assertEquals(2, confirmaciones.get(), "el circuito abierto no llega al servidor");
         assertEquals(0, obtenciones.get());
         assertEquals(0, liberaciones.get());
+    }
+
+    /** laDisponibilidadSigueAlCircuitoDeInventario verifica que solo el circuito abierto deja a Inventario no disponible */
+    @Test
+    void laDisponibilidadSigueAlCircuitoDeInventario() {
+        armar(new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, 4, 2, 50, 50, Duration.ofSeconds(5),
+                Duration.ofMillis(400), 2, 2, Duration.ZERO));
+        inventario.alConfirmar = salida -> salida.onError(Status.UNAVAILABLE.asRuntimeException());
+        assertTrue(cliente.disponible(), "con el circuito cerrado");
+        assertThrows(InventarioSinRespuesta.class, () -> cliente.confirmar(RESERVA, ORDEN));
+        assertTrue(cliente.disponible(), "una falla aislada no lo abre");
+        assertThrows(InventarioSinRespuesta.class, () -> cliente.confirmar(RESERVA, ORDEN));
+
+        assertEquals(CircuitBreaker.State.OPEN, proteccion.estadoDelCircuito());
+        assertFalse(cliente.disponible(), "con el circuito abierto");
+
+        esperar(() -> proteccion.estadoDelCircuito() == CircuitBreaker.State.HALF_OPEN);
+        assertTrue(cliente.disponible(), "el semiabierto deja pasar las llamadas de prueba");
     }
 
     /** siElCircuitoSeAbreEnElPrimerIntentoElSegundoNoLlegaAlServidor verifica un solo WARN con el intento real */
