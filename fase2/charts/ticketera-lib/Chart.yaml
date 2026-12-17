@@ -3,4 +3,4 @@ apiVersion: v2
 name: ticketera-lib
 description: Plantillas comunes de Deployment, Services, PDB, HPA, ServiceMonitor, NetworkPolicy y Jobs
 type: library
-version: 0.2.0
+version: 0.2.1
