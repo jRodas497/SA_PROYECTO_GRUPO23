@@ -69,5 +69,5 @@ Extraer **Inventario** y **Pagos** (alternativa B).
 
 - El relay del outbox para más de un proceso se decide en el [ADR-008](ADR-008-relay-del-outbox-compartido.md).
 - La extracción de Inventario y los cambios de la Saga se detallan en [inventario.md](../contratos/inventario.md) y [saga.md](../contratos/saga.md).
-- Falta marcar el ADR-004 como reemplazado y agregar este ADR y el ADR-008 al índice de `docs/`.
+- La base de cada servicio y la migración de los datos se deciden en el [ADR-009](ADR-009-base-de-datos-por-servicio-y-migracion.md), y los plazos, reintentos y circuit breaker en el [ADR-014](ADR-014-plazos-reintentos-y-circuit-breaker.md).
 - Por medir en el clúster: si `ReservarAsiento` es el cuello de botella de la venta, y con qué métrica y umbral escala el HPA.
