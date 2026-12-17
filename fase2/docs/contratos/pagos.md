@@ -110,8 +110,8 @@ Del lado del servicio: hasta 64 llamadas simultáneas por réplica y un pool de 
 |---|---|---|---|
 | `PAGOS_MODO` | `APROBAR`, `RECHAZAR`, `RECHAZAR_FONDOS`, `APROBAR_TARDE` | `APROBAR` | Los mismos modos de la Fase 1 |
 | `PAGOS_RETRASO_TARDIO` | duración, por ejemplo `10m30s` | `10m30s` | Cuándo se aprueba un pago del modo tardío (más que los 10 minutos de la reserva) |
-| `PAGOS_LATENCIA` | duración | `0s` | Espera antes de procesar `CobrarOrden` y `RevertirPago`, para probar plazos y el circuit breaker |
-| `PAGOS_FALLAS_PORCENTAJE` | 0 a 100 | `0` | Porcentaje de llamadas que fallan con `UNAVAILABLE`/`FALLA_SIMULADA` antes de tocar la base |
+| `PAGOS_LATENCIA` | duración | `0s` | Espera antes de procesar `CobrarOrden` y `RevertirPago`, para probar plazos y el circuit breaker. Si el plazo del llamador vence durante la espera, el cobro no se hace |
+| `PAGOS_FALLAS_PORCENTAJE` | 0 a 100 | `0` | Porcentaje de llamadas a `CobrarOrden` y `RevertirPago` que fallan con `UNAVAILABLE`/`FALLA_SIMULADA` antes de tocar la base. `ConsultarPago` nunca falla a propósito, porque es la vía para reconciliar |
 | `PAGOS_MAX_CONCURRENCIA` | entero | `64` | Llamadas simultáneas por réplica antes de responder `RESOURCE_EXHAUSTED` |
 
 En el clúster se cambian con `helm upgrade --set` o editando el ConfigMap y reiniciando el Deployment.
@@ -135,6 +135,8 @@ Propuesta de convención común (para `acuerdos-infra.md`):
   - `grpc_server_handled_total{grpc_service, grpc_method, grpc_code}` es un contador.
   - `grpc_server_handling_seconds_bucket{grpc_service, grpc_method, le}` es un histograma.
   - Son los nombres de `go-grpc-middleware/providers/prometheus`. En Java se registran con Micrometer desde un interceptor (`grpc.server.handled` y `grpc.server.handling`).
+  - `grpc_code` lleva el nombre del código como en Go: `OK`, `NotFound`, `FailedPrecondition`, `ResourceExhausted`, `DeadlineExceeded`. Java tiene que convertir `NOT_FOUND` a `NotFound`; si no, el mismo error queda en dos series distintas. En los registros es al revés: los dos servicios escriben `NOT_FOUND`, como en la Fase 1.
+  - Las series empiezan en cero al arrancar. Así `rate()` también cuenta la primera llamada.
 - **Buckets en segundos:** 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 y 10. Tienen que ser iguales en los dos lenguajes para poder sumar los histogramas.
 - **Métricas de negocio con prefijo `ticketera_`.** Etiquetas permitidas: `servicio`, `resultado`, `topico` y `evento_id`. **Nunca** `orden_id`, `reserva_id`, `asiento_id` ni el comprador, porque cada valor distinto crea una serie nueva.
 - **Gauges replicados:** se agregan con `max`, no con `sum`. Si dos réplicas leen el mismo conteo de la base, sumarlas lo duplica.
@@ -144,7 +146,7 @@ Métricas propias de Pagos:
 | Métrica | Tipo | Etiquetas |
 |---|---|---|
 | `ticketera_pagos_cobros_total` | contador | `resultado` = `aprobado`, `rechazado` o `pendiente` (solo cuando `creado = true`) |
-| `ticketera_pagos_reversiones_total` | contador | `resultado` = `revertido` o `sin_pago_aprobado` |
+| `ticketera_pagos_reversiones_total` | contador | `resultado` = `revertido` (solo cuando la llamada cambió el pago, no al repetirla) o `sin_pago_aprobado` |
 | `ticketera_pagos_aprobados_tarde_total` | contador | — |
 | `ticketera_outbox_pendientes` | gauge | `servicio` |
 | `ticketera_outbox_publicados_total` | contador | `servicio`, `topico` |
@@ -170,7 +172,7 @@ grpcurl -plaintext -import-path fase2/proto -proto pagos.proto \
 grpcurl -plaintext -max-time 1 -import-path fase2/proto -proto pagos.proto \
   -d '{"orden_id":"33333333-3333-4333-8333-333333333333","reserva_id":"44444444-4444-4444-8444-444444444444","monto":{"moneda":"GTQ","centavos":"45000"}}' \
   localhost:9090 ticketera.v1.PagosService/CobrarOrden
-# Después de la latencia, ConsultarPago de esa orden muestra si el cobro ocurrió
+# El plazo vence durante la espera, antes de cobrar: ConsultarPago de esa orden responde NOT_FOUND
 
 # Reconciliación y compensación
 grpcurl -plaintext -import-path fase2/proto -proto pagos.proto \
