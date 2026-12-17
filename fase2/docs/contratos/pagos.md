@@ -114,6 +114,8 @@ Del lado del servicio: hasta 64 llamadas simultáneas por réplica y un pool de 
 | `PAGOS_FALLAS_PORCENTAJE` | 0 a 100 | `0` | Porcentaje de llamadas a `CobrarOrden` y `RevertirPago` que fallan con `UNAVAILABLE`/`FALLA_SIMULADA` antes de tocar la base. `ConsultarPago` nunca falla a propósito, porque es la vía para reconciliar |
 | `PAGOS_MAX_CONCURRENCIA` | entero | `64` | Llamadas simultáneas por réplica antes de responder `RESOURCE_EXHAUSTED` |
 
+El resto de las variables está en el [README del servicio](../../servicios/pagos/README.md).
+
 En el clúster se cambian con `helm upgrade --set` o editando el ConfigMap y reiniciando el Deployment.
 
 ## 10. Despliegue
@@ -125,6 +127,8 @@ En el clúster se cambian con `helm upgrade --set` o editando el ConfigMap y rei
 | Probes | *startup* y *liveness* con `grpc: {port: 9090}` (servicio `""`); *readiness* con `grpc: {port: 9090, service: ticketera.v1.PagosService}`. Si se cae la base, el pod sale de los endpoints pero no se reinicia |
 | Imagen | Binario estático en `gcr.io/distroless/static-debian12:nonroot` (usuario 65532), con tag igual al SHA del commit |
 | Recursos | requests 50m CPU y 64Mi; limits 500m y 128Mi (a medir) |
+| Conexiones gRPC | El servidor pide renovarlas cada 30 s, sin cortar llamadas. Así un cliente con `round_robin` sobre `pagos-pods` vuelve a consultar el DNS y descubre las réplicas nuevas del HPA |
+| Kafka caído | No afecta a la *readiness*: se sigue cobrando y los eventos esperan en la Outbox |
 | Réplicas | 2, con PodDisruptionBudget `minAvailable: 1` y antiafinidad preferida por nodo |
 
 ## 11. Métricas
@@ -141,15 +145,15 @@ Propuesta de convención común (para `acuerdos-infra.md`):
 - **Métricas de negocio con prefijo `ticketera_`.** Etiquetas permitidas: `servicio`, `resultado`, `topico` y `evento_id`. **Nunca** `orden_id`, `reserva_id`, `asiento_id` ni el comprador, porque cada valor distinto crea una serie nueva.
 - **Gauges replicados:** se agregan con `max`, no con `sum`. Si dos réplicas leen el mismo conteo de la base, sumarlas lo duplica.
 
-Métricas propias de Pagos:
+Métricas propias de Pagos. La etiqueta `servicio` la agrega Prometheus desde el chart, no el código:
 
 | Métrica | Tipo | Etiquetas |
 |---|---|---|
 | `ticketera_pagos_cobros_total` | contador | `resultado` = `aprobado`, `rechazado` o `pendiente` (solo cuando `creado = true`) |
 | `ticketera_pagos_reversiones_total` | contador | `resultado` = `revertido` (solo cuando la llamada cambió el pago, no al repetirla) o `sin_pago_aprobado` |
 | `ticketera_pagos_aprobados_tarde_total` | contador | — |
-| `ticketera_outbox_pendientes` | gauge | `servicio` |
-| `ticketera_outbox_publicados_total` | contador | `servicio`, `topico` |
+| `ticketera_outbox_pendientes` | gauge | — (la lee cada réplica de la misma tabla: se agrega con `max`) |
+| `ticketera_outbox_publicados_total` | contador | `topico` |
 | `ticketera_pagos_fallas_simuladas_total` | contador | — |
 
 ## 12. Fixtures para probar el contrato
