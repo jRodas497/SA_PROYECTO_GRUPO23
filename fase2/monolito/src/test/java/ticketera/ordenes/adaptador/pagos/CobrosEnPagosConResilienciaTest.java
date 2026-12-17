@@ -14,6 +14,7 @@ import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -90,7 +91,8 @@ class CobrosEnPagosConResilienciaTest {
             proteccion.cerrar();
         }
         proteccion = new ProteccionDeLlamadas("pagos", parametros, CircuitBreakerRegistry.ofDefaults(),
-                BulkheadRegistry.ofDefaults(), ReversionSinPago.class::isInstance,
+                BulkheadRegistry.ofDefaults(), RetryRegistry.ofDefaults(),
+                ReversionSinPago.class::isInstance,
                 CobrosEnPagosConResiliencia::esReintentable, PagosSinRespuesta::new);
         cliente = new CobrosEnPagosConResiliencia(new CobrosEnPagosRemoto(canal, PLAZOS), proteccion);
     }

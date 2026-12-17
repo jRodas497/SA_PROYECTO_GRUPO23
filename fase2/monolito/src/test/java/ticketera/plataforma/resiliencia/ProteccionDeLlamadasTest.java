@@ -17,6 +17,7 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.core.IntervalFunction;
+import io.github.resilience4j.retry.RetryRegistry;
 import io.grpc.Status;
 import java.time.Duration;
 import java.util.ConcurrentModificationException;
@@ -453,7 +454,8 @@ class ProteccionDeLlamadasTest {
     /** proteccion arma la protección de "pagos" con los parámetros indicados y registros nuevos */
     private ProteccionDeLlamadas proteccion(ParametrosDeResiliencia parametros) {
         ProteccionDeLlamadas proteccion = new ProteccionDeLlamadas("pagos", parametros,
-                CircuitBreakerRegistry.ofDefaults(), BulkheadRegistry.ofDefaults(), ResultadoDeNegocio.class::isInstance,
+                CircuitBreakerRegistry.ofDefaults(), BulkheadRegistry.ofDefaults(), RetryRegistry.ofDefaults(),
+                ResultadoDeNegocio.class::isInstance,
                 IllegalStateException.class::isInstance, SinRespuestaDePrueba::new);
         creadas.add(proteccion);
         return proteccion;

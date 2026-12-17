@@ -2,6 +2,7 @@ package ticketera.plataforma.configuracion;
 
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -29,8 +30,8 @@ public class ConfiguracionDeInventarioRemoto {
     /** proteccionDeInventario arma los reintentos, el bulkhead y el circuit breaker de Inventario; Spring la cierra */
     @Bean(destroyMethod = "cerrar")
     ProteccionDeLlamadas proteccionDeInventario(PropiedadesDeResiliencia propiedades, CircuitBreakerRegistry circuitos,
-            BulkheadRegistry bulkheads) {
-        return new ProteccionDeLlamadas("inventario", propiedades.inventario(), circuitos, bulkheads,
+            BulkheadRegistry bulkheads, RetryRegistry reintentos) {
+        return new ProteccionDeLlamadas("inventario", propiedades.inventario(), circuitos, bulkheads, reintentos,
                 ReservasEnInventarioConResiliencia::esResultadoDeNegocio,
                 ReservasEnInventarioConResiliencia::esReintentable, InventarioSinRespuesta::new);
     }

@@ -2,6 +2,7 @@ package ticketera.plataforma.configuracion;
 
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -30,8 +31,8 @@ public class ConfiguracionDePagosRemoto {
     /** proteccionDePagos arma los reintentos, el bulkhead y el circuit breaker de Pagos; Spring la cierra al apagar */
     @Bean(destroyMethod = "cerrar")
     ProteccionDeLlamadas proteccionDePagos(PropiedadesDeResiliencia propiedades, CircuitBreakerRegistry circuitos,
-            BulkheadRegistry bulkheads) {
-        return new ProteccionDeLlamadas("pagos", propiedades.pagos(), circuitos, bulkheads,
+            BulkheadRegistry bulkheads, RetryRegistry reintentos) {
+        return new ProteccionDeLlamadas("pagos", propiedades.pagos(), circuitos, bulkheads, reintentos,
                 ReversionSinPago.class::isInstance, CobrosEnPagosConResiliencia::esReintentable,
                 PagosSinRespuesta::new);
     }

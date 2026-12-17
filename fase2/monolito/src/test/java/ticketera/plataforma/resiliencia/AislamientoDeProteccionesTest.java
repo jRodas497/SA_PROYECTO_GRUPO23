@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -28,6 +29,7 @@ class AislamientoDeProteccionesTest {
     private final ExecutorService hilos = Executors.newCachedThreadPool();
     private final CircuitBreakerRegistry circuitos = CircuitBreakerRegistry.ofDefaults();
     private final BulkheadRegistry bulkheads = BulkheadRegistry.ofDefaults();
+    private final RetryRegistry reintentos = RetryRegistry.ofDefaults();
 
     private ProteccionDeLlamadas pagos;
     private ProteccionDeLlamadas inventario;
@@ -37,10 +39,11 @@ class AislamientoDeProteccionesTest {
     void crear() {
         ParametrosDeResiliencia parametros = new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, 4, 2, 50,
                 50, Duration.ofSeconds(5), Duration.ofSeconds(30), 2, 1, Duration.ZERO);
-        pagos = new ProteccionDeLlamadas("pagos", parametros, circuitos, bulkheads, falla -> false, falla -> false,
-                (operacion, codigo, causa) -> new IllegalStateException("pagos " + codigo, causa));
-        inventario = new ProteccionDeLlamadas("inventario", parametros, circuitos, bulkheads, falla -> false,
-                falla -> false, (operacion, codigo, causa) -> new IllegalStateException("inventario " + codigo, causa));
+        pagos = new ProteccionDeLlamadas("pagos", parametros, circuitos, bulkheads, reintentos, falla -> false,
+                falla -> false, (operacion, codigo, causa) -> new IllegalStateException("pagos " + codigo, causa));
+        inventario = new ProteccionDeLlamadas("inventario", parametros, circuitos, bulkheads, reintentos,
+                falla -> false, falla -> false,
+                (operacion, codigo, causa) -> new IllegalStateException("inventario " + codigo, causa));
     }
 
     /** cerrar detiene los hilos y cierra las dos protecciones */

@@ -15,6 +15,7 @@ import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryRegistry;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -108,7 +109,8 @@ class ReservasEnInventarioConResilienciaTest {
             proteccion.cerrar();
         }
         proteccion = new ProteccionDeLlamadas("inventario", parametros, CircuitBreakerRegistry.ofDefaults(),
-                BulkheadRegistry.ofDefaults(), ReservasEnInventarioConResiliencia::esResultadoDeNegocio,
+                BulkheadRegistry.ofDefaults(), RetryRegistry.ofDefaults(),
+                ReservasEnInventarioConResiliencia::esResultadoDeNegocio,
                 ReservasEnInventarioConResiliencia::esReintentable, InventarioSinRespuesta::new);
         cliente = new ReservasEnInventarioConResiliencia(new ReservasEnInventarioRemoto(canal, PLAZOS), proteccion);
     }

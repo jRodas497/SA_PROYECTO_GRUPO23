@@ -12,6 +12,7 @@ import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransiti
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
+import io.github.resilience4j.retry.RetryRegistry;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.Objects;
@@ -58,13 +59,13 @@ public final class ProteccionDeLlamadas {
     }
 
     /**
-     * ProteccionDeLlamadas recibe el nombre del servicio, sus parámetros, los registros donde se crean el circuito y
-     * el bulkhead, qué excepciones son un resultado de negocio que no cuenta como falla, cuáles se pueden reintentar
-     * y cómo se crea la excepción de falta de respuesta
+     * ProteccionDeLlamadas recibe el nombre del servicio, sus parámetros, los registros donde se crean el circuito, el
+     * bulkhead y los reintentos, qué excepciones son un resultado de negocio que no cuenta como falla, cuáles se
+     * pueden reintentar y cómo se crea la excepción de falta de respuesta
      */
     public ProteccionDeLlamadas(String servicio, ParametrosDeResiliencia parametros, CircuitBreakerRegistry circuitos,
-            BulkheadRegistry bulkheads, Predicate<Throwable> resultadoDeNegocio, Predicate<Throwable> reintentable,
-            FabricaDeSinRespuesta sinRespuesta) {
+            BulkheadRegistry bulkheads, RetryRegistry registroDeReintentos, Predicate<Throwable> resultadoDeNegocio,
+            Predicate<Throwable> reintentable, FabricaDeSinRespuesta sinRespuesta) {
         Objects.requireNonNull(reintentable, "reintentable");
         this.servicio = Objects.requireNonNull(servicio, "servicio");
         this.resultadoDeNegocio = Objects.requireNonNull(resultadoDeNegocio, "resultadoDeNegocio");
@@ -85,7 +86,7 @@ public final class ProteccionDeLlamadas {
                 .maxConcurrentCalls(parametros.concurrentes())
                 .maxWaitDuration(parametros.esperaBulkhead())
                 .build());
-        this.reintentos = Retry.of(servicio, RetryConfig.custom()
+        this.reintentos = registroDeReintentos.retry(servicio, RetryConfig.custom()
                 .maxAttempts(parametros.intentosMaximos())
                 .intervalFunction(intervaloDeReintentos(parametros))
                 .retryOnException(falla -> !esRechazoLocal(falla) && reintentable.test(falla))
@@ -159,7 +160,7 @@ public final class ProteccionDeLlamadas {
                 parametros.esperaInicial().toMillis(), parametros.multiplicador(), parametros.jitter());
     }
 
-    /** intento pasa la llamada por el bulkhead y el circuito, cuenta solo si llegó a ejecutarse y guarda su falla real */
+    /** intento pasa la llamada por el bulkhead y el circuito, cuenta si llegó a ejecutarse y guarda su falla real */
     private <T> T intento(Seguimiento seguimiento, Supplier<T> llamada) {
         Supplier<T> contada = () -> {
             seguimiento.intentos++;
