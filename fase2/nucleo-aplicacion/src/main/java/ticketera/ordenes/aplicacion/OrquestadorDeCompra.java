@@ -12,6 +12,7 @@ import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
 import ticketera.ordenes.aplicacion.puertos.RepositorioOrdenes;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario.Confirmacion;
+import ticketera.ordenes.aplicacion.puertos.ResultadoSinConfirmar;
 import ticketera.ordenes.dominio.ErrorOrdenes;
 import ticketera.ordenes.dominio.ErrorOrdenes.Motivo;
 import ticketera.ordenes.dominio.EstadoOrden;
@@ -30,7 +31,9 @@ import ticketera.ordenes.dominio.Orden;
  *   <li>El rechazo del pago se guarda antes de liberar el asiento, con la liberación marcada como pendiente hasta que
  *       Inventario la confirme.</li>
  *   <li>Si una llamada falla, la excepción sube: el consumidor no confirma el mensaje y la recuperación retoma la
- *       orden desde el paso guardado.</li>
+ *       orden desde el paso guardado. La excepción ResultadoSinConfirmar (otro módulo no dio un resultado) es la
+ *       salvedad: alAprobarPago y alRechazarPago la atrapan y devuelven el estado guardado, así el consumidor confirma
+ *       el evento y no se detiene con el módulo caído; la recuperación termina el paso.</li>
  * </ul>
  */
 public class OrquestadorDeCompra {
@@ -75,7 +78,8 @@ public class OrquestadorDeCompra {
 
     /**
      * PagoAprobado: si la orden esperaba el pago, sigue con la venta del asiento; si ya había expirado, el pago llegó
-     * tarde y se revierte. Devuelve el estado en que queda la orden, o vacío si la orden no existe.
+     * tarde y se revierte. Devuelve el estado en que queda la orden, o vacío si la orden no existe. Si otro módulo no
+     * da un resultado, la orden queda en el paso guardado, se devuelve ese estado y la recuperación termina el paso.
      */
     public Optional<EstadoOrden> alAprobarPago(UUID ordenId) {
         requerido(ordenId, "ordenId");
@@ -91,7 +95,7 @@ public class OrquestadorDeCompra {
                 default -> true;
             };
             if (movida) {
-                return avanzar(ordenId);
+                return avanzarSinRetener(ordenId);
             }
         }
         return ordenes.buscar(ordenId).map(Orden::estado);
@@ -99,10 +103,10 @@ public class OrquestadorDeCompra {
 
     /**
      * PagoRechazado: rechaza la orden y después devuelve el asiento. El rechazo se guarda primero, con la liberación
-     * marcada como pendiente, así que no depende de que Inventario responda. Si Inventario falla, la excepción sube y
-     * la recuperación reintenta la liberación. Si no hay nada que arreglar (la reserva no existe o ya no se puede
-     * liberar), la bandera queda encendida y la recuperación la abandona y la registra. Si la orden ya expiró, no queda
-     * nada que liberar.
+     * marcada como pendiente, así que no depende de que Inventario responda. Si Inventario no da un resultado, se
+     * devuelve el estado guardado y la recuperación reintenta la liberación; cualquier otra falla sube. Si no hay
+     * nada que arreglar (la reserva no existe o ya no se puede liberar), la bandera queda encendida y la recuperación
+     * la abandona y la registra. Si la orden ya expiró, no queda nada que liberar.
      */
     public Optional<EstadoOrden> alRechazarPago(UUID ordenId, String motivo) {
         requerido(ordenId, "ordenId");
@@ -114,6 +118,8 @@ public class OrquestadorDeCompra {
                 && mover(ordenId, EstadoOrden.PENDIENTE_PAGO, EstadoOrden.RECHAZADA, "PAGO_RECHAZADO:" + motivo)) {
             try {
                 liberarYApagar(orden.get());
+            } catch (ResultadoSinConfirmar sinRespuesta) {
+                return ordenes.buscar(ordenId).map(Orden::estado);
             } catch (ErrorOrdenes sinArreglo) {
                 if (!esSinArreglo(sinArreglo)) {
                     throw sinArreglo;
@@ -209,6 +215,18 @@ public class OrquestadorDeCompra {
             }
         }
         return ordenes.buscar(ordenId).map(Orden::estado);
+    }
+
+    /**
+     * avanzarSinRetener ejecuta los pasos que faltan y, si otro módulo no da un resultado, devuelve el estado guardado
+     * en lugar de lanzar la excepción, para que el consumidor confirme el evento y la recuperación termine el paso
+     */
+    private Optional<EstadoOrden> avanzarSinRetener(UUID ordenId) {
+        try {
+            return avanzar(ordenId);
+        } catch (ResultadoSinConfirmar sinRespuesta) {
+            return ordenes.buscar(ordenId).map(Orden::estado);
+        }
     }
 
     /** El asiento se vende solo si la reserva sigue vigente; si no, el pago aprobado se compensa. */

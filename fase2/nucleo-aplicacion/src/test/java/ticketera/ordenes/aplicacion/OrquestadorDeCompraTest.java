@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import ticketera.ordenes.aplicacion.puertos.BoletosDeNotificaciones;
 import ticketera.ordenes.aplicacion.puertos.CobrosDePagos;
 import ticketera.ordenes.aplicacion.OrquestadorDeCompra.ResultadoLiberacion;
+import ticketera.ordenes.aplicacion.puertos.ResultadoSinConfirmar;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.ordenes.dominio.Dinero;
 import ticketera.ordenes.dominio.ErrorOrdenes;
@@ -298,9 +299,97 @@ class OrquestadorDeCompraTest {
         assertEquals(Optional.of(EstadoOrden.COMPENSADA), saga.avanzar(orden.ordenId()));
     }
 
+    /** sinRespuestaAlConfirmarLaOrdenQuedaEnConfirmandoYElEventoSeDaPorAtendido verifica que no sube la excepción */
+    @Test
+    void sinRespuestaAlConfirmarLaOrdenQuedaEnConfirmandoYElEventoSeDaPorAtendido() {
+        Orden orden = ordenNueva();
+        inventario.falla = new ResultadoSinConfirmar("Inventario no respondió", null);
+
+        assertEquals(Optional.of(EstadoOrden.CONFIRMANDO_ASIENTO), saga.alAprobarPago(orden.ordenId()));
+
+        assertEquals(EstadoOrden.CONFIRMANDO_ASIENTO, estado(orden));
+        assertEquals(List.of(
+                "PENDIENTE_PAGO->PAGO_APROBADO PAGO_APROBADO",
+                "PAGO_APROBADO->CONFIRMANDO_ASIENTO CONFIRMAR_ASIENTO"), ordenes.historial(orden.ordenId()));
+        assertEquals(List.of(), notificaciones.emitidas);
+    }
+
+    /** laRecuperacionTerminaLaOrdenCuandoInventarioVuelve verifica que avanzar retoma el paso guardado */
+    @Test
+    void laRecuperacionTerminaLaOrdenCuandoInventarioVuelve() {
+        Orden orden = ordenNueva();
+        inventario.falla = new ResultadoSinConfirmar("Inventario no respondió", null);
+        saga.alAprobarPago(orden.ordenId());
+        inventario.falla = null;
+
+        assertEquals(Optional.of(EstadoOrden.COMPLETADA), saga.avanzar(orden.ordenId()));
+
+        assertEquals(List.of(orden.reservaId()), inventario.confirmadas, "solo la llamada que terminó el paso");
+        assertEquals(List.of(orden.ordenId()), notificaciones.emitidas);
+    }
+
+    /** laRecuperacionSigueSinSilenciarLaFalla verifica que avanzar sí deja subir la falta de respuesta */
+    @Test
+    void laRecuperacionSigueSinSilenciarLaFalla() {
+        Orden orden = ordenNueva();
+        inventario.falla = new ResultadoSinConfirmar("Inventario no respondió", null);
+        saga.alAprobarPago(orden.ordenId());
+
+        assertThrows(ResultadoSinConfirmar.class, () -> saga.avanzar(orden.ordenId()));
+        assertEquals(EstadoOrden.CONFIRMANDO_ASIENTO, estado(orden));
+    }
+
+    /** unaFallaDistintaSigueHaciendoReleerElEvento verifica que solo la falta de respuesta se da por atendida */
+    @Test
+    void unaFallaDistintaSigueHaciendoReleerElEvento() {
+        Orden orden = ordenNueva();
+        inventario.falla = new IllegalStateException("Inventario devolvió algo inesperado");
+
+        assertThrows(IllegalStateException.class, () -> saga.alAprobarPago(orden.ordenId()));
+
+        assertEquals(EstadoOrden.CONFIRMANDO_ASIENTO, estado(orden));
+    }
+
+    /** sinRespuestaAlRevertirElPagoLaOrdenSigueCompensando verifica la compensación de un pago tardío */
+    @Test
+    void sinRespuestaAlRevertirElPagoLaOrdenSigueCompensando() {
+        Orden orden = ordenNueva();
+        saga.alExpirarReserva(orden.reservaId());
+        pagos.falla = new ResultadoSinConfirmar("Pagos no respondió", null);
+
+        assertEquals(Optional.of(EstadoOrden.COMPENSANDO), saga.alAprobarPago(orden.ordenId()));
+
+        pagos.falla = null;
+        assertEquals(Optional.of(EstadoOrden.COMPENSADA), saga.avanzar(orden.ordenId()));
+    }
+
+    /** sinRespuestaAlLiberarElRechazoSeDaPorAtendidoYLaLiberacionQuedaPendiente verifica el rechazo sin Inventario */
+    @Test
+    void sinRespuestaAlLiberarElRechazoSeDaPorAtendidoYLaLiberacionQuedaPendiente() {
+        Orden orden = ordenNueva();
+        inventario.falla = new ResultadoSinConfirmar("Inventario no respondió", null);
+
+        assertEquals(Optional.of(EstadoOrden.RECHAZADA), saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+
+        assertTrue(ordenes.liberacionPendiente(orden.ordenId()));
+        assertEquals(1, ordenes.historial(orden.ordenId()).size());
+    }
+
+    /** unaFallaAlLiberarDistintaDeSinRespuestaSigueSubiendo verifica que el rechazo no silencia otras fallas */
+    @Test
+    void unaFallaAlLiberarDistintaDeSinRespuestaSigueSubiendo() {
+        Orden orden = ordenNueva();
+        inventario.falla = new IllegalStateException("Inventario devolvió algo inesperado");
+
+        assertThrows(IllegalStateException.class, () -> saga.alRechazarPago(orden.ordenId(), "TARJETA_RECHAZADA"));
+
+        assertEquals(EstadoOrden.RECHAZADA, estado(orden));
+        assertTrue(ordenes.liberacionPendiente(orden.ordenId()));
+    }
+
     /**
-     * InventarioDeLaSaga anota lo que se le pide; confirmar responde lo que diga la prueba y liberar puede fallar antes
-     * de aplicarse (falla) o después de aplicarse (perderRespuesta)
+     * InventarioDeLaSaga anota lo que se le pide; confirmar responde lo que diga la prueba, y confirmar y liberar
+     * pueden fallar antes de aplicarse (falla); liberar también puede fallar después de aplicarse (perderRespuesta)
      */
     private static final class InventarioDeLaSaga implements ReservasDeInventario {
         private final List<UUID> confirmadas = new ArrayList<>();
@@ -316,6 +405,9 @@ class OrquestadorDeCompraTest {
 
         @Override
         public Confirmacion confirmar(UUID reservaId, UUID ordenId) {
+            if (falla != null) {
+                throw falla;
+            }
             confirmadas.add(reservaId);
             return respuesta;
         }
@@ -337,6 +429,7 @@ class OrquestadorDeCompraTest {
         private final List<UUID> cobradas = new ArrayList<>();
         private final List<UUID> revertidas = new ArrayList<>();
         private boolean fallar;
+        private RuntimeException falla;
 
         @Override
         public void cobrar(Orden orden) {
@@ -345,6 +438,9 @@ class OrquestadorDeCompraTest {
 
         @Override
         public void revertir(UUID ordenId) {
+            if (falla != null) {
+                throw falla;
+            }
             if (fallar) {
                 throw new IllegalStateException("Pagos no responde");
             }
