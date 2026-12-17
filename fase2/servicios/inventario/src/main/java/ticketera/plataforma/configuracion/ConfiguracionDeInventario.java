@@ -29,6 +29,7 @@ import ticketera.inventario.aplicacion.puertos.Transacciones;
 import ticketera.plataforma.grpc.ServidorInterno;
 import ticketera.plataforma.observabilidad.Correlacion;
 import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
+import ticketera.plataforma.observabilidad.InterceptorDeMetricas;
 
 /** ConfiguracionDeInventario ensambla los casos de uso de Inventario con su persistencia en PostgreSQL */
 @Configuration(proxyBeanMethods = false)
@@ -82,9 +83,10 @@ public class ConfiguracionDeInventario {
         return new ServicioDeInventario(consultarDisponibilidad, reservarAsiento);
     }
 
-    /** servidorInterno publica InventarioInternoService en su propio puerto, sin token y con la correlación */
+    /** servidorInterno publica InventarioInternoService en su propio puerto, sin token y con la correlación y las métricas */
     @Bean
     ServidorInterno servidorInterno(GestionReservas gestionReservas, InterceptorDeCorrelacion correlacion,
+            InterceptorDeMetricas metricas,
             @Value("${spring.grpc.server.address}") String direccion,
             @Value("${ticketera.inventario.interno.puerto}") int puerto,
             @Value("${ticketera.inventario.interno.espera-apagado}") Duration esperaDeApagado) {
@@ -92,7 +94,7 @@ public class ConfiguracionDeInventario {
                 ? new InetSocketAddress(puerto)
                 : new InetSocketAddress(direccion, puerto);
         return new ServidorInterno(escucha,
-                ServerInterceptors.intercept(new ServicioDeInventarioInterno(gestionReservas), correlacion),
+                ServerInterceptors.intercept(new ServicioDeInventarioInterno(gestionReservas), correlacion, metricas),
                 esperaDeApagado);
     }
 

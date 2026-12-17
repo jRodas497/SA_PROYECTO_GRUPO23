@@ -1,2 +1,2 @@
-/** ticketera.plataforma.observabilidad contiene la correlación y el registro de las llamadas del servicio */
+/** ticketera.plataforma.observabilidad contiene la correlación, el registro y las métricas de las llamadas del servicio */
 package ticketera.plataforma.observabilidad;
