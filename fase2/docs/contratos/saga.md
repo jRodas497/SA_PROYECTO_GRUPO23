@@ -1,6 +1,6 @@
 # Saga de compra con Inventario y Pagos por red (Fase 2)
 
-- **Estado:** borrador. Describe el diseño; en el código, las llamadas a Inventario y a Pagos siguen siendo en proceso.
+- **Estado:** en parte hecho. El monolito ya puede llamar a Inventario y a Pagos por red, y cada uno se elige con su propia propiedad (sección 13). Los circuit breakers, los bulkheads, los reintentos y los límites del consumidor siguen siendo diseño.
 - **Base:** la Saga orquestada del [ADR-003](../adr/ADR-003-saga-orquestada.md).
 - **Relacionados:** [inventario.md](inventario.md) y [pagos.md](pagos.md).
 
@@ -8,7 +8,7 @@
 
 Órdenes sigue siendo el orquestador, con los mismos nueve estados, las mismas transiciones y la tabla `saga_pasos`. Lo que cambia es que `obtenerVigente`, `confirmar`, `liberar`, `cobrar` y `revertir` pasan por la red: pueden tardar, fallar o quedar sin respuesta aunque se hayan aplicado.
 
-La columna nueva y los límites que todavía no se midieron van marcados como **propuesta**. Los plazos, reintentos y umbrales están en la sección 13 de [inventario.md](inventario.md) y la 6 de [pagos.md](pagos.md), y hay que medirlos.
+Los límites que todavía no se midieron van marcados como **propuesta**. Los plazos, reintentos y umbrales están en la sección 13 de [inventario.md](inventario.md) y la 6 de [pagos.md](pagos.md), y hay que medirlos.
 
 ## 2. Estados
 
@@ -42,32 +42,33 @@ La creación de la orden deja `PENDIENTE_PAGO` y no escribe en `saga_pasos`. Cad
 | `EXPIRADA` | `COMPENSANDO` | `PAGO_TARDIO` | evento `PagoAprobado` sobre una orden expirada |
 | `COMPENSANDO` | `COMPENSADA` | `PAGO_REVERTIDO` | `RevertirPago` y `LiberarReserva` terminaron |
 
-## 4. Guardar, confirmar el offset y recién llamar
+## 4. Cuándo se llama a otro módulo y qué pasa con el offset
 
-Hoy el consumidor llama a Inventario dentro del manejo del mensaje, así que una falla hace releer el mismo evento y detiene la partición. Con la llamada por red el orden pasa a ser:
+El consumidor atiende cada evento en este orden:
 
-1. **Guardar** el cambio de estado en PostgreSQL.
-2. **Confirmar el offset** en Kafka.
-3. **Llamar** a Inventario.
+1. **Guarda** el cambio de estado en PostgreSQL.
+2. **Llama** al otro módulo, por ejemplo `ConfirmarReserva` en Inventario.
+3. **Confirma el offset** en Kafka cuando termina de atender el evento.
 
-Si la llamada falla, el evento ya no se vuelve a leer: la orden quedó en un estado intermedio y `retomarDetenidas` la recoge (corre cada 15 s y toma las que llevan 30 s sin cambios, así que la demora es de 30 a 45 s). Las llamadas no deben retener al consumidor más allá de sus plazos.
+La llamada ocurre antes de confirmar el offset, pero cada una tiene su plazo (2 s por defecto en `ConfirmarReserva` y en `LiberarReserva`), así que el consumidor no se queda esperando más que eso.
 
-Si el monolito cae entre el paso 1 y el 2, el evento llega de nuevo y no hace nada, porque el cambio de estado está condicionado al estado anterior.
+Si el otro módulo no da un resultado (no responde, se acaba el plazo o está saturado), el evento se da por atendido: el consumidor confirma el offset y no lo vuelve a leer. La orden queda en el estado que ya se guardó y la recuperación termina el trabajo. `retomarDetenidas` corre cada 15 s y toma las órdenes que llevan 30 s sin cambios, así que la demora es de 30 a 45 s. Cualquier otra falla sí hace que el evento se lea de nuevo.
+
+Si el monolito cae antes de confirmar el offset, el evento llega otra vez y no cambia nada, porque el cambio de estado está condicionado al estado anterior.
 
 ## 5. Pago rechazado: la liberación pendiente
 
-`RECHAZADA` es un estado final, así que si la liberación fallara después de guardar, nadie la volvería a intentar.
-
-**Propuesta:** una columna `ordenes.ordenes.liberacion_pendiente boolean NOT NULL DEFAULT false`.
+`RECHAZADA` es un estado final, así que si la liberación fallara después de guardar, nadie la volvería a intentar. Por eso la orden lleva una bandera: la columna `ordenes.ordenes.liberacion_pendiente` (`boolean NOT NULL DEFAULT false`), que crea la migración `V3__liberacion_pendiente.sql`. Una restricción solo permite que esté encendida en una orden `RECHAZADA`, y un índice parcial encuentra rápido las que la tienen encendida.
 
 1. La misma sentencia que pasa la orden a `RECHAZADA` enciende `liberacion_pendiente`.
-2. Después de confirmar el offset se llama a `LiberarReserva`.
+2. En seguida se llama a `LiberarReserva`.
 3. Con `LIBERADA` o `YA_LIBRE` se apaga la bandera. `LiberarReserva` es idempotente, así que repetirla no hace daño.
-4. `retomarDetenidas` revisa, además de los estados intermedios, las órdenes `RECHAZADA` con la bandera encendida.
+4. Si Inventario no responde, la orden se queda `RECHAZADA` con la bandera encendida y el evento se da por atendido (sección 4).
+5. `retomarDetenidas` revisa, además de los estados intermedios, las órdenes `RECHAZADA` con la bandera encendida que llevan 30 s sin cambios, y repite la llamada.
 
-Si Inventario responde `NOT_FOUND` o `TRANSICION_INVALIDA`, reintentar no lo arregla: se registra el error, se suma a un contador y se apaga `liberacion_pendiente`, para no reintentar para siempre.
+Si Inventario responde `NOT_FOUND` o `TRANSICION_INVALIDA`, reintentar no lo arregla. La recuperación apaga la bandera y escribe un registro de nivel ERROR con `resultado=LIBERACION_ABANDONADA` y el id de la orden, para no reintentar para siempre. Solo lo escribe la llamada que apagó la bandera, así que sale una vez por orden aunque haya varias instancias del monolito. No hay un contador aparte: las métricas que ya existen no cambian.
 
-Entre el paso 1 y el 3 la orden ya se ve `RECHAZADA` y el asiento todavía `RESERVADO`. Si Inventario está caído y la reserva vence antes, la expiración libera el asiento y la llamada posterior responde `YA_LIBRE`.
+Entre que se guarda el rechazo y que Inventario libera, la orden ya se ve `RECHAZADA` y el asiento todavía `RESERVADO`. Si Inventario está caído y la reserva vence antes, la expiración libera el asiento y la llamada posterior responde `YA_LIBRE`.
 
 ## 6. Llamadas a Inventario
 
@@ -77,9 +78,9 @@ Entre el paso 1 y el 3 la orden ya se ve `RECHAZADA` y el asiento todavía `RESE
 | `ConfirmarReserva` | se repite con la misma `orden_id`; si ya se había aplicado responde `CONFIRMADA` |
 | `LiberarReserva` | se repite; si ya se había aplicado responde `YA_LIBRE` |
 
-**`CrearOrden` sin Inventario.** Responde `UNAVAILABLE` (razón `INVENTARIO_NO_DISPONIBLE`, propuesta) en lugar del `INTERNAL` que saldría hoy. El comprador puede reintentar con la misma `reserva_id`: hay una sola orden por reserva. Si la orden ya existía, se devuelve sin llamar a Inventario.
+**`CrearOrden` sin Inventario.** Responde `UNAVAILABLE` con razón `INVENTARIO_NO_DISPONIBLE`, no `INTERNAL`. El comprador puede reintentar con la misma `reserva_id`: hay una sola orden por reserva. Si la orden ya existía, se devuelve sin llamar a Inventario.
 
-**Circuit breaker de Inventario abierto:**
+**Circuit breaker de Inventario abierto** (todavía no está en el código; es el diseño):
 
 - `retomarDetenidas` deja para después las órdenes que necesitan Inventario y sigue con las de `PENDIENTE_BOLETO`. Sin esto, las que fallan ocuparían el lote de 50, que se ordena por la última actualización.
 - El consumidor sigue leyendo y guardando estados. No llama a Inventario mientras el circuito está abierto.
@@ -101,32 +102,39 @@ Los límites son propuestas que hay que medir.
 
 ## 7. Llamadas a Pagos
 
-### Timeout: consultar antes de reintentar o compensar
+### Timeout: consultar antes de decidir
 
 Un `DEADLINE_EXCEEDED` o un `UNAVAILABLE` no dicen si el cobro ocurrió. Nunca se pasa a `RECHAZADA` por un timeout y no hace falta un estado nuevo: la orden se queda donde estaba.
 
-Después de un `CobrarOrden` sin respuesta se llama a `ConsultarPago(orden_id)`:
+La consulta la hace el propio cliente de Pagos, dentro de `cobrar`; el puerto `CobrosDePagos` sigue con solo `cobrar` y `revertir`. Cuando `CobrarOrden` no responde (`UNAVAILABLE`, `DEADLINE_EXCEEDED`, `CANCELLED`, `INTERNAL` o `UNKNOWN`), el cliente llama a `ConsultarPago(orden_id)` con su propio plazo (1 s por defecto):
 
-| `ConsultarPago` | Qué hace el orquestador |
+| `ConsultarPago` | Qué hace el cliente |
 |---|---|
-| Devuelve el pago | marca `cobro_solicitado_en`; el resultado llega por `PagoAprobado` o `PagoRechazado` |
-| `NOT_FOUND PAGO_NO_ENCONTRADO` | reintenta `CobrarOrden` con la misma `orden_id` |
-| Tampoco responde | no hace nada más; lo intenta en la próxima pasada |
+| Devuelve el pago | da el cobro por pedido y no lo repite; `pedirCobros` marca `cobro_solicitado_en` y el resultado llega por `PagoAprobado` o `PagoRechazado` |
+| `NOT_FOUND PAGO_NO_ENCONTRADO` | lanza `PagosSinRespuesta`: el cobro no se marca y la próxima pasada de `pedirCobros` (cada 1 s) vuelve a llamar a `CobrarOrden` con la misma `orden_id` |
+| Tampoco responde | igual que la fila anterior |
+
+Con `RESOURCE_EXHAUSTED` no se consulta: Pagos rechazó la llamada antes de tocar su base, así que el cliente lanza `PagosSinRespuesta` y se vuelve a intentar en la pasada siguiente.
 
 Reintentar es seguro aunque la primera llamada todavía esté en camino, porque Pagos guarda un solo cobro por `orden_id`. Después de un reinicio, Órdenes no recuerda si ya había llamado y vuelve a llamar a `CobrarOrden`, que devuelve el pago existente.
 
-Con `RevertirPago` sin respuesta se consulta igual: si el pago ya está `REVERTIDO` se sigue con la liberación, y si está `APROBADO` se vuelve a revertir.
+Con `RevertirPago` que no responde se consulta igual: si el pago ya está `REVERTIDO` se sigue con la liberación. En cualquier otro caso, o si la consulta tampoco responde, el cliente lanza `PagosSinRespuesta`, la orden se queda en `COMPENSANDO` y `retomarDetenidas` vuelve a pedir la reversión.
 
-Para esto el puerto `CobrosDePagos` necesita una operación de consulta, además de `cobrar` y `revertir`.
+`FAILED_PRECONDITION COBRO_DISTINTO` es un error del llamador: Pagos ya tiene un cobro de esa orden con otros datos. El cliente lo registra como ERROR y no lo repite; `pedirCobros` marca el cobro como pedido. La orden se queda en `PENDIENTE_PAGO`: avanza solo si llega el evento del pago que Pagos ya tiene y, si no llega, expira cuando vence la reserva.
 
-`FAILED_PRECONDITION COBRO_DISTINTO` es un error del llamador: no se reintenta, se registra y la orden espera a que venza la reserva.
+### `RevertirPago` responde `SIN_PAGO_APROBADO`
+
+Es un resultado, no un error de gRPC: Pagos no tiene un pago aprobado de esa orden, así que no hay nada que devolver. El cliente escribe un registro ERROR con `resultado=SIN_PAGO_APROBADO` y lanza `ReversionSinPago`. Lo escribe una sola vez por orden en cada proceso, porque recuerda en memoria las últimas 1000 órdenes; si el monolito se reinicia, puede salir de nuevo.
+
+La orden se queda en `COMPENSANDO`. No pasa a `COMPENSADA`, porque no se sabe si el dinero se devolvió. Hoy nada más la saca de ahí: `retomarDetenidas` la vuelve a intentar cada 15 s y, como la reversión falla otra vez, cada pasada escribe un registro de nivel ERROR con `resultado=REINTENTO` (distinto del ERROR de `SIN_PAGO_APROBADO`, que sale una sola vez). Una persona tiene que revisarla.
 
 ### Circuit breaker de Pagos abierto
+
+Todavía no está en el código; es el diseño.
 
 - `pedirCobros` **no llama**. La orden queda en `PENDIENTE_PAGO`; si Pagos vuelve antes de que venza la reserva se cobra en una pasada siguiente, y si no, pasa a `EXPIRADA` con `ReservaExpirada`.
 - Las órdenes en `COMPENSANDO` esperan en ese estado y `retomarDetenidas` las vuelve a intentar. Ningún reembolso se pierde.
 - Las reservas, las consultas y `CrearOrden` siguen funcionando.
-- `pedirCobros` no cobra una orden cuya `reserva_expira_en` ya pasó, para no cobrar algo que habría que revertir si `ReservaExpirada` se atrasa.
 
 ### Bulkhead de Pagos
 
@@ -147,7 +155,7 @@ El estado de la Saga vive en PostgreSQL. Al volver a arrancar:
 
 | Qué quedó pendiente | Quién lo retoma |
 |---|---|
-| Orden sin cobro pedido | `pedirCobros` |
+| Orden sin cobro pedido | `pedirCobros`, mientras su reserva siga vigente |
 | Orden en un estado intermedio | `retomarDetenidas` |
 | Orden `RECHAZADA` con `liberacion_pendiente` | `retomarDetenidas` |
 | Evento sin offset confirmado | el consumidor, que lo vuelve a leer |
@@ -162,10 +170,12 @@ A `PENDIENTE_BOLETO` solo se llega cuando `ConfirmarReserva` respondió `CONFIRM
 
 - La orden guarda el `x-correlation-id` de `CrearOrden`, y los procesos periódicos lo vuelven a abrir.
 - El consumidor lo toma del header del mensaje.
-- Hace falta un interceptor de **cliente** gRPC que lo envíe a Inventario y a Pagos; hoy no existe ningún cliente gRPC en el monolito.
+- Un interceptor de **cliente** gRPC lo envía a Inventario y a Pagos.
 - `ReservaExpirada` nace de un proceso sin petición, así que lleva un id nuevo, y el renglón de `saga_pasos` que provoca no comparte el id de la compra.
 
 ## 12. Pruebas esperadas
+
+`SagaPorGrpcTest` recorre la Saga con el monolito real, PostgreSQL y dos servidores de prueba por la red: el flujo feliz, Inventario sin respuesta al confirmar, Pagos sin respuesta con pago y sin pago, el rechazo con la liberación pendiente y el pago tardío. Los eventos los entrega llamando al orquestador, sin Kafka.
 
 En [fixtures/saga/](fixtures/saga/) hay datos de ejemplo del flujo feliz, el rechazo, los dos timeouts, el pago tardío y el evento duplicado. El reinicio, Inventario caído y el circuito de Pagos abierto no tienen fixture: se prueban deteniendo procesos.
 
@@ -183,9 +193,24 @@ En [fixtures/saga/](fixtures/saga/) hay datos de ejemplo del flujo feliz, el rec
 
 En el rechazo, la prueba tiene que esperar a que el asiento quede libre y no suponer que ya lo está al ver `RECHAZADA`.
 
-## 13. Por confirmar
+## 13. Elegir dónde corren Inventario y Pagos
 
-- La columna `liberacion_pendiente`.
+Cada módulo se elige con su propia propiedad: `ticketera.inventario.destino` y `ticketera.pagos.destino` (variables `TICKETERA_INVENTARIO_DESTINO` y `TICKETERA_PAGOS_DESTINO`). Los valores son `en-proceso`, que es el de por defecto, y `grpc`, escritos en minúsculas. Cualquier otro valor (incluso `GRPC` o vacío) hace que el monolito no arranque. El mensaje nombra la propiedad (por ejemplo `ticketera.pagos.destino`) y la acción pide corregir la variable de entorno (`TICKETERA_PAGOS_DESTINO` o `TICKETERA_INVENTARIO_DESTINO`) o quitarla para usar `en-proceso`.
+
+Con `grpc`, el monolito no migra ni usa el esquema de ese módulo, no publica su outbox y no arranca sus procesos periódicos. Cada cliente usa su propio canal, con su dirección, su balanceo y sus plazos (`ticketera.inventario.grpc.*` y `ticketera.pagos.grpc.*`). Los plazos de Pagos por defecto son 2 s para cobrar, 2 s para revertir y 1 s para consultar.
+
+**`TICKETERA_PAGOS_MODO` se ignora con `grpc`.** Ese modo (aprobar, rechazar, aprobar tarde) es el de la pasarela simulada que corre dentro del monolito. Con `grpc` esa pasarela no está aquí, y el modo se controla en el servicio de Pagos.
+
+**Cambiar a `grpc` con compras en curso no está soportado.** El servicio de Pagos usa su propia base y no ve los pagos que el monolito ya guardó en su esquema `pagos`. Si hay compras a medias, pasa esto:
+
+- Una orden que ya tenía su pago en el monolito, y que hay que compensar, recibe `SIN_PAGO_APROBADO` y se queda en `COMPENSANDO` (sección 7).
+- Los eventos que quedaron sin publicar en `pagos.outbox` ya no los publica nadie, así que las órdenes que los esperaban no reciben su `PagoAprobado` y pueden expirar aunque el pago se hiciera.
+- Un pago en modo tardío que todavía no se aprobó ya no se aprueba, porque el proceso que lo aprobaba está apagado.
+
+Por eso el cambio se hace solo cuando no hay compras en curso: ninguna orden en `PENDIENTE_PAGO` ni en un estado intermedio, y ningún pago tardío esperando. Volver de `grpc` a `en-proceso` tiene el problema contrario si el servicio ya recibió pagos.
+
+## 14. Por confirmar
+
 - Qué biblioteca se usa para el circuit breaker y el bulkhead.
 - Los plazos, reintentos, umbrales y límites de los dos circuit breakers y bulkheads.
 - El máximo de mensajes por lectura, la concurrencia y el tamaño de la cola del consumidor.

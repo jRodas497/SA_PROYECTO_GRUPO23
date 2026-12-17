@@ -72,6 +72,7 @@ Cada error se responde con un `google.rpc.Status` cuyo código gRPC sigue la tab
 | `NO_ENCONTRADO` | `NOT_FOUND` | `NO_ENCONTRADO` | El evento, el asiento, la reserva o la orden no existen |
 | `ASIENTO_NO_DISPONIBLE` | `FAILED_PRECONDITION` | `ASIENTO_NO_DISPONIBLE` | El asiento ya está reservado o vendido |
 | `RESERVA_NO_VIGENTE` | `FAILED_PRECONDITION` | `RESERVA_NO_VIGENTE` | La reserva expiró, fue liberada o ya no está activa |
+| `INVENTARIO_NO_DISPONIBLE` | `UNAVAILABLE` | `INVENTARIO_NO_DISPONIBLE` | Inventario no respondió al crear la orden (sin respuesta, plazo vencido o saturado); el comprador puede reintentar |
 | `TRANSICION_INVALIDA` | `INTERNAL` | `TRANSICION_INVALIDA` | El dominio recibió un cambio de estado que no permite; indica un defecto o datos corruptos |
 | Token ausente o inválido | `UNAUTHENTICATED` | `TOKEN_INVALIDO` | Falta `authorization`, no usa el esquema `Bearer` o el JWT no se puede validar |
 | Rol sin permiso | `PERMISSION_DENIED` | `PERMISO_DENEGADO` | El token es válido pero su rol no puede ejecutar la operación, o el método no está en la matriz de permisos |

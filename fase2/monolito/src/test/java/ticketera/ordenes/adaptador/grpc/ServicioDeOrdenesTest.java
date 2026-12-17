@@ -3,6 +3,7 @@ package ticketera.ordenes.adaptador.grpc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.rpc.ErrorInfo;
@@ -27,12 +28,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import ticketera.ordenes.adaptador.inventario.InventarioSinRespuesta;
 import ticketera.ordenes.aplicacion.ConsultarOrden;
 import ticketera.ordenes.aplicacion.CrearOrden;
 import ticketera.ordenes.aplicacion.puertos.BoletosDeNotificaciones;
@@ -236,6 +240,71 @@ class ServicioDeOrdenesTest {
         assertFalse(falla.getStatus().getDescription().contains("db.ejemplo.interno"));
     }
 
+    /** sinInventarioCrearOrdenRespondeUnavailableYNoGuardaNada verifica el código, el ErrorInfo y que no queda rastro */
+    @Test
+    void sinInventarioCrearOrdenRespondeUnavailableYNoGuardaNada() throws IOException {
+        UUID reservaId = reservaVigente();
+        ManagedChannel canal = servir(inventarioIntermitente(new AtomicBoolean(true), new AtomicInteger()));
+
+        StatusRuntimeException falla = assertThrows(StatusRuntimeException.class,
+                () -> con(canal, "comprador", COMPRADOR).crearOrden(crear(reservaId)));
+
+        assertEquals(Status.Code.UNAVAILABLE, falla.getStatus().getCode());
+        assertEquals("INVENTARIO_NO_DISPONIBLE", informacionDe(falla).getReason());
+        assertEquals("ticketera.v1", informacionDe(falla).getDomain());
+        assertFalse(falla.getStatus().getDescription().contains("db.ejemplo.interno"));
+        assertTrue(ordenes.isEmpty());
+        assertTrue(publicados.isEmpty());
+    }
+
+    /** alVolverInventarioElMismoReintentoCreaLaOrden verifica que el reintento con la misma reserva crea una sola orden */
+    @Test
+    void alVolverInventarioElMismoReintentoCreaLaOrden() throws IOException {
+        UUID reservaId = reservaVigente();
+        AtomicBoolean caido = new AtomicBoolean(true);
+        var cliente = con(servir(inventarioIntermitente(caido, new AtomicInteger())), "comprador", COMPRADOR);
+
+        StatusRuntimeException falla = assertThrows(StatusRuntimeException.class,
+                () -> cliente.crearOrden(crear(reservaId)));
+        assertEquals(Status.Code.UNAVAILABLE, falla.getStatus().getCode());
+        caido.set(false);
+        ticketera.v1.Orden orden = cliente.crearOrden(crear(reservaId)).getOrden();
+
+        assertEquals(reservaId.toString(), orden.getReservaId());
+        assertEquals(EstadoOrden.ESTADO_ORDEN_PENDIENTE_PAGO, orden.getEstado());
+        assertEquals(1, ordenes.size());
+        assertEquals(1, publicados.size());
+    }
+
+    /** conLaOrdenYaCreadaRespondeSinLlamarAInventario verifica que una orden existente no depende de Inventario */
+    @Test
+    void conLaOrdenYaCreadaRespondeSinLlamarAInventario() throws IOException {
+        UUID reservaId = reservaVigente();
+        AtomicBoolean caido = new AtomicBoolean(false);
+        AtomicInteger llamadas = new AtomicInteger();
+        var cliente = con(servir(inventarioIntermitente(caido, llamadas)), "comprador", COMPRADOR);
+        String primera = cliente.crearOrden(crear(reservaId)).getOrden().getOrdenId();
+        caido.set(true);
+
+        String repetida = cliente.crearOrden(crear(reservaId)).getOrden().getOrdenId();
+
+        assertEquals(primera, repetida);
+        assertEquals(1, llamadas.get());
+        assertEquals(1, publicados.size());
+    }
+
+    /** inventarioIntermitente arma un Inventario que cuenta sus consultas y, caído, no da respuesta */
+    private ReservasDeInventario inventarioIntermitente(AtomicBoolean caido, AtomicInteger llamadas) {
+        return soloVigentes((reservaId, compradorId) -> {
+            llamadas.incrementAndGet();
+            if (caido.get()) {
+                throw new InventarioSinRespuesta("obtenerVigente", Status.Code.UNAVAILABLE,
+                        new IllegalStateException("Connection to db.ejemplo.interno:5432 refused"));
+            }
+            return vigentes.get(reservaId);
+        });
+    }
+
     /** reservaVigente registra una reserva vigente del comprador de la prueba en la zona vip */
     private UUID reservaVigente() {
         UUID reservaId = UUID.randomUUID();
@@ -306,13 +375,23 @@ class ServicioDeOrdenesTest {
             }
 
             @Override
-            public List<Orden> sinCobroSolicitado(int limite) {
+            public List<Orden> sinCobroSolicitado(Instant ahora, int limite) {
                 return List.of();
             }
 
             @Override
             public List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
                 return List.of();
+            }
+
+            @Override
+            public List<Orden> conLiberacionPendiente(Instant sinCambiosDesde, int limite) {
+                return List.of();
+            }
+
+            @Override
+            public boolean terminarLiberacion(UUID ordenId, Instant ahora) {
+                throw new UnsupportedOperationException("el servicio gRPC no libera reservas");
             }
 
             @Override

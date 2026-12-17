@@ -18,7 +18,8 @@ import ticketera.plataforma.observabilidad.Correlacion;
  * <ul>
  *   <li>pedirCobros, cada segundo: pide a Pagos el cobro de las órdenes nuevas.</li>
  *   <li>retomarDetenidas, cada 15 s: retoma las órdenes que quedaron en un paso intermedio, por ejemplo porque el
- *       monolito se reinició a la mitad o porque Inventario o Notificaciones fallaron.</li>
+ *       monolito se reinició a la mitad o porque Inventario o Notificaciones fallaron, y reintenta la liberación del
+ *       asiento de las órdenes rechazadas cuando Inventario no la confirmó.</li>
  * </ul>
  *
  * <p>Cada orden se trabaja con el id de correlación de la petición CrearOrden, y la falla de una no detiene a las demás.
@@ -55,7 +56,10 @@ public class TareasDeLaSaga {
         }
     }
 
-    /** retomarDetenidas avanza cada orden detenida desde el paso que tiene guardado */
+    /**
+     * retomarDetenidas avanza cada orden detenida desde el paso que tiene guardado y reintenta las liberaciones
+     * pendientes; una liberación que no tiene arreglo se registra como ERROR una sola vez, porque se abandona
+     */
     @Scheduled(initialDelayString = "${ticketera.ordenes.saga.intervalo-recuperacion:PT15S}",
             fixedDelayString = "${ticketera.ordenes.saga.intervalo-recuperacion:PT15S}")
     public void retomarDetenidas() {
@@ -63,6 +67,20 @@ public class TareasDeLaSaga {
             conCorrelacion(orden, "retomarDetenidas",
                     () -> saga.avanzar(orden.ordenId()).map(EstadoOrden::name).orElse("SIN_ORDEN"));
         }
+        for (Orden orden : leer("liberarPendientes", () -> saga.conLiberacionPendiente(detenidaTras, LOTE))) {
+            conCorrelacion(orden, "liberarPendientes", () -> liberar(orden));
+        }
+    }
+
+    /** liberar reintenta la liberación del asiento y, si no tiene arreglo, la registra como ERROR antes de seguir */
+    private String liberar(Orden orden) {
+        OrquestadorDeCompra.ResultadoLiberacion resultado = saga.reintentarLiberacion(orden);
+        if (resultado == OrquestadorDeCompra.ResultadoLiberacion.ABANDONADA) {
+            LOG.atError().addKeyValue("modulo", "ordenes").addKeyValue("operacion", "liberarPendientes")
+                    .addKeyValue("ordenId", orden.ordenId()).addKeyValue("resultado", "LIBERACION_ABANDONADA")
+                    .log("Inventario no puede liberar el asiento de la orden rechazada; no se reintenta más");
+        }
+        return resultado.name();
     }
 
     /** leer consulta las órdenes pendientes; si la base no responde, lo registra y espera a la pasada siguiente */

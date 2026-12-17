@@ -2,13 +2,9 @@ package ticketera.ordenes.adaptador.inventario;
 
 import static ticketera.ordenes.dominio.ErrorOrdenes.requerido;
 
-import com.google.protobuf.Any;
-import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Timestamp;
-import com.google.rpc.ErrorInfo;
 import io.grpc.Channel;
 import io.grpc.StatusRuntimeException;
-import io.grpc.protobuf.StatusProto;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -121,7 +117,7 @@ public class ReservasEnInventarioRemoto implements ReservasDeInventario {
         return switch (estado.getCode()) {
             case UNAVAILABLE, DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, CANCELLED ->
                     new InventarioSinRespuesta(operacion, estado.getCode(), falla);
-            default -> switch (estado.getCode().name() + " " + razon(falla)) {
+            default -> switch (estado.getCode().name() + " " + ErroresGrpc.razon(falla)) {
                 case "INVALID_ARGUMENT ARGUMENTO_INVALIDO" -> new ErrorOrdenes(Motivo.ARGUMENTO_INVALIDO, mensaje);
                 case "NOT_FOUND NO_ENCONTRADO" -> new ErrorOrdenes(Motivo.NO_ENCONTRADO, mensaje);
                 case "FAILED_PRECONDITION RESERVA_NO_VIGENTE" ->
@@ -131,23 +127,6 @@ public class ReservasEnInventarioRemoto implements ReservasDeInventario {
                         "Inventario falló en " + operacion + ": " + estado.getCode(), falla);
             };
         };
-    }
-
-    /** razon devuelve el reason del ErrorInfo de la plataforma, o vacío si el error no lo trae */
-    private static String razon(StatusRuntimeException falla) {
-        for (Any detalle : StatusProto.fromThrowable(falla).getDetailsList()) {
-            if (detalle.is(ErrorInfo.class)) {
-                try {
-                    ErrorInfo info = detalle.unpack(ErrorInfo.class);
-                    if (ErroresGrpc.DOMINIO.equals(info.getDomain())) {
-                        return info.getReason();
-                    }
-                } catch (InvalidProtocolBufferException ilegible) {
-                    return "";
-                }
-            }
-        }
-        return "";
     }
 
     /** instante convierte la marca de tiempo del contrato */

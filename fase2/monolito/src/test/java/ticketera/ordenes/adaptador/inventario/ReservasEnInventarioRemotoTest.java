@@ -42,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario.Confirmacion;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario.ReservaVigente;
+import ticketera.ordenes.aplicacion.puertos.ResultadoSinConfirmar;
 import ticketera.ordenes.dominio.ErrorOrdenes;
 import ticketera.plataforma.grpc.ErroresGrpc;
 import ticketera.plataforma.observabilidad.Correlacion;
@@ -195,6 +196,8 @@ class ReservasEnInventarioRemotoTest {
         for (Runnable operacion : operaciones()) {
             InventarioSinRespuesta falla = assertThrows(InventarioSinRespuesta.class, operacion::run);
             assertEquals(codigo, falla.codigo());
+            assertInstanceOf(ResultadoSinConfirmar.class, falla,
+                    "el orquestador la reconoce sin depender de este adaptador");
         }
     }
 

@@ -12,7 +12,7 @@ import ticketera.inventario.aplicacion.ReservarAsiento.Solicitud;
 import ticketera.inventario.dominio.ErrorInventario.Motivo;
 import ticketera.inventario.dominio.EstadoAsiento;
 
-/** Puertos para la semilla del estadio (Integrante 1) y para la disponibilidad que muestra Catálogo. */
+/** InicializarAsientosTest prueba la semilla del estadio y la disponibilidad que muestra Catálogo */
 class InicializarAsientosTest {
 
     private final InventarioEnMemoria memoria = new InventarioEnMemoria();

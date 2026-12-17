@@ -118,11 +118,11 @@ class PasosDeSagaJdbcTest {
     void lasOrdenesSinCobroPedidoSalenHastaQueSeAnotaElCobro() {
         Orden orden = guardada(AHORA.minusSeconds(3600));
 
-        assertTrue(ids(ordenes.sinCobroSolicitado(1000)).contains(orden.ordenId()));
+        assertTrue(ids(ordenes.sinCobroSolicitado(AHORA.minusSeconds(3600), 1000)).contains(orden.ordenId()));
 
         ordenes.marcarCobroSolicitado(orden.ordenId(), AHORA);
 
-        assertFalse(ids(ordenes.sinCobroSolicitado(1000)).contains(orden.ordenId()));
+        assertFalse(ids(ordenes.sinCobroSolicitado(AHORA.minusSeconds(3600), 1000)).contains(orden.ordenId()));
         assertEquals(AHORA, jdbc.sql("SELECT cobro_solicitado_en FROM ordenes.ordenes WHERE orden_id = ?")
                 .param(orden.ordenId()).query(java.time.OffsetDateTime.class).single().toInstant());
     }
@@ -161,6 +161,76 @@ class PasosDeSagaJdbcTest {
 
         assertEquals(java.util.Optional.of("correlacion-saga"), ordenes.correlacion(orden.ordenId()));
         assertEquals(java.util.Optional.empty(), new OrdenesJdbc(jdbc).correlacion(UUID.randomUUID()));
+    }
+
+    /** unaReservaVencidaNoSalePorCobrarNiOcupaElLote verifica que el vencimiento se filtra en la consulta */
+    @Test
+    void unaReservaVencidaNoSalePorCobrarNiOcupaElLote() {
+        Instant origen = Instant.parse("2001-01-01T00:00:00Z");
+        Orden vencida = guardada(origen);
+        Orden justoAhora = guardada(origen.plusSeconds(5));
+        Orden vigente = guardada(origen.plusSeconds(10));
+        Instant ahora = origen.plusSeconds(605);
+        assertEquals(ahora, justoAhora.reservaExpiraEn(), "vence exactamente ahora");
+
+        List<UUID> primeraDelLote = ids(ordenes.sinCobroSolicitado(ahora, 1));
+        List<UUID> todas = ids(ordenes.sinCobroSolicitado(ahora, 1000));
+
+        assertEquals(List.of(vigente.ordenId()), primeraDelLote,
+                "las vencidas, que son las más antiguas, no ocupan el lote");
+        assertFalse(todas.contains(vencida.ordenId()));
+        assertFalse(todas.contains(justoAhora.ordenId()), "una reserva que vence ahora ya no se cobra");
+        assertTrue(todas.contains(vigente.ordenId()));
+    }
+
+    /** laBanderaDeLiberacionSeEnciendeEnLaMismaSentenciaQuePasaARechazada verifica la bandera en cada transición */
+    @Test
+    void laBanderaDeLiberacionSeEnciendeEnLaMismaSentenciaQuePasaARechazada() {
+        Orden rechazada = guardada(AHORA);
+        Orden aprobada = guardada(AHORA);
+
+        ordenes.transicionar(rechazada.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.RECHAZADA, "PAGO_RECHAZADO:x",
+                AHORA);
+        ordenes.transicionar(aprobada.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.PAGO_APROBADO, "PAGO_APROBADO",
+                AHORA);
+
+        assertTrue(bandera(rechazada.ordenId()));
+        assertFalse(bandera(aprobada.ordenId()));
+    }
+
+    /** laConsultaEncuentraLasPendientesYTerminarLaLiberacionLasApaga verifica la consulta y el apagado */
+    @Test
+    void laConsultaEncuentraLasPendientesYTerminarLaLiberacionLasApaga() {
+        Orden vieja = guardada(AHORA);
+        ordenes.transicionar(vieja.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.RECHAZADA, "a",
+                AHORA.minusSeconds(120));
+        Orden reciente = guardada(AHORA);
+        ordenes.transicionar(reciente.ordenId(), EstadoOrden.PENDIENTE_PAGO, EstadoOrden.RECHAZADA, "a", AHORA);
+
+        List<UUID> pendientes = ids(ordenes.conLiberacionPendiente(AHORA.minusSeconds(30), 1000));
+
+        assertTrue(pendientes.contains(vieja.ordenId()));
+        assertFalse(pendientes.contains(reciente.ordenId()), "puede estar en manos de un consumidor");
+        assertTrue(ordenes.terminarLiberacion(vieja.ordenId(), AHORA));
+        assertFalse(bandera(vieja.ordenId()));
+        assertFalse(ids(ordenes.conLiberacionPendiente(AHORA.minusSeconds(30), 1000)).contains(vieja.ordenId()));
+        assertFalse(ordenes.terminarLiberacion(vieja.ordenId(), AHORA), "apagarla otra vez no hace nada");
+    }
+
+    /** laTablaRechazaLaBanderaFueraDeRechazada verifica el CHECK de la bandera */
+    @Test
+    void laTablaRechazaLaBanderaFueraDeRechazada() {
+        Orden orden = guardada(AHORA);
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.sql(
+                "UPDATE ordenes.ordenes SET liberacion_pendiente = true WHERE orden_id = ?")
+                .param(orden.ordenId()).update());
+    }
+
+    /** bandera lee si la orden tiene la liberación del asiento pendiente */
+    private boolean bandera(UUID ordenId) {
+        return jdbc.sql("SELECT liberacion_pendiente FROM ordenes.ordenes WHERE orden_id = ?")
+                .param(ordenId).query(Boolean.class).single();
     }
 
     private static List<UUID> ids(List<Orden> lista) {

@@ -83,6 +83,7 @@ public class ConfiguracionDeOrdenes {
 
     /** cobrosParaOrdenes pide y revierte cobros en Pagos, en el mismo proceso */
     @Bean
+    @Conditional(CondicionDePagosEnProceso.class)
     CobrosDePagos cobrosParaOrdenes(CobrarOrden cobrarOrden, RevertirPago revertirPago) {
         return new CobrosEnPagos(cobrarOrden, revertirPago);
     }

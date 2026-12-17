@@ -1,9 +1,10 @@
 package ticketera.ordenes.adaptador.inventario;
 
 import io.grpc.Status;
+import ticketera.ordenes.aplicacion.puertos.ResultadoSinConfirmar;
 
 /** InventarioSinRespuesta indica que Inventario no dio un resultado, así que la orden no puede dar nada por hecho */
-public final class InventarioSinRespuesta extends RuntimeException {
+public final class InventarioSinRespuesta extends ResultadoSinConfirmar {
 
     private final Status.Code codigo;
 

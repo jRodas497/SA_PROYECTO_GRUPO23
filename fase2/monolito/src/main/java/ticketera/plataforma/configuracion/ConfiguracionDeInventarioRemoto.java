@@ -1,5 +1,6 @@
 package ticketera.plataforma.configuracion;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -22,9 +23,9 @@ public class ConfiguracionDeInventarioRemoto {
 
     /** reservasParaOrdenes llama a Inventario por la red, con el plazo de cada operación */
     @Bean
-    ReservasDeInventario reservasParaOrdenes(CanalDeCliente canalDeInventario,
+    ReservasDeInventario reservasParaOrdenes(@Qualifier("canalDeInventario") CanalDeCliente canal,
             PropiedadesDeInventarioRemoto propiedades) {
-        return new ReservasEnInventarioRemoto(canalDeInventario.canal(), new ReservasEnInventarioRemoto.Plazos(
+        return new ReservasEnInventarioRemoto(canal.canal(), new ReservasEnInventarioRemoto.Plazos(
                 propiedades.plazoConfirmar(), propiedades.plazoLiberar(), propiedades.plazoObtenerVigente()));
     }
 }

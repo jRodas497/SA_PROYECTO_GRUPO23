@@ -28,6 +28,7 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
     private final Map<UUID, Orden> porId = new HashMap<>();
     private final Map<UUID, Instant> actualizadaEn = new HashMap<>();
     private final Set<UUID> conCobroSolicitado = new HashSet<>();
+    private final Set<UUID> porLiberar = new HashSet<>();
     private final List<String> historial = new ArrayList<>();
     private final List<OrdenCreada> eventos = new ArrayList<>();
 
@@ -59,6 +60,9 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
             return false;
         }
         guardar(actual.pasarA(hacia), desde, motivo, ahora);
+        if (hacia == EstadoOrden.RECHAZADA) {
+            porLiberar.add(ordenId);
+        }
         return true;
     }
 
@@ -78,9 +82,10 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
     }
 
     @Override
-    public synchronized List<Orden> sinCobroSolicitado(int limite) {
+    public synchronized List<Orden> sinCobroSolicitado(Instant ahora, int limite) {
         return porId.values().stream()
                 .filter(o -> o.estado() == EstadoOrden.PENDIENTE_PAGO && !conCobroSolicitado.contains(o.ordenId()))
+                .filter(o -> o.reservaExpiraEn().isAfter(ahora))
                 .sorted(Comparator.comparing(Orden::creadaEn))
                 .limit(limite)
                 .toList();
@@ -94,6 +99,25 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
                 .sorted(Comparator.comparing(o -> actualizadaEn.get(o.ordenId())))
                 .limit(limite)
                 .toList();
+    }
+
+    @Override
+    public synchronized List<Orden> conLiberacionPendiente(Instant sinCambiosDesde, int limite) {
+        return porLiberar.stream()
+                .filter(id -> actualizadaEn.get(id).isBefore(sinCambiosDesde))
+                .sorted(Comparator.comparing(actualizadaEn::get))
+                .limit(limite)
+                .map(porId::get)
+                .toList();
+    }
+
+    @Override
+    public synchronized boolean terminarLiberacion(UUID ordenId, Instant ahora) {
+        if (!porLiberar.remove(ordenId)) {
+            return false;
+        }
+        actualizadaEn.put(ordenId, ahora);
+        return true;
     }
 
     @Override
@@ -125,6 +149,16 @@ final class OrdenesEnMemoria implements RepositorioOrdenes, PublicadorEventos, T
     synchronized void forzar(Orden orden, Instant actualizada) {
         porId.put(orden.ordenId(), orden);
         actualizadaEn.put(orden.ordenId(), actualizada);
+    }
+
+    /** liberacionPendiente indica si la orden sigue con la liberación del asiento por hacer */
+    synchronized boolean liberacionPendiente(UUID ordenId) {
+        return porLiberar.contains(ordenId);
+    }
+
+    /** envejecer retrocede la última actualización de la orden, como si hubiera pasado el tiempo */
+    synchronized void envejecer(UUID ordenId, Instant actualizada) {
+        actualizadaEn.put(ordenId, actualizada);
     }
 
     synchronized List<OrdenCreada> eventos() {
