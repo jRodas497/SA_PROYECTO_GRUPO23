@@ -488,7 +488,7 @@ md5(concat_ws('|', lugar_id, zona_id, seccion, fila, numero))::uuid
 
 Tiene forma de UUID, pero no lleva los bits de versión de la RFC 9562: un validador estricto puede rechazarlo.
 
-Los asientos todavía no se exponen por gRPC ni se entregan a Inventario. El caso de uso `ListarAsientosDeEvento` devuelve los del lugar en las zonas que el evento tiene a la venta.
+Los asientos todavía no se exponen por gRPC. Catálogo los entrega a Inventario al arrancar (`SemillaDeInventario`) y, con Inventario como servicio aparte, los crea el modo `sembrar`. El caso de uso `ListarAsientosDeEvento` devuelve los del lugar en las zonas que el evento tiene a la venta.
 
 ### Tablas del esquema `catalogo`
 
@@ -573,7 +573,7 @@ Con `docker compose up -d` (monolito en `127.0.0.1:19090`) y el `.env` presente.
 
 ## Migraciones de base de datos
 
-Cada módulo tiene su propio esquema en PostgreSQL: `catalogo`, `inventario`, `ordenes`, `pagos` y `notificaciones`. Al arrancar, el monolito ejecuta Flyway una vez por esquema.
+Cada módulo tiene su propio esquema en PostgreSQL: `catalogo`, `inventario`, `ordenes`, `pagos` y `notificaciones`. Al arrancar, el monolito ejecuta Flyway una vez por cada esquema que usa: con Inventario o Pagos como servicio aparte (`grpc`) quedan fuera y los migra cada servicio en su propia base.
 
 - Las migraciones de un módulo van en el módulo que es dueño de ese esquema, en `src/main/resources/db/migration/<modulo>/` y con el nombre `V<n>__descripcion.sql`. Por ejemplo: `db/migration/catalogo/V1__crear_catalogo.sql`.
 - El historial (`flyway_schema_history`) vive dentro del esquema de cada módulo, no en `public`.
