@@ -22,6 +22,8 @@ Una librería no trae valores propios: cada chart declara todos los suyos. [`../
 
 Con `autoescalado.habilitado` el Deployment no fija `replicas`: así un `helm upgrade` no devuelve a 2 un servicio que el HPA tiene en 5.
 
+Con `segundosListo` (opcional) el Deployment fija `minReadySeconds`: un pod nuevo tiene que llevar ese tiempo listo antes de que se retire uno viejo. Pagos usa 30 s porque sus clientes vuelven a consultar el DNS del Service headless cada 30 s; sin la espera, un despliegue rápido los dejaba solo con direcciones de pods ya retirados.
+
 Con `replicas: 0` y `autoescalado.habilitado: false` el servicio queda instalado sin réplicas, como lo pide un corte antes de copiar los datos. Si `replicas` no está definido, toma 2.
 
 ## Puertos adicionales
