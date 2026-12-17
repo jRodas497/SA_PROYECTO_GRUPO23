@@ -75,10 +75,13 @@ ticketera:
       espera-apagado: ${TICKETERA_INVENTARIO_INTERNO_ESPERA_APAGADO:10s}
     expiracion:
       intervalo: ${TICKETERA_INVENTARIO_EXPIRACION_INTERVALO:PT15S}
-    # Llamadas simultáneas que atiende cada réplica por el puerto público; el exceso se rechaza sin esperar
+    # Llamadas simultáneas que atiende cada réplica por cada puerto; el exceso se rechaza sin esperar
     limite:
       publico:
         concurrentes: ${TICKETERA_INVENTARIO_LIMITE_PUBLICO_CONCURRENTES:64}
+      # En el puerto interno debe ser mayor o igual a las réplicas máximas del monolito por 10 (con 6 réplicas, 60)
+      interno:
+        concurrentes: ${TICKETERA_INVENTARIO_LIMITE_INTERNO_CONCURRENTES:64}
 
   # El emisor y las llaves van por separado porque pueden tener direcciones distintas
   seguridad:
