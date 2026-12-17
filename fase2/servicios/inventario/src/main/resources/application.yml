@@ -7,6 +7,10 @@ spring:
   main:
     banner-mode: off
 
+  # Sin la ruta /error de Spring MVC, para que el puerto HTTP solo responda las métricas
+  autoconfigure:
+    exclude: org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfiguration
+
   # Un hilo para la expiración y otro para publicar la salud gRPC, para que una tarea lenta no retrase a la otra
   task:
     scheduling:
@@ -25,6 +29,11 @@ spring:
             include: ping
           readiness:
             include: db
+      # El gRPC queda en Netty y sin la observación automática, que publicaría métricas con otros nombres
+      servlet:
+        enabled: false
+      observation:
+        enabled: false
 
   # Conexión a PostgreSQL desde variables de entorno; base, usuario y contraseña sin valor por defecto
   datasource:
@@ -41,6 +50,22 @@ spring:
   # Las migraciones no se ejecutan al arrancar el servicio
   flyway:
     enabled: false
+
+# Servidor HTTP, solo para las métricas, con la misma dirección de escucha que el gRPC
+server:
+  address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
+  port: ${management.server.port}
+
+# Actuator comparte ese puerto y solo expone la ruta de Prometheus, sin índice de endpoints
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+      discovery:
+        enabled: false
 
 # Puerto interno, expiración, validación de tokens y publicación de la Outbox
 ticketera:

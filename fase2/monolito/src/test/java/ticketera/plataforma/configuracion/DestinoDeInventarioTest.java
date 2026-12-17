@@ -67,6 +67,15 @@ class DestinoDeInventarioTest {
                 ConfiguracionDeEventos.modulosDelRelay(DestinoDeInventario.GRPC));
     }
 
+    /** losModulosPropiosOmitenInventarioSoloConGrpc verifica los esquemas que usa el proceso con cada destino */
+    @Test
+    void losModulosPropiosOmitenInventarioSoloConGrpc() {
+        assertEquals(List.of("catalogo", "inventario", "ordenes", "pagos", "notificaciones"),
+                ModulosDePersistencia.de(DestinoDeInventario.EN_PROCESO));
+        assertEquals(List.of("catalogo", "ordenes", "pagos", "notificaciones"),
+                ModulosDePersistencia.de(DestinoDeInventario.GRPC));
+    }
+
     /** con arma un entorno que solo tiene la propiedad del destino */
     private static Environment con(String valor) {
         StandardEnvironment entorno = new StandardEnvironment();

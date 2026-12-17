@@ -1,0 +1,17 @@
+# Todo queda fuera del contexto salvo lo que la compilación necesita
+*
+!mvnw
+!.mvn
+!pom.xml
+!proto
+!avro
+!comun-eventos/pom.xml
+!comun-eventos/src
+!servicios/inventario/pom.xml
+!servicios/inventario/src
+
+# Solo el pom de los demás módulos, porque Maven los lee todos desde el pom padre
+!monolito/pom.xml
+!nucleo-plataforma/pom.xml
+!nucleo-operacion/pom.xml
+!nucleo-aplicacion/pom.xml

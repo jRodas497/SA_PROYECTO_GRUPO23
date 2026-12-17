@@ -32,8 +32,6 @@ public class ConfiguracionDeEventos {
 
     /** modulosDelRelay devuelve los módulos cuya outbox publica el monolito; con grpc, la de Inventario es ajena */
     static List<String> modulosDelRelay(DestinoDeInventario destino) {
-        return ModulosDePersistencia.NOMBRES.stream()
-                .filter(modulo -> destino == DestinoDeInventario.EN_PROCESO || !modulo.equals("inventario"))
-                .toList();
+        return ModulosDePersistencia.de(destino);
     }
 }

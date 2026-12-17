@@ -25,6 +25,6 @@ COPY --from=compilacion /extraido/snapshot-dependencies/ ./
 COPY --from=compilacion /extraido/application/ ./
 # Memoria máxima relativa al límite del contenedor y salida inmediata si se agota
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
-EXPOSE 9090
+EXPOSE 9090 8081
 USER 65532:65532
 ENTRYPOINT ["/usr/bin/java", "-jar", "/app/app.jar"]
