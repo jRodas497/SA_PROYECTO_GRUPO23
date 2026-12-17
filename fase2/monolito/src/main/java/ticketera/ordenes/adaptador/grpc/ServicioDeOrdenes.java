@@ -98,7 +98,6 @@ public class ServicioDeOrdenes extends OrdenesServiceGrpc.OrdenesServiceImplBase
             respuesta.onError(contrato);
             return;
         } catch (InventarioSinRespuesta sinRespuesta) {
-            LOG.warn("Falló {} porque Inventario no respondió: {}", metodo, sinRespuesta.codigo());
             respuesta.onError(ErroresGrpc.crear(Code.UNAVAILABLE, INVENTARIO_NO_DISPONIBLE,
                     "Inventario no está disponible, reintente con la misma reserva"));
             return;
