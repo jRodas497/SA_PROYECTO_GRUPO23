@@ -119,13 +119,13 @@ class ProteccionDeLlamadasTest {
     @Test
     void laMitadDeLlamadasLentasAbreElCircuitoSegunElUmbral() {
         ProteccionDeLlamadas proteccion = proteccion(new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, 4,
-                4, 50, 50, Duration.ofMillis(20), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
+                4, 50, 50, Duration.ofMillis(100), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
 
         for (int i = 0; i < 4; i++) {
             boolean lenta = i % 2 == 0;
             assertEquals("ok", proteccion.ejecutar("Operacion", () -> {
                 if (lenta) {
-                    dormir(Duration.ofMillis(60));
+                    dormir(Duration.ofMillis(250));
                 }
                 return "ok";
             }));
@@ -138,13 +138,13 @@ class ProteccionDeLlamadasTest {
     @Test
     void unaDeCuatroLlamadasLentasNoAbreElCircuito() {
         ProteccionDeLlamadas proteccion = proteccion(new ParametrosDeResiliencia(1, Duration.ofMillis(10), 2.0, 0.5, 4,
-                4, 50, 50, Duration.ofMillis(20), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
+                4, 50, 50, Duration.ofMillis(100), Duration.ofSeconds(30), 2, 2, Duration.ZERO));
 
         for (int i = 0; i < 4; i++) {
             boolean lenta = i == 0;
             assertEquals("ok", proteccion.ejecutar("Operacion", () -> {
                 if (lenta) {
-                    dormir(Duration.ofMillis(60));
+                    dormir(Duration.ofMillis(250));
                 }
                 return "ok";
             }));
