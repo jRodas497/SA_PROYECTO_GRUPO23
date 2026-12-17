@@ -26,7 +26,7 @@ public class OutboxJdbc implements PublicadorEventos {
     private final JdbcClient jdbc;
     private final Supplier<String> correlacionActual;
 
-    /** @param correlacionActual id de correlación del flujo en curso; lo provee T20. Si no hay, se genera uno. */
+    /** OutboxJdbc recibe el cliente JDBC y el id de correlación del flujo en curso; si no hay, se genera uno */
     public OutboxJdbc(JdbcClient jdbc, Supplier<String> correlacionActual) {
         this.jdbc = jdbc;
         this.correlacionActual = correlacionActual;

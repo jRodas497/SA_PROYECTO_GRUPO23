@@ -11,8 +11,8 @@ import ticketera.inventario.dominio.ErrorInventario;
 import ticketera.inventario.dominio.ErrorInventario.Motivo;
 
 /**
- * Puerto para la semilla del estadio (Integrante 1): Catálogo es dueño de los asientos físicos y le pasa a
- * Inventario los de cada evento con los mismos ids. Es idempotente: repetir la semilla no duplica ni reinicia nada.
+ * InicializarAsientos guarda en Inventario los asientos de cada evento con los mismos ids que les da Catálogo, que es
+ * dueño de los asientos físicos; es idempotente, así que repetir la semilla no duplica ni reinicia nada
  */
 public class InicializarAsientos {
 

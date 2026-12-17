@@ -25,13 +25,14 @@ public class ConfiguracionDeEventos {
     PublicadorDeOutbox publicadorDeOutbox(JdbcClient jdbc, PlatformTransactionManager gestor,
             PropiedadesDeEventos propiedades, Environment entorno) {
         PendientesJdbc pendientes = new PendientesJdbc(jdbc, gestor,
-                modulosDelRelay(DestinoDeInventario.de(entorno)), propiedades.refrescoTablas(), Clock.systemUTC());
+                modulosDelRelay(DestinoDeInventario.de(entorno), DestinoDePagos.de(entorno)),
+                propiedades.refrescoTablas(), Clock.systemUTC());
         return new PublicadorDeOutbox(pendientes, new ConversorDeEventos(new EsquemasDeEventos()),
                 ProductorKafkaAvro.conectadoA(propiedades), propiedades);
     }
 
-    /** modulosDelRelay devuelve los módulos cuya outbox publica el monolito; con grpc, la de Inventario es ajena */
-    static List<String> modulosDelRelay(DestinoDeInventario destino) {
-        return ModulosDePersistencia.de(destino);
+    /** modulosDelRelay devuelve los módulos cuya outbox publica el monolito; con grpc, la de ese módulo es ajena */
+    static List<String> modulosDelRelay(DestinoDeInventario inventario, DestinoDePagos pagos) {
+        return ModulosDePersistencia.de(inventario, pagos);
     }
 }

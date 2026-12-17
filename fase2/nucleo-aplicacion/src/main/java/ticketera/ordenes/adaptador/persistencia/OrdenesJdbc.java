@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,15 +21,13 @@ import ticketera.ordenes.dominio.Orden;
  * reserva compiten, PostgreSQL deja entrar a uno y el otro lee la orden ganadora.
  *
  * <p>Cada paso de la Saga es un UPDATE ... WHERE estado = desde, y en la misma sentencia (un WITH) se inserta el
- * renglón de ordenes.saga_pasos. Si otro proceso ya movió la orden, no se actualiza nada ni queda paso.
+ * renglón de ordenes.saga_pasos. Si otro proceso ya movió la orden, no se actualiza nada ni queda paso. El paso que
+ * deja la orden RECHAZADA enciende en esa misma sentencia la bandera liberacion_pendiente, que apaga terminarLiberacion.
  */
 public class OrdenesJdbc implements RepositorioOrdenes {
 
     private static final String COLUMNAS = "orden_id, reserva_id, comprador_id, clave_idempotencia, evento_id,"
             + " asiento_id, moneda, total_centavos, estado, reserva_expira_en, creada_en, boleto_id";
-
-    /** INTERMEDIOS son los estados que retoma la recuperación; coinciden con el índice ordenes_en_proceso */
-    private static final List<String> INTERMEDIOS = EstadoOrden.intermedios().stream().map(Enum::name).toList();
 
     private final JdbcClient jdbc;
     private final Supplier<String> correlacionActual;
@@ -68,7 +67,8 @@ public class OrdenesJdbc implements RepositorioOrdenes {
 
     @Override
     public boolean transicionar(UUID ordenId, EstadoOrden desde, EstadoOrden hacia, String motivo, Instant ahora) {
-        return jdbc.sql("WITH movida AS (UPDATE ordenes.ordenes SET estado = :hacia, actualizada_en = :ahora"
+        return jdbc.sql("WITH movida AS (UPDATE ordenes.ordenes SET estado = :hacia, actualizada_en = :ahora,"
+                        + " liberacion_pendiente = (CAST(:hacia AS text) = 'RECHAZADA')"
                         + " WHERE orden_id = :orden AND estado = :desde RETURNING orden_id)"
                         + " INSERT INTO ordenes.saga_pasos (orden_id, desde, hacia, motivo, ocurrido_en, correlation_id)"
                         + " SELECT orden_id, :desde, :hacia, :motivo, :ahora, :correlacion FROM movida")
@@ -97,18 +97,39 @@ public class OrdenesJdbc implements RepositorioOrdenes {
     }
 
     @Override
-    public List<Orden> sinCobroSolicitado(int limite) {
+    public List<Orden> sinCobroSolicitado(Instant ahora, int limite) {
         return jdbc.sql("SELECT " + COLUMNAS + " FROM ordenes.ordenes"
-                        + " WHERE estado = 'PENDIENTE_PAGO' AND cobro_solicitado_en IS NULL ORDER BY creada_en LIMIT ?")
-                .param(limite).query(OrdenesJdbc::leer).list();
+                        + " WHERE estado = 'PENDIENTE_PAGO' AND cobro_solicitado_en IS NULL"
+                        + " AND reserva_expira_en > :ahora"
+                        + " ORDER BY creada_en LIMIT :limite")
+                .param("ahora", utc(ahora)).param("limite", limite).query(OrdenesJdbc::leer).list();
     }
 
     @Override
-    public List<Orden> detenidas(Instant sinCambiosDesde, int limite) {
+    public List<Orden> detenidas(Instant sinCambiosDesde, int limite, Set<EstadoOrden> estados) {
+        if (estados.isEmpty()) {
+            return List.of();
+        }
+        List<String> nombres = estados.stream().map(Enum::name).toList();
         return jdbc.sql("SELECT " + COLUMNAS + " FROM ordenes.ordenes"
-                        + " WHERE estado IN (:intermedios) AND actualizada_en < :desde ORDER BY actualizada_en LIMIT :limite")
-                .param("intermedios", INTERMEDIOS).param("desde", utc(sinCambiosDesde)).param("limite", limite)
+                        + " WHERE estado IN (:estados) AND actualizada_en < :desde ORDER BY actualizada_en LIMIT :limite")
+                .param("estados", nombres).param("desde", utc(sinCambiosDesde)).param("limite", limite)
                 .query(OrdenesJdbc::leer).list();
+    }
+
+    @Override
+    public List<Orden> conLiberacionPendiente(Instant sinCambiosDesde, int limite) {
+        return jdbc.sql("SELECT " + COLUMNAS + " FROM ordenes.ordenes"
+                        + " WHERE liberacion_pendiente AND actualizada_en < :desde ORDER BY actualizada_en LIMIT :limite")
+                .param("desde", utc(sinCambiosDesde)).param("limite", limite)
+                .query(OrdenesJdbc::leer).list();
+    }
+
+    @Override
+    public boolean terminarLiberacion(UUID ordenId, Instant ahora) {
+        return jdbc.sql("UPDATE ordenes.ordenes SET liberacion_pendiente = false, actualizada_en = :ahora"
+                        + " WHERE orden_id = :orden AND liberacion_pendiente")
+                .param("orden", ordenId).param("ahora", utc(ahora)).update() == 1;
     }
 
     @Override

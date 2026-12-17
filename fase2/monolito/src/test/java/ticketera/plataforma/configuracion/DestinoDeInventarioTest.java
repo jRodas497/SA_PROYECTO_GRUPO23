@@ -62,18 +62,18 @@ class DestinoDeInventarioTest {
     @Test
     void elRelayOmiteInventarioSoloConGrpc() {
         assertEquals(ModulosDePersistencia.NOMBRES,
-                ConfiguracionDeEventos.modulosDelRelay(DestinoDeInventario.EN_PROCESO));
+                ConfiguracionDeEventos.modulosDelRelay(DestinoDeInventario.EN_PROCESO, DestinoDePagos.EN_PROCESO));
         assertEquals(List.of("catalogo", "ordenes", "pagos", "notificaciones"),
-                ConfiguracionDeEventos.modulosDelRelay(DestinoDeInventario.GRPC));
+                ConfiguracionDeEventos.modulosDelRelay(DestinoDeInventario.GRPC, DestinoDePagos.EN_PROCESO));
     }
 
     /** losModulosPropiosOmitenInventarioSoloConGrpc verifica los esquemas que usa el proceso con cada destino */
     @Test
     void losModulosPropiosOmitenInventarioSoloConGrpc() {
         assertEquals(List.of("catalogo", "inventario", "ordenes", "pagos", "notificaciones"),
-                ModulosDePersistencia.de(DestinoDeInventario.EN_PROCESO));
+                ModulosDePersistencia.de(DestinoDeInventario.EN_PROCESO, DestinoDePagos.EN_PROCESO));
         assertEquals(List.of("catalogo", "ordenes", "pagos", "notificaciones"),
-                ModulosDePersistencia.de(DestinoDeInventario.GRPC));
+                ModulosDePersistencia.de(DestinoDeInventario.GRPC, DestinoDePagos.EN_PROCESO));
     }
 
     /** con arma un entorno que solo tiene la propiedad del destino */

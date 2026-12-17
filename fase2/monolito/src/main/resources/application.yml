@@ -66,6 +66,48 @@ ticketera:
       plazo-liberar: ${TICKETERA_INVENTARIO_GRPC_PLAZO_LIBERAR:2s}
       plazo-obtener-vigente: ${TICKETERA_INVENTARIO_GRPC_PLAZO_OBTENER_VIGENTE:1s}
 
+  # Pagos en este proceso o como servicio aparte; las propiedades de grpc solo se usan con el destino grpc
+  pagos:
+    destino: ${TICKETERA_PAGOS_DESTINO:en-proceso}
+    grpc:
+      direccion: ${TICKETERA_PAGOS_GRPC_DIRECCION:dns:///127.0.0.1:9095}
+      balanceo: ${TICKETERA_PAGOS_GRPC_BALANCEO:round_robin}
+      plazo-cobrar: ${TICKETERA_PAGOS_GRPC_PLAZO_COBRAR:2s}
+      plazo-revertir: ${TICKETERA_PAGOS_GRPC_PLAZO_REVERTIR:2s}
+      plazo-consultar: ${TICKETERA_PAGOS_GRPC_PLAZO_CONSULTAR:1s}
+
+  resiliencia:
+    # Reintentos, circuit breaker y bulkhead de las llamadas a Pagos
+    pagos:
+      intentos-maximos: ${TICKETERA_RESILIENCIA_PAGOS_INTENTOS_MAXIMOS:2}
+      espera-inicial: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_INICIAL:200ms}
+      multiplicador: ${TICKETERA_RESILIENCIA_PAGOS_MULTIPLICADOR:2.0}
+      jitter: ${TICKETERA_RESILIENCIA_PAGOS_JITTER:0.5}
+      ventana: ${TICKETERA_RESILIENCIA_PAGOS_VENTANA:20}
+      minimo-llamadas: ${TICKETERA_RESILIENCIA_PAGOS_MINIMO_LLAMADAS:10}
+      umbral-fallas: ${TICKETERA_RESILIENCIA_PAGOS_UMBRAL_FALLAS:50}
+      umbral-lentas: ${TICKETERA_RESILIENCIA_PAGOS_UMBRAL_LENTAS:50}
+      llamada-lenta: ${TICKETERA_RESILIENCIA_PAGOS_LLAMADA_LENTA:1s}
+      espera-abierto: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_ABIERTO:10s}
+      llamadas-prueba: ${TICKETERA_RESILIENCIA_PAGOS_LLAMADAS_PRUEBA:3}
+      concurrentes: ${TICKETERA_RESILIENCIA_PAGOS_CONCURRENTES:10}
+      espera-bulkhead: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_BULKHEAD:0ms}
+    # Reintentos, circuit breaker y bulkhead de las llamadas a Inventario
+    inventario:
+      intentos-maximos: ${TICKETERA_RESILIENCIA_INVENTARIO_INTENTOS_MAXIMOS:2}
+      espera-inicial: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_INICIAL:200ms}
+      multiplicador: ${TICKETERA_RESILIENCIA_INVENTARIO_MULTIPLICADOR:2.0}
+      jitter: ${TICKETERA_RESILIENCIA_INVENTARIO_JITTER:0.5}
+      ventana: ${TICKETERA_RESILIENCIA_INVENTARIO_VENTANA:20}
+      minimo-llamadas: ${TICKETERA_RESILIENCIA_INVENTARIO_MINIMO_LLAMADAS:10}
+      umbral-fallas: ${TICKETERA_RESILIENCIA_INVENTARIO_UMBRAL_FALLAS:50}
+      umbral-lentas: ${TICKETERA_RESILIENCIA_INVENTARIO_UMBRAL_LENTAS:50}
+      llamada-lenta: ${TICKETERA_RESILIENCIA_INVENTARIO_LLAMADA_LENTA:1s}
+      espera-abierto: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_ABIERTO:10s}
+      llamadas-prueba: ${TICKETERA_RESILIENCIA_INVENTARIO_LLAMADAS_PRUEBA:3}
+      concurrentes: ${TICKETERA_RESILIENCIA_INVENTARIO_CONCURRENTES:10}
+      espera-bulkhead: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_BULKHEAD:0ms}
+
   seguridad:
     emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
     jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}

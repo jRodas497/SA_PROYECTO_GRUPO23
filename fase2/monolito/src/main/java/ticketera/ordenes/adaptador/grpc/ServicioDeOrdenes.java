@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ticketera.ordenes.adaptador.inventario.InventarioSinRespuesta;
 import ticketera.ordenes.aplicacion.ConsultarOrden;
 import ticketera.ordenes.aplicacion.CrearOrden;
 import ticketera.ordenes.dominio.ErrorOrdenes;
@@ -28,6 +29,9 @@ public class ServicioDeOrdenes extends OrdenesServiceGrpc.OrdenesServiceImplBase
 
     /** LOG registra las fallas inesperadas con su causa, que nunca viaja al cliente */
     private static final Logger LOG = LoggerFactory.getLogger(ServicioDeOrdenes.class);
+
+    /** INVENTARIO_NO_DISPONIBLE es la razón de UNAVAILABLE cuando Inventario no dio una respuesta que decida la orden */
+    static final String INVENTARIO_NO_DISPONIBLE = "INVENTARIO_NO_DISPONIBLE";
 
     private final CrearOrden crearOrden;
     private final ConsultarOrden consultarOrden;
@@ -92,6 +96,10 @@ public class ServicioDeOrdenes extends OrdenesServiceGrpc.OrdenesServiceImplBase
             return;
         } catch (StatusRuntimeException contrato) {
             respuesta.onError(contrato);
+            return;
+        } catch (InventarioSinRespuesta sinRespuesta) {
+            respuesta.onError(ErroresGrpc.crear(Code.UNAVAILABLE, INVENTARIO_NO_DISPONIBLE,
+                    "Inventario no está disponible, reintente con la misma reserva"));
             return;
         } catch (RuntimeException inesperada) {
             LOG.error("Falló {}", metodo, inesperada);

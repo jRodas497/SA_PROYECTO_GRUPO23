@@ -1,6 +1,6 @@
 # Contrato de Inventario (Fase 2)
 
-- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte y la siembra propia (modo `sembrar`) solo se han corrido en pruebas. Faltan los reintentos, el circuit breaker, el bulkhead y el límite de entrada.
+- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte y la siembra propia (modo `sembrar`) solo se han corrido en pruebas. Del lado del monolito ya están los reintentos, el circuit breaker y el límite de llamadas simultáneas (sección 13); falta el límite de entrada del servicio.
 - **Base:** el módulo `ticketera.inventario` de la Fase 1 y [inventario.proto](../../proto/inventario.proto).
 - **Relacionados:** [ADR-002](../adr/ADR-002-estrategia-contra-sobreventa.md), [ADR-007](../adr/ADR-007-servicios-extraidos-y-lenguajes.md), [ADR-008](../adr/ADR-008-relay-del-outbox-compartido.md) y [saga.md](saga.md).
 
@@ -381,9 +381,9 @@ Sobre el cliente:
 
 - Pone el plazo en cada llamada, sin pasarse del plazo de la llamada que la origina.
 - Envía `x-correlation-id`.
-- Va sin TLS, porque es tráfico interno, y no reintenta.
+- Va sin TLS, porque es tráfico interno, y no reintenta por sí mismo: los reintentos, el circuit breaker y el límite de llamadas simultáneas los pone la protección que lo envuelve (sección 13).
 - Si una llamada falla con `UNAVAILABLE`, pide reconectar sin cumplir la espera de gRPC, como máximo una vez por segundo. Usa `resetConnectBackoff`, que grpc-java marca como experimental.
-- Solo toma como rechazo las parejas de código y razón de este contrato. Ante `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED` o `CANCELLED` no da nada por hecho: la Saga reintenta el paso más tarde y `CrearOrden` responde `INTERNAL` [CONFIRMAR].
+- Solo toma como rechazo las parejas de código y razón de este contrato. Ante `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED` o `CANCELLED` no da nada por hecho: la Saga reintenta el paso más tarde y `CrearOrden` responde `UNAVAILABLE` con razón `INVENTARIO_NO_DISPONIBLE`, para que el comprador pueda intentar de nuevo.
 
 El código en proceso se queda en el monolito hasta que el corte esté validado y se borra al final. Así, mientras tanto, se puede volver atrás.
 
@@ -466,18 +466,36 @@ Las filas ya publicadas conservan `publicado_en`, así que no se vuelven a envia
 
 ## 13. Plazos, reintentos y carga
 
-**Son propuestas para medir**, con los mismos puntos de partida que el [contrato de Pagos](pagos.md). Los plazos ya son los valores por defecto del cliente del monolito (sección 11). Los reintentos, el circuit breaker, el bulkhead y el backpressure todavía no están hechos.
+**Del lado del monolito, los plazos, los reintentos, el circuit breaker y el límite de llamadas simultáneas ya están hechos** y usan los valores por defecto de `application.yml` (`ticketera.resiliencia.inventario.*`, o la variable `TICKETERA_RESILIENCIA_INVENTARIO_<NOMBRE>`). Todavía no se midieron con carga. El backpressure del servicio sigue siendo propuesta. Los plazos son los de la sección 11.
 
-| Parámetro | Propuesta a medir |
+Las tres operaciones son idempotentes, así que todas se reintentan. Cada intento tiene su plazo, y entre un intento y el siguiente hay una espera exponencial de 200 ms, con factor 2 y variación de 50 %, es decir, entre 100 y 300 ms.
+
+| Operación | Intentos máximos | Plazo por intento | Espera entre intentos | Peor caso total |
+|---|---|---|---|---|
+| `ObtenerReservaVigente` | 2 | 1 s | 100 a 300 ms | 2.3 s |
+| `ConfirmarReserva` | 2 | 2 s | 100 a 300 ms | 4.3 s |
+| `LiberarReserva` | 2 | 2 s | 100 a 300 ms | 4.3 s |
+
+El peor caso son los dos intentos con su plazo completo más la espera más larga entre ellos (300 ms).
+
+**Qué se reintenta.** Solo cuando Inventario no da un resultado: `UNAVAILABLE`, `DEADLINE_EXCEEDED` y `CANCELLED`.
+
+**Qué no se reintenta.**
+
+- `RESOURCE_EXHAUSTED`: Inventario está saturado y insistir no ayuda. Tampoco se reintenta un rechazo local, es decir, el circuito abierto o el límite de llamadas lleno.
+- Los resultados de negocio, que son la respuesta del servicio y no una falla: `ARGUMENTO_INVALIDO`, `NO_ENCONTRADO`, `RESERVA_NO_VIGENTE` y `TRANSICION_INVALIDA`. No abren el circuito.
+- Cualquier otro código o razón que el contrato no define cuenta como falla y no se reintenta.
+
+`ConfirmarReserva` con `NO_VIGENTE` y `LiberarReserva` con `YA_LIBRE` son respuestas normales, no errores: no se reintentan y no cuentan como falla del circuito.
+
+| Parámetro | Valor por defecto |
 |---|---|
-| Plazo | `ConfirmarReserva` y `LiberarReserva`: 2 s. `ObtenerReservaVigente`: 1 s. Siempre dentro del plazo de la llamada que lo origina |
-| Reintentos | 3 intentos, espera exponencial desde 100 ms, factor 2, jitter completo, tope 1 s |
-| Qué se reintenta | solo estas operaciones, que son idempotentes, y solo ante `UNAVAILABLE`, `DEADLINE_EXCEEDED` o `RESOURCE_EXHAUSTED` |
-| Qué no se reintenta | `INVALID_ARGUMENT`, `NOT_FOUND`, `FAILED_PRECONDITION`, `INTERNAL` |
-| Circuit breaker de Inventario | ventana de 20 llamadas; abre con 50 % de fallas o de llamadas de más de 1 s; queda abierto 10 s y prueba con 3 |
-| Bulkhead | 10 llamadas simultáneas a Inventario por réplica del monolito, aparte del de Pagos |
+| Circuit breaker de Inventario | ventana de las últimas 20 llamadas, sin decidir antes de tener 10; se abre con 50 % de fallas o con 50 % de llamadas de más de 1 s; queda abierto 10 s, pasa solo a semiabierto y prueba con 3 llamadas |
+| Límite de llamadas simultáneas | 10 por réplica del monolito, sin espera, aparte del de Pagos |
 
-**Backpressure.** En la entrada pública, el servicio limita cuántas solicitudes atiende a la vez y rechaza el exceso con `RESOURCE_EXHAUSTED` antes de tocar la base (propuesta; el límite se ajusta con pruebas de carga). El cliente puede reintentar con espera y el mismo `request_id`. Quien pierde un asiento sigue recibiendo `FAILED_PRECONDITION`, que no se reintenta. El puerto interno tiene su propio límite, para que una venta flash no deje sin atención a las compras que ya están en curso.
+Con el circuito abierto o el límite lleno, el cliente lanza `InventarioSinRespuesta` sin llamar al servicio. Qué hace la Saga con eso está en la sección 14 de [saga.md](saga.md).
+
+**Backpressure.** En la entrada pública, el servicio limita cuántas solicitudes atiende a la vez y rechaza el exceso con `RESOURCE_EXHAUSTED` antes de tocar la base (propuesta; el límite se ajusta con pruebas de carga). El cliente de esa entrada puede reintentar con espera y el mismo `request_id`; el cliente del monolito no reintenta `RESOURCE_EXHAUSTED` (sección 13). Quien pierde un asiento sigue recibiendo `FAILED_PRECONDITION`, que no se reintenta. El puerto interno tiene su propio límite, para que una venta flash no deje sin atención a las compras que ya están en curso.
 
 ## 14. Pruebas
 

@@ -13,10 +13,11 @@ public final class ModulosDePersistencia {
     private ModulosDePersistencia() {
     }
 
-    /** de devuelve los módulos cuyo esquema usa este proceso con el destino recibido; con grpc, Inventario queda fuera */
-    public static List<String> de(DestinoDeInventario destino) {
+    /** de devuelve los módulos cuyo esquema usa este proceso; con grpc, el de Inventario o el de Pagos queda fuera */
+    public static List<String> de(DestinoDeInventario inventario, DestinoDePagos pagos) {
         return NOMBRES.stream()
-                .filter(modulo -> destino == DestinoDeInventario.EN_PROCESO || !modulo.equals("inventario"))
+                .filter(modulo -> inventario == DestinoDeInventario.EN_PROCESO || !modulo.equals("inventario"))
+                .filter(modulo -> pagos == DestinoDePagos.EN_PROCESO || !modulo.equals("pagos"))
                 .toList();
     }
 }

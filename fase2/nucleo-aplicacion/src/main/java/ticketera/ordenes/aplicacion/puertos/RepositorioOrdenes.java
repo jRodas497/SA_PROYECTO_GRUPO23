@@ -3,6 +3,7 @@ package ticketera.ordenes.aplicacion.puertos;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.ordenes.dominio.Orden;
@@ -32,11 +33,30 @@ public interface RepositorioOrdenes {
     /** Anota que el cobro ya se pidió, para que la tarea de cobros no lo vuelva a pedir. */
     void marcarCobroSolicitado(UUID ordenId, Instant ahora);
 
-    /** Órdenes PENDIENTE_PAGO cuyo cobro todavía no se pidió, las más antiguas primero. */
-    List<Orden> sinCobroSolicitado(int limite);
+    /**
+     * sinCobroSolicitado devuelve las órdenes PENDIENTE_PAGO cuyo cobro todavía no se pidió y cuya reserva sigue
+     * vigente en {@code ahora}, las más antiguas primero; el vencimiento se filtra en la consulta para que las
+     * vencidas, que son las más antiguas, no ocupen el lote
+     */
+    List<Orden> sinCobroSolicitado(Instant ahora, int limite);
 
-    /** Órdenes en un paso intermedio de la Saga que no cambian desde antes de {@code sinCambiosDesde}. */
-    List<Orden> detenidas(Instant sinCambiosDesde, int limite);
+    /**
+     * detenidas devuelve las órdenes que están en uno de los {@code estados} y no cambian desde antes de
+     * {@code sinCambiosDesde}, las más antiguas primero; el filtro por estado se hace en la consulta para que las
+     * órdenes que hoy no se pueden atender no ocupen el lote, y con una lista vacía no hay consulta
+     */
+    List<Orden> detenidas(Instant sinCambiosDesde, int limite, Set<EstadoOrden> estados);
+
+    /**
+     * conLiberacionPendiente devuelve las órdenes RECHAZADA con la liberación del asiento pendiente que no cambian
+     * desde antes de {@code sinCambiosDesde}, las más antiguas primero
+     */
+    List<Orden> conLiberacionPendiente(Instant sinCambiosDesde, int limite);
+
+    /**
+     * terminarLiberacion apaga la bandera de liberación pendiente de la orden y devuelve false si ya estaba apagada
+     */
+    boolean terminarLiberacion(UUID ordenId, Instant ahora);
 
     /** El id de correlación de la petición que creó la orden, si se guardó. */
     Optional<String> correlacion(UUID ordenId);

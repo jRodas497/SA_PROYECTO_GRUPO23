@@ -63,8 +63,8 @@ pdb:
 antiafinidad: preferida
 
 metricas:
-  # En false hasta que T06 exponga /actuator/prometheus en 8081; así la sonda de Prometheus no falla
-  habilitadas: false
+  # Actuator en 8081, solo con la ruta de Prometheus (RED por método gRPC, asientos vendidos y resiliencia)
+  habilitadas: true
   serviceMonitor: true
   ruta: /actuator/prometheus
   intervalo: 15s
@@ -77,8 +77,15 @@ entornoDesdeConfigMaps:
 entorno:
   SPRING_GRPC_SERVER_ADDRESS: "0.0.0.0"
   POSTGRES_BASE: ticketera
-  # Pasarela simulada de la Fase 1; deja de usarse cuando Pagos sale del monolito
+  # Pasarela simulada de la Fase 1; solo se usa con TICKETERA_PAGOS_DESTINO=en-proceso
   TICKETERA_PAGOS_MODO: APROBAR
+  # Pagos en este proceso (en-proceso) o en el servicio extraído (grpc). Su corte lo cambia con
+  #   helm upgrade monolito charts/monolito -n aplicacion --reuse-values --set entorno.TICKETERA_PAGOS_DESTINO=grpc
+  TICKETERA_PAGOS_DESTINO: en-proceso
+  # Solo se usa con destino grpc: puerto 9090 de Pagos por el Service headless, para repartir con round_robin.
+  # El valor por defecto del código (127.0.0.1:9095) solo sirve en local
+  TICKETERA_PAGOS_GRPC_DIRECCION: dns:///pagos-pods.aplicacion.svc.cluster.local:9090
+  TICKETERA_PAGOS_GRPC_BALANCEO: round_robin
   # Inventario en este proceso (en-proceso) o en el servicio extraído (grpc). El corte lo cambia con
   #   helm upgrade monolito charts/monolito -n aplicacion --reuse-values --set entorno.TICKETERA_INVENTARIO_DESTINO=grpc
   # y el cambio de valores reinicia los pods (anotación ticketera.io/configuracion)

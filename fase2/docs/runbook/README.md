@@ -219,7 +219,7 @@ kubectl get node -l ticketera.io/datos=si
 | Procedimiento del corte de Pagos y sus rollback | [servicios/pagos/corte/README.md](../../servicios/pagos/corte/README.md) |
 | Consola con `psql` 18 para el corte | `infra/datos/postgres/corte/consola-corte.sh crear`, luego `entrar`, y `borrar` al terminar. Para Pagos se agrega `pagos` al final |
 | Logs de la migración de Inventario (hook) | `kubectl -n aplicacion logs job/inventario-migrar` (un Job exitoso se borra solo) |
-| Corte de permisos del monolito (solo con P-4 resuelto) | `kubectl -n datos exec -i postgres-0 -- sh -s inventario revocar < infra/datos/postgres/corte/corte.sh` |
+| Corte de permisos del monolito (después de pasarlo a `grpc`) | `kubectl -n datos exec -i postgres-0 -- sh -s inventario revocar < infra/datos/postgres/corte/corte.sh` |
 | Estado del corte | `kubectl -n datos exec -i postgres-0 -- sh -s inventario estado < infra/datos/postgres/corte/corte.sh` |
 | Verificar clúster y plataforma | `infra/kubeadm/verificar-cluster.sh` y `infra/verificar-plataforma.sh` |
 | Prueba de drain con evidencia | `CARGA_CMD='...' AUDITORIA_CMD='...' pruebas/drain/drenar_worker.sh <worker>` |

@@ -1,9 +1,7 @@
 # ADR-003: Saga orquestada desde Órdenes para la compra
 
-- **Estado:** aceptado (revisado por el equipo el 2026-12-12)
+- **Estado:** aceptado (revisado el 2026-12-12)
 - **Fecha:** 2026-12-11
-- **Responsable:** Integrante 2 (Aplicación)
-- **Tareas:** T12, T13, T14 y T16
 
 ## Contexto
 
@@ -107,21 +105,22 @@ Cada paso es un cambio condicionado. En la misma sentencia se escribe su rengló
 
 ```sql
 WITH movida AS (
-    UPDATE ordenes.ordenes SET estado = :hacia, actualizada_en = :ahora
+    UPDATE ordenes.ordenes SET estado = :hacia, actualizada_en = :ahora,
+        liberacion_pendiente = (CAST(:hacia AS text) = 'RECHAZADA')
     WHERE orden_id = :orden AND estado = :desde
     RETURNING orden_id)
 INSERT INTO ordenes.saga_pasos (orden_id, desde, hacia, motivo, ocurrido_en, correlation_id)
 SELECT orden_id, :desde, :hacia, :motivo, :ahora, :correlacion FROM movida
 ```
 
-`:correlacion` es la correlación abierta en ese momento, la del evento o la de la orden si el paso lo da una tarea. Si el `UPDATE` cambia 0 filas, otro proceso ya dio ese paso: el orquestador relee la orden y sigue desde donde quedó. Después de guardar un paso, el orquestador llama al módulo siguiente. Así, una caída deja la orden en un paso conocido.
+`:correlacion` es la correlación abierta en ese momento, la del evento o la de la orden si el paso lo da una tarea. La columna `liberacion_pendiente` queda encendida solo cuando el paso lleva a `RECHAZADA`; en cualquier otro paso se apaga. Si el `UPDATE` cambia 0 filas, otro proceso ya dio ese paso: el orquestador relee la orden y sigue desde donde quedó. Después de guardar un paso, el orquestador llama al módulo siguiente. Así, una caída deja la orden en un paso conocido.
 
 ### Qué hace avanzar a la Saga
 
 | Disparador | Cuándo | Qué hace |
 |---|---|---|
-| Tarea `pedirCobros` | cada 1 s | pide el cobro de las órdenes en `PENDIENTE_PAGO` con `cobro_solicitado_en` vacío y lo anota. Si se pide dos veces, Pagos cobra una sola vez por su `UNIQUE (orden_id)` |
-| Consumidor `ordenes-saga` | al llegar un evento | confirma el offset a mano después de atenderlo. Si falla, vuelve a leer el mismo evento. Descarta repetidos por `eventId` con Redis ([ADR-005](ADR-005-idempotencia-de-consumidores.md)) |
+| Tarea `pedirCobros` | cada 1 s | pide el cobro de las órdenes en `PENDIENTE_PAGO` con `cobro_solicitado_en` vacío y con la reserva vigente (`reserva_expira_en` posterior a la hora actual), y lo anota. Si se pide dos veces, Pagos cobra una sola vez por su `UNIQUE (orden_id)` |
+| Consumidor `ordenes-saga` | al llegar un evento | confirma el offset a mano después de atenderlo. Si el otro módulo no da un resultado (no responde, se acaba el plazo o está saturado), confirma igual y la recuperación termina el paso; cualquier otra falla hace que vuelva a leer el mismo evento. Descarta repetidos por `eventId` con Redis ([ADR-005](ADR-005-idempotencia-de-consumidores.md)) |
 | Tarea `retomarDetenidas` | cada 15 s | retoma las órdenes que llevan 30 s sin cambios en un estado intermedio |
 
 Los intervalos se configuran con `ticketera.ordenes.saga.intervalo-cobros`, `ticketera.ordenes.saga.intervalo-recuperacion` y `ticketera.ordenes.saga.detenida-tras`.
@@ -252,4 +251,4 @@ FROM ordenes.saga_pasos WHERE orden_id = '<orden>' ORDER BY id;
 
 ## Seguimiento
 
-- Revisado y aceptado por el equipo el 2026-12-12.
+- Revisado y aceptado el 2026-12-12.

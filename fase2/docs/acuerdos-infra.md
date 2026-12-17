@@ -177,7 +177,7 @@ Se adopta la convención del contrato de Pagos §11, aquí obligatoria para los 
 | Buckets (segundos) | 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, idénticos en Java y Go |
 | Unidades | Segundos y bytes, en el nombre (`_seconds`, `_bytes`); contadores con `_total` |
 | Etiquetas permitidas | `servicio`, `resultado`, `topico`, `evento_id` y las RED de arriba. **Prohibidas:** `orden_id`, `reserva_id`, `asiento_id`, `pago_id`, comprador o cualquier id por petición |
-| Negocio, fuente única | `ticketera_asientos_vendidos_total` (contador; lo incrementa **solo** quien confirma el asiento: el módulo de Inventario del monolito antes del corte y el servicio después) y `ticketera_asientos_disponibles{evento_id}` (gauge, se agrega con `max`). Ventas por minuto = `sum(rate(ticketera_asientos_vendidos_total[1m])) * 60`. Nombres a confirmar por Aplicación en T06 |
+| Negocio, fuente única | `ticketera_asientos_vendidos_total` (contador; lo incrementa **solo** quien confirma el asiento: el módulo de Inventario del monolito antes del corte y el servicio después) y `ticketera_asientos_disponibles{evento_id}` (gauge, se agrega con `max`). Ventas por minuto = `sum(rate(ticketera_asientos_vendidos_total[1m])) * 60`. **Estado:** el contador ya existe en el monolito y en Inventario (PR #23); con `grpc`, el monolito deja de publicarlo. El gauge de disponibles todavía no existe (P-10) |
 | Lag de Kafka | `kafka_consumergroup_lag{consumergroup, topic, partition}` lo publica Strimzi (Extra Metrics); los servicios no lo calculan |
 | Réplicas | `kube_deployment_status_replicas_available` y `kube_horizontalpodautoscaler_status_current_replicas` (kube-state-metrics) |
 | Fachada | `envoy_cluster_upstream_rq_total`, `envoy_cluster_upstream_rq_time_bucket` y `envoy_cluster_upstream_rq_pending_overflow` (rechazos por backpressure) |
@@ -217,9 +217,9 @@ Para no chocar en paralelo: 007–009 Aplicación (extracción y lenguajes, base
 |---|---|---|
 | P-1 | Crear las 3 VMs y compartir acceso (cuenta, región, IPs) | Equipo; Plataforma instala |
 | P-2 | Confirmar registro de imágenes y si es público | Operación (T12) |
-| P-3 | Exponer métricas en 8081 en monolito e Inventario: hoy ninguno trae Actuator ni Micrometer. Los charts tienen `metricas.habilitadas: false` hasta entonces | Aplicación (T06) |
-| P-4 | El monolito debe dejar de migrar (`MigracionesPorModulo`) y de usar los esquemas `inventario` y `pagos` antes de que `corte.sh revocar` le quite el acceso, o no arrancará. Comprobado en `develop`: `ModulosDePersistencia.NOMBRES` sigue incluyendo `inventario` aunque el destino sea `grpc` | Aplicación (T03, T04) y Operación (T11) |
-| P-5 | Cliente interno con `round_robin` sobre los Services headless. Resuelto hacia Inventario (`TICKETERA_INVENTARIO_GRPC_BALANCEO=round_robin`, ya en el chart del monolito); falta el cliente hacia Pagos | Aplicación (T04, T05) |
+| P-3 | **Resuelto (PR #23).** Monolito e Inventario exponen `/actuator/prometheus` en 8081; los charts tienen `metricas.habilitadas: true` | Aplicación (T06) |
+| P-4 | **Resuelto (PR #23 y #26).** Con destino `grpc`, el monolito ya no migra ni usa el esquema `inventario` ni el de `pagos` (`ModulosDePersistencia.de`), así que `corte.sh revocar` ya se puede correr después de cambiar el destino | Aplicación (T03, T04) y Operación (T11) |
+| P-5 | **Resuelto (PR #20 y #26).** El monolito llama a Inventario y a Pagos con `round_robin` sobre sus Services headless; las direcciones están en el chart del monolito | Aplicación (T04, T05) |
 | P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
 | P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
 | P-8 | Dockerfile e imagen de Inventario. El chart corre la imagen con los argumentos `migrar` y `sembrar`, así que el `ENTRYPOINT` debe ser `java -jar` y no fijar argumentos | Aplicación |

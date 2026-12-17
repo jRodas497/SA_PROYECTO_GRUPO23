@@ -25,7 +25,8 @@ Son datos de ejemplo para [inventario.md](../inventario.md) y [saga.md](../saga.
 |---|---|
 | los seis de `inventario/` | `FixturesDeInventarioTest`, en el servicio: los ejecuta contra PostgreSQL real por los dos puertos, con el reloj fijo en `2027-01-15T18:00:00Z`. En `reservar_ok` solo se revisa la forma del `reservaId`, porque lo genera el servicio |
 | `obtener_vigente`, `confirmar_ok`, `confirmar_reserva_vencida`, `liberar_repetido` | `ReservasEnInventarioRemotoTest`, en el monolito: el cliente llama a un servidor de prueba que responde lo que dice el archivo |
-| los de `saga/` | ninguna prueba los lee todavía |
+| `timeout_con_cobro`, `timeout_sin_cobro` | `CobrosEnPagosRemotoTest`, en el monolito: una prueba por archivo. El cliente de Pagos llama a un servidor de prueba que responde las llamadas de Pagos del archivo (cobrar y consultar) y la prueba revisa que las llamadas lleguen en ese orden y con la solicitud del archivo. No revisa las transiciones de `saga_pasos` |
+| los otros cuatro de `saga/` | ninguna prueba los lee todavía |
 
 ## Forma de una llamada
 
