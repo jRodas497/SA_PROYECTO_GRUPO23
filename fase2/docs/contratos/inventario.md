@@ -1,6 +1,6 @@
 # Contrato de Inventario (Fase 2)
 
-- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte y la siembra propia (modo `sembrar`) solo se han corrido en pruebas. Del lado del monolito ya están los reintentos, el circuit breaker y el límite de llamadas simultáneas (sección 13); falta el límite de entrada del servicio.
+- **Estado:** borrador. El servicio ya está en `fase2/servicios/inventario/` y el monolito puede usarlo con `ticketera.inventario.destino=grpc`, pero por defecto Inventario sigue dentro del monolito. Los scripts del corte y la siembra propia (modo `sembrar`) solo se han corrido en pruebas. Del lado del monolito ya están los reintentos, el circuit breaker y el límite de llamadas simultáneas (sección 13). El servicio también limita las llamadas simultáneas de cada uno de sus dos puertos y responde `INVENTARIO_SATURADO` cuando se llena el límite o se agota el pool de la base. Los valores por defecto de todos esos límites todavía no se midieron con carga.
 - **Base:** el módulo `ticketera.inventario` de la Fase 1 y [inventario.proto](../../proto/inventario.proto).
 - **Relacionados:** [ADR-002](../adr/ADR-002-estrategia-contra-sobreventa.md), [ADR-007](../adr/ADR-007-servicios-extraidos-y-lenguajes.md), [ADR-008](../adr/ADR-008-relay-del-outbox-compartido.md) y [saga.md](saga.md).
 
@@ -35,11 +35,18 @@ El comprador es el `sub` del token; no viaja en la petición. Un evento sin asie
 | `INVALID_ARGUMENT` | `ARGUMENTO_INVALIDO` | un campo vacío o de más de 128 caracteres, o un `request_id` ya usado para otro asiento |
 | `NOT_FOUND` | `NO_ENCONTRADO` | el evento no tiene ese asiento |
 | `FAILED_PRECONDITION` | `ASIENTO_NO_DISPONIBLE` | otra solicitud ganó el asiento |
-| `RESOURCE_EXHAUSTED` | `INVENTARIO_SATURADO` (propuesta) | la entrada está saturada |
+| `RESOURCE_EXHAUSTED` | `INVENTARIO_SATURADO` | el puerto ya atiende su máximo de llamadas simultáneas, o el pool de conexiones no entregó una a tiempo |
 | `UNAVAILABLE` | `BASE_NO_DISPONIBLE` | la base de datos no responde (sección 3) |
 | `INTERNAL` | `ERROR_INTERNO` | falla inesperada |
 
-Las razones van en `ErrorInfo`, con dominio `ticketera.v1`, como hoy. `INVENTARIO_SATURADO` todavía no está hecho: si el pool de conexiones se llena, la respuesta es `INTERNAL`.
+Las razones van en `ErrorInfo`, con dominio `ticketera.v1`, como hoy.
+
+`INVENTARIO_SATURADO` sale de dos lugares:
+
+- **El límite de llamadas simultáneas.** Cada puerto cuenta las llamadas que tiene en curso y, si ya está en el máximo, rechaza la siguiente de inmediato, sin esperar ni hacer cola y antes de tocar la base. La salud de gRPC no cuenta ni se rechaza.
+- **El pool de conexiones.** Si se agota la espera de una conexión (1 s por defecto) y la base no está caída, la respuesta es la misma. Antes era `INTERNAL`.
+
+**Comportamiento conocido:** el límite corre antes que la seguridad. Con el puerto público lleno, una llamada sin token recibe `RESOURCE_EXHAUSTED` y no `UNAUTHENTICATED`; cuando hay lugar, esa misma llamada sí recibe `UNAUTHENTICATED`. Lo mismo pasa en la entrada del monolito (sección 13).
 
 ## 3. Operaciones internas
 
@@ -132,7 +139,7 @@ enum ResultadoLiberacion {
 
 `NO_VIGENTE` y `YA_LIBRE` son respuestas normales, no errores. `ConfirmarReserva` responde `NO_VIGENTE` si la reserva venció, se liberó o está confirmada para otra orden. `LiberarReserva` sobre una reserva activa ya vencida la marca `LIBERADA` y no publica `ReservaExpirada`.
 
-Si la base no responde, el servicio contesta en los dos puertos `UNAVAILABLE` con razón `BASE_NO_DISPONIBLE`, la misma que usa Pagos, para que se sepa que vale la pena reintentar. Lo decide mirando la causa de la falla: conexión rechazada o un `SQLState` que empieza con `08` o `57P`. Que se agote la espera de una conexión del pool no cuenta, porque un pool lleno no es una base caída, y sale como `INTERNAL`. El monolito, mientras atiende Inventario en su proceso, sigue respondiendo `INTERNAL`.
+Si la base no responde, el servicio contesta en los dos puertos `UNAVAILABLE` con razón `BASE_NO_DISPONIBLE`, la misma que usa Pagos, para que se sepa que vale la pena reintentar. Lo decide mirando la causa de la falla: conexión rechazada o un `SQLState` que empieza con `08` o `57P`. Que se agote la espera de una conexión del pool no cuenta, porque un pool lleno no es una base caída, y sale como `RESOURCE_EXHAUSTED` con razón `INVENTARIO_SATURADO` en los dos puertos (sección 2). Si entre las causas de la falla también hay una base caída, manda la base caída y sale `UNAVAILABLE`. Cualquier otra falla sigue siendo `INTERNAL`. El monolito, mientras atiende Inventario en su proceso, sigue respondiendo `INTERNAL`.
 
 ## 4. Puerto interno y control de acceso
 
@@ -148,7 +155,8 @@ Se recomienda el **puerto interno aparte**:
 
 - El puerto público atiende `InventarioService` y la salud, con la validación de JWT de siempre.
 - El puerto interno atiende solo `InventarioInternoService`. Una NetworkPolicy deja entrar únicamente a los pods del monolito, y la fachada no lo publica.
-- El puerto interno también necesita el interceptor de correlación y el de métricas (ver Métricas, en la sección 10).
+- El puerto interno también necesita el interceptor de correlación y el de métricas (ver Métricas, en la sección 10), y su propio límite de llamadas simultáneas, con un contador aparte del público (sección 13). Del más externo al más interno van métricas, correlación, límite y servicio.
+- El puerto interno no publica el servicio de salud.
 - En local con Docker Compose no hay NetworkPolicy: el puerto interno no se publica en el equipo.
 
 `ObtenerReservaVigente` recibe `comprador_id` en la petición: Inventario confía en que Órdenes ya validó el token. Esa confianza es la razón para no exponer el puerto.
@@ -277,6 +285,8 @@ Para revisar que no hubo sobreventa están la [auditoría de Inventario](../../s
 | `TICKETERA_INVENTARIO_BD_TIEMPO_SESION_S` | `2` | límite del inicio de sesión; `0` lo quita |
 | `TICKETERA_INVENTARIO_INTERNO_ESPERA_APAGADO` | `10s` | espera del puerto interno al apagarse |
 | `TICKETERA_INVENTARIO_EXPIRACION_INTERVALO` | `PT15S` | cada cuánto se expiran reservas |
+| `TICKETERA_INVENTARIO_LIMITE_PUBLICO_CONCURRENTES` | `64` | llamadas simultáneas por réplica en el puerto público; el exceso se rechaza sin esperar |
+| `TICKETERA_INVENTARIO_LIMITE_INTERNO_CONCURRENTES` | `64` | lo mismo en el puerto interno; debe ser mayor o igual a las réplicas máximas del monolito por 10 (sección 13) |
 | `TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE` | `500ms` | plazo para leer las llaves de Keycloak |
 
 **Migraciones.** Las tablas se crean antes de que arranque el servicio, con una ejecución aparte: un Job de Kubernetes, como hook de Helm `pre-install` y `pre-upgrade`, que solo corre Flyway y termina. El servicio no migra al arrancar.
@@ -332,12 +342,16 @@ El servicio y el monolito publican sus métricas en formato Prometheus por HTTP.
 | `grpc_server_handled_total` | contador de llamadas terminadas | `grpc_service`, `grpc_method`, `grpc_code` |
 | `grpc_server_handling_seconds` | histograma de duración: `_bucket`, `_count` y `_sum` | `grpc_service`, `grpc_method`, y `le` en `_bucket` |
 | `ticketera_asientos_vendidos_total` | contador de asientos vendidos | ninguna |
+| `ticketera_resiliencia_entrada_rechazos_total` | contador de llamadas rechazadas por el límite | `name` |
+| `ticketera_resiliencia_entrada_activas` | llamadas en curso dentro del límite | `name` |
+| `ticketera_resiliencia_entrada_limite` | máximo de llamadas simultáneas configurado | `name` |
 
 - Los buckets de `grpc_server_handling_seconds` son, en segundos, `0.005`, `0.01`, `0.025`, `0.05`, `0.1`, `0.25`, `0.5`, `1.0`, `2.5`, `5.0` y `10.0`, más `+Inf`. Micrometer publica además `grpc_server_handling_seconds_max`.
 - `grpc_code` usa los nombres de Go: `OK`, `Canceled`, `Unknown`, `InvalidArgument`, `DeadlineExceeded`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `ResourceExhausted`, `FailedPrecondition`, `Aborted`, `OutOfRange`, `Unimplemented`, `Internal`, `Unavailable`, `DataLoss` y `Unauthenticated`.
 - No hay una etiqueta llamada `servicio`. El servicio gRPC va en `grpc_service`, por ejemplo `ticketera.v1.InventarioService` o `ticketera.v1.InventarioInternoService`. Las etiquetas salen del descriptor del método, nunca de la petición, así que no aparecen ids de órdenes, usuarios ni asientos.
 - En Inventario se miden los dos puertos de gRPC. El interceptor está por fuera del manejo de excepciones, la correlación y la seguridad, así que también cuenta las llamadas rechazadas (`Unauthenticated`). Cada llamada se cuenta una sola vez, termine con respuesta, con una excepción o con una cancelación.
 - La salud gRPC también se cuenta, bajo `grpc_service="grpc.health.v1.Health"`. Las sondas de salud pasan por ahí, y eso infla la tasa, así que conviene filtrarla en los tableros de tasa, por ejemplo con `grpc_service!="grpc.health.v1.Health"`.
+- Las tres series del límite llevan `name`, que en Inventario vale `inventario-publico` o `inventario-interno` (una por puerto) y en el monolito `monolito-publico`. Un rechazo del límite suma en `ticketera_resiliencia_entrada_rechazos_total` y también en `grpc_server_handled_total` con `grpc_code="ResourceExhausted"`, porque el interceptor de métricas está por fuera. La serie propia dice qué puerto fue y que la causa fue el límite, no un pool agotado, que también sale como `ResourceExhausted`. La ocupación de un puerto es `activas / limite`.
 - Además salen las series estándar de Micrometer, como las de la JVM y, en Inventario, las del pool de conexiones.
 
 **`DeadlineExceeded` y `Canceled`.** Cuando una llamada se cancela, el servidor no recibe del cliente el motivo. Lo que hace es mirar el plazo de la llamada: si le faltan 50 ms o menos, la cuenta como `DeadlineExceeded` y si no, como `Canceled`. El margen existe porque el reloj del cliente empezó a contar antes que el del servidor, así que cuando el plazo del cliente vence al servidor todavía le pueden faltar unos milisegundos. Por eso no es una señal exacta: un cliente que cancela a mano dentro de esos 50 ms antes del plazo se cuenta como `DeadlineExceeded`. Además, una llamada cancelada se anota cuando el servicio termina de verdad, y su duración incluye todo ese tiempo.
@@ -466,7 +480,7 @@ Las filas ya publicadas conservan `publicado_en`, así que no se vuelven a envia
 
 ## 13. Plazos, reintentos y carga
 
-**Del lado del monolito, los plazos, los reintentos, el circuit breaker y el límite de llamadas simultáneas ya están hechos** y usan los valores por defecto de `application.yml` (`ticketera.resiliencia.inventario.*`, o la variable `TICKETERA_RESILIENCIA_INVENTARIO_<NOMBRE>`). Todavía no se midieron con carga. El backpressure del servicio sigue siendo propuesta. Los plazos son los de la sección 11.
+**Del lado del monolito, los plazos, los reintentos, el circuit breaker y el límite de llamadas simultáneas ya están hechos** y usan los valores por defecto de `application.yml` (`ticketera.resiliencia.inventario.*`, o la variable `TICKETERA_RESILIENCIA_INVENTARIO_<NOMBRE>`). Todavía no se midieron con carga. El backpressure del servicio también está hecho, con los valores por defecto de más abajo, que tampoco se midieron con carga. Los plazos son los de la sección 11.
 
 Las tres operaciones son idempotentes, así que todas se reintentan. Cada intento tiene su plazo, y entre un intento y el siguiente hay una espera exponencial de 200 ms, con factor 2 y variación de 50 %, es decir, entre 100 y 300 ms.
 
@@ -495,11 +509,36 @@ El peor caso son los dos intentos con su plazo completo más la espera más larg
 
 Con el circuito abierto o el límite lleno, el cliente lanza `InventarioSinRespuesta` sin llamar al servicio. Qué hace la Saga con eso está en la sección 14 de [saga.md](saga.md).
 
-**Backpressure.** En la entrada pública, el servicio limita cuántas solicitudes atiende a la vez y rechaza el exceso con `RESOURCE_EXHAUSTED` antes de tocar la base (propuesta; el límite se ajusta con pruebas de carga). El cliente de esa entrada puede reintentar con espera y el mismo `request_id`; el cliente del monolito no reintenta `RESOURCE_EXHAUSTED` (sección 13). Quien pierde un asiento sigue recibiendo `FAILED_PRECONDITION`, que no se reintenta. El puerto interno tiene su propio límite, para que una venta flash no deje sin atención a las compras que ya están en curso.
+**Backpressure del servicio.** Cada puerto limita cuántas llamadas atiende a la vez y rechaza el exceso con `RESOURCE_EXHAUSTED` y razón `INVENTARIO_SATURADO`, sin esperar y antes de tocar la base (sección 2). Son dos contadores independientes: si el público se llena, el interno sigue atendiendo, y al revés.
+
+| Puerto | Variable | Por defecto | Qué cuenta |
+|---|---|---|---|
+| Público (9090) | `TICKETERA_INVENTARIO_LIMITE_PUBLICO_CONCURRENTES` | 64 por réplica | todos los métodos salvo la salud |
+| Interno (9091) | `TICKETERA_INVENTARIO_LIMITE_INTERNO_CONCURRENTES` | 64 por réplica | los tres métodos de `InventarioInternoService` |
+
+Un valor menor que 1 impide el arranque. El cliente de la entrada pública puede reintentar con espera y el mismo `request_id`; el cliente del monolito no reintenta `RESOURCE_EXHAUSTED` y lo trata como "sin respuesta" (arriba). Quien pierde un asiento sigue recibiendo `FAILED_PRECONDITION`, que no se reintenta. El puerto interno tiene su propio límite para que una venta flash no deje sin atención a las compras que ya están en curso.
+
+**El monolito también limita su entrada.** El puerto público del monolito (9090) rechaza el exceso con `RESOURCE_EXHAUSTED` y razón `MONOLITO_SATURADO`, con el límite `TICKETERA_ENTRADA_CONCURRENTES` (64 por réplica por defecto). La salud no cuenta. Es un solo contador para todo el 9090.
+
+**El límite interno tiene que alcanzar para el monolito.** Cada réplica del monolito puede tener hasta 10 llamadas a Inventario a la vez (el límite de la tabla de arriba). Con 6 réplicas como máximo llegan hasta 60 al mismo tiempo, así que el límite interno debe ser mayor o igual a las réplicas máximas por 10; con 64 alcanza con ese supuesto. Si se suben las réplicas o el límite de cada una, hay que subir también este valor, porque si no el propio monolito empezaría a recibir rechazos.
+
+**Comportamientos conocidos.**
+
+- El límite corre antes que la seguridad, en el monolito y en Inventario. Con el puerto lleno, un cliente sin token recibe `RESOURCE_EXHAUSTED` y no `UNAUTHENTICATED`.
+- Una llamada de Órdenes ocupa un lugar en el puerto del monolito mientras espera a Inventario y otro en el puerto de Inventario.
+
+**Riesgos sin medir.**
+
+- Los límites quedan apilados: el del monolito (64), el de llamadas a Inventario por réplica (10) y los de Inventario (64 y 64). Cuál se llena primero depende de la carga real y no se midió.
+- Los dos puertos de Inventario comparten un pool de 10 conexiones (`TICKETERA_INVENTARIO_BD_CONEXIONES`) con 1 s de espera por conexión. Los límites admiten hasta 64 + 64 llamadas dentro, mucho más que el pool, así que bajo carga varias esperarán una conexión y las que no la consigan recibirán `INVENTARIO_SATURADO` por el pool. No se sabe si un puerto puede dejar sin conexión al otro.
+- En el monolito, la espera por una conexión del pool es de 30 s y no se ajustó.
+- Los valores 64, 64 y 64 son una propuesta.
+- No se sabe cómo cuenta Envoy un `RESOURCE_EXHAUSTED` del servicio para expulsar un pod (`consecutive_5xx`). Hay que mirarlo en el clúster.
+- No se verificó si la reflexión de gRPC está activa en el puerto público; si lo está, cuenta contra el límite como cualquier otro método.
 
 ## 14. Pruebas
 
-Las pruebas corren con `./mvnw -B test` desde `fase2/`. De las que se nombran abajo, las que necesitan base usan Testcontainers y se omiten si no hay Docker.
+Las pruebas corren con `./mvnw -B test` desde `fase2/`. De las que se nombran abajo, las que necesitan base usan Testcontainers y se omiten si no hay Docker. Las de los límites y del pool agotado se corrieron con Docker disponible.
 
 Lo que ya se prueba:
 
@@ -514,6 +553,8 @@ Lo que ya se prueba:
 - La auditoría de Órdenes encuentra cada problema y falla si le falta un parámetro (`AuditoriaDeOrdenesTest`, en el monolito).
 - Las métricas, con llamadas reales a los dos puertos de gRPC y lectura de `/actuator/prometheus` (`PuertoDeMetricasTest`, `MetricasDeLlamadasTest` e `InterceptorDeMetricasTest`, en el servicio y en el monolito). El contador de asientos vendidos se prueba con PostgreSQL real, con rollback, commit fallido y confirmaciones a la vez (`AsientosVendidosTest`, en los dos), y con `grpc` el monolito no publica la serie.
 - La imagen de Inventario, con Docker y a mano: se construyó y declara los puertos 8081, 9090 y 9091. Con `SPRING_GRPC_SERVER_ADDRESS=0.0.0.0` y los puertos 9090 y 8081 publicados en `127.0.0.1`, el 8081 responde 200 en `/actuator/prometheus` y 404 en `/actuator` y en `/error`, y el 9090 responde. Una llamada de salud con `grpcurl` devolvió `SERVING` y quedó contada como `grpc_server_handled_total` con `grpc_code="OK"`, `grpc_method="Check"` y `grpc_service="grpc.health.v1.Health"`; también salió `grpc_server_handling_seconds_max`. Sin esa variable, el 8081 no se alcanza desde fuera del contenedor.
+- Los límites de entrada. El interceptor (`InterceptorDeLimiteTest`) rechaza sin esperar, devuelve el lugar al terminar, fallar o cancelarse la llamada y no cuenta la salud. Con el servicio completo, el puerto público lo aplica y se rechaza sin tocar la base (`LimiteEnElPuertoPublicoTest`); los dos puertos cuentan por separado, la salud responde con el límite lleno y las series salen por el 8081 con su `name` (`LimitesDeLosPuertosTest`); la cadena del puerto interno tiene el orden descrito en la sección 4 (`CadenaInternaTest`). En el monolito, `LimiteEnLaAplicacionCompletaTest` y `ConfiguracionDeLimiteTest` hacen lo mismo con el 9090.
+- El pool agotado responde `INVENTARIO_SATURADO` por los dos puertos con un pool real, y una base caída con el pool agotado sigue siendo `BASE_NO_DISPONIBLE` (`PoolAgotadoEnLosPuertosTest`, `FallasDeBaseEnLosPuertosTest` y `PoolAgotadoTest`). Un pool agotado se registra en nivel DEBUG, sin traza (`RegistroDelPoolAgotadoTest`).
 
 **La sobreventa se frena en dos capas.** La reserva es un `UPDATE` condicionado a `estado = 'DISPONIBLE'`, y además el índice único parcial `una_reserva_viva_por_asiento` no admite dos reservas vivas del mismo asiento. Se probó a mano: quitando solo la condición, `VentaFlashTest` siguió pasando, porque el índice rechaza la segunda reserva y la transacción se deshace; quitando también el índice, falló con 2,000 reservas en lugar de 1,000.
 
@@ -529,6 +570,7 @@ Lo que todavía no:
 - Las NetworkPolicy, el balanceo y las probes, que necesitan el clúster.
 - Que Prometheus raspe `/actuator/prometheus` dentro del clúster [CONFIRMAR].
 - Una base que deja de contestar a mitad de una consulta: no hay `socketTimeout`, así que la petición podría quedar esperando [CONFIRMAR].
+- Los límites de entrada con carga real y con varias réplicas, y cómo se reparte el pool de conexiones entre los dos puertos.
 
 ## 15. Por confirmar
 
@@ -540,7 +582,7 @@ Lo que todavía no:
 - El regreso a `en-proceso` en una base que nunca tuvo las tablas de Inventario no se probó de punta a punta: el paso de carga necesita que las tablas existan y solo las crea un arranque con `en-proceso` (sección 12) [CONFIRMAR].
 - Que Prometheus raspe `/actuator/prometheus` de Inventario y del monolito dentro del clúster [CONFIRMAR].
 
-Por medir o verificar en el clúster: que se apliquen las NetworkPolicy, el balanceo de gRPC (`Service` *headless* con `round_robin` en el camino interno y reparto por petición en la fachada), los valores de la sección 13 y el límite de entrada.
+Por medir o verificar en el clúster: que se apliquen las NetworkPolicy, el balanceo de gRPC (`Service` *headless* con `round_robin` en el camino interno y reparto por petición en la fachada), los valores de la sección 13, incluidos los límites de entrada de Inventario y del monolito.
 
 ## 16. Seguimiento
 

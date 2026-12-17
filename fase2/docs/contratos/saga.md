@@ -1,6 +1,6 @@
 # Saga de compra con Inventario y Pagos por red (Fase 2)
 
-- **Estado:** en parte hecho. El monolito ya puede llamar a Inventario y a Pagos por red, y cada uno se elige con su propia propiedad (sección 13). Los reintentos, el límite de llamadas simultáneas y el circuit breaker de cada módulo ya están (sección 14). Los límites del consumidor siguen siendo diseño.
+- **Estado:** en parte hecho. El monolito ya puede llamar a Inventario y a Pagos por red, y cada uno se elige con su propia propiedad (sección 13). Los reintentos, el límite de llamadas simultáneas y el circuit breaker de cada módulo ya están (sección 14). El consumidor ya acota lo que toma en cada `poll` y corta un lote que tarda demasiado (sección 6). Los valores de esos límites todavía no se midieron.
 - **Base:** la Saga orquestada del [ADR-003](../adr/ADR-003-saga-orquestada.md).
 - **Relacionados:** [inventario.md](inventario.md) y [pagos.md](pagos.md).
 
@@ -50,7 +50,7 @@ El consumidor atiende cada evento en este orden:
 2. **Llama** al otro módulo, por ejemplo `ConfirmarReserva` en Inventario.
 3. **Confirma el offset** en Kafka cuando termina de atender el evento.
 
-La llamada ocurre antes de confirmar el offset, pero cada una tiene su plazo (2 s por defecto en `ConfirmarReserva` y en `LiberarReserva`), así que el consumidor no se queda esperando más que eso.
+La llamada ocurre antes de confirmar el offset, pero cada una tiene su plazo (2 s por defecto en `ConfirmarReserva` y en `LiberarReserva`), así que el consumidor no se queda esperando más que eso. Aun así, un lote entero puede sumar mucho: con 50 eventos seguidos y todas las llamadas agotando sus intentos serían unos 745 s, más que los 300 s que Kafka da entre un `poll` y el siguiente. Por eso el consumidor corta el lote al llegar al presupuesto de tiempo (60 s por defecto) y vuelve a leer lo que dejó sin atender; está en la sección 6.
 
 Si el otro módulo no da un resultado (no responde, se acaba el plazo o está saturado), el evento se da por atendido: el consumidor confirma el offset y no lo vuelve a leer. La orden queda en el estado que ya se guardó y la recuperación termina el trabajo. `retomarDetenidas` corre cada 15 s y toma las órdenes que llevan 30 s sin cambios, así que la demora es de 30 a 45 s. Cualquier otra falla sí hace que el evento se lea de nuevo.
 
@@ -90,13 +90,21 @@ Las llamadas a Inventario tienen su propio límite de llamadas simultáneas (bul
 
 ### Backpressure del consumidor
 
-El consumidor limita lo que toma para no acumular trabajo en memoria:
+El consumidor es un solo hilo que atiende los eventos uno tras otro. No hay cola local ni procesamiento en paralelo, así que no acumula trabajo en memoria y el único riesgo es que un lote tarde tanto que Kafka dé al consumidor por caído. Se acota con tres valores, que se pueden cambiar con variables de entorno:
 
-- **Mensajes por lectura:** un máximo por `poll` (hoy son 50).
-- **Procesamiento:** una cantidad acotada de mensajes a la vez. El offset de cada partición se confirma solo hasta donde todos los anteriores ya guardaron su estado.
-- **Cola local llena:** solo en ese caso se pausan **los tres tópicos juntos**, sin dejar de hacer `poll`, y se reanudan cuando la cola baja. Después de un rebalanceo hay que volver a aplicar la pausa.
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `TICKETERA_ORDENES_SAGA_CONSUMIDOR_MAX_POLL_REGISTROS` | `50` | máximo de eventos por `poll` (`max.poll.records`) |
+| `TICKETERA_ORDENES_SAGA_CONSUMIDOR_MAX_POLL_INTERVALO` | `5m` | tiempo máximo entre dos `poll` antes de que Kafka lo dé por caído (`max.poll.interval.ms`) |
+| `TICKETERA_ORDENES_SAGA_CONSUMIDOR_PRESUPUESTO_POLL` | `60s` | tiempo de un lote a partir del cual deja de atender eventos |
 
-Los límites son propuestas que hay que medir.
+Los dos primeros se ponen explícitos en el cliente de Kafka y no se dejan al valor por defecto de la biblioteca. Al arrancar se valida que el máximo sea al menos 1, que las dos duraciones sean positivas y que el presupuesto no pase de la mitad del intervalo; si no, el monolito no arranca.
+
+**El presupuesto.** Antes de cada evento, el consumidor mira cuánto lleva el lote. Si ya llegó al presupuesto, deja de atender: confirma el offset de lo que ya atendió y vuelve a la posición del primer evento sin atender en **todas** las particiones que recibió, no solo en la última, para que el siguiente `poll` los entregue otra vez y no se pierda ninguno. Siempre atiende al menos un evento por lote, así que el consumidor avanza aunque cada evento tarde más que el presupuesto. Un lote cortado no hace la pausa de reintento: sigue leyendo enseguida. La mitad del intervalo sirve de margen, porque el último evento que se empieza antes del corte todavía puede tardar su peor caso (unos 15 s) y el reintento de un evento que falla agrega la pausa.
+
+**Qué se ve.** Las series salen con `name="ordenes-saga"` (ver Métricas, en la sección 14): `ticketera_saga_consumidor_lote_seconds`, la duración de cada lote que tuvo eventos, y `ticketera_saga_consumidor_lotes_recortados_total`, los lotes que se cortaron por el presupuesto. Si los recortados suben seguido, Inventario o Pagos están tardando más de lo previsto.
+
+**Por qué no se usa `pause()` y `resume()`.** Se pensó en pausar los tópicos cuando el trabajo se acumulara. Se descartó porque no hay nada que acumular: el consumidor atiende un evento a la vez y no tiene cola. El presupuesto resuelve lo que sí podía pasar, que es tardar demasiado entre dos `poll`.
 
 **Por qué no se pausa al abrirse el circuito.** Se pensó en pausar `pago-aprobado` y `pago-rechazado` cuando Inventario no responde, y se descartó. El estado ya se guarda antes de llamar, así que el consumidor no falla ni se traba por una caída de Inventario. Además, con solo esos dos tópicos en pausa, `reserva-expirada` podría atenderse primero y un pago hecho a tiempo se trataría como tardío.
 
@@ -277,7 +285,10 @@ Los puertos `CobrosDePagos` y `ReservasDeInventario` tienen un método `disponib
 
 Las series salen por el puerto 8081, en `/actuator/prometheus`. Son las de Resilience4j (estado y tasa de fallas del circuito, llamadas no permitidas, llamadas con reintento, cupos del límite) y un contador propio de las llamadas que rechazó el límite (`ticketera_resiliencia_bulkhead_rechazos_total`). Todas llevan la etiqueta `name` con el valor `pagos` o `inventario`. Con un destino en el mismo proceso no aparece ninguna serie de ese módulo.
 
+El consumidor de la Saga agrega dos series propias, con `name="ordenes-saga"`: `ticketera_saga_consumidor_lote_seconds` (un histograma de la duración de cada lote que tuvo eventos, con buckets de 1, 5, 15, 30, 60, 120 y 300 s) y `ticketera_saga_consumidor_lotes_recortados_total` (un contador de los lotes que se cortaron por el presupuesto, sección 6). Un `poll` vacío no se mide.
+
 ## 15. Por confirmar
 
 - Los plazos, reintentos, umbrales y límites de los dos circuit breakers y bulkheads, con una prueba de carga (los de la sección 14 son los valores por defecto).
-- El máximo de mensajes por lectura, la concurrencia y el tamaño de la cola del consumidor.
+- El presupuesto de 60 s por lote y los 50 eventos por `poll` del consumidor, con una prueba de carga. Las cifras de 15 s por evento y 745 s por lote son cuentas con los plazos por defecto, no mediciones.
+- Si el intervalo de 5 minutos entre `poll` conviene cambiarlo cuando haya valores medidos.
