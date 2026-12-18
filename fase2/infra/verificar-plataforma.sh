@@ -91,11 +91,14 @@ echo
 echo "== Observabilidad"
 kubectl -n observabilidad get pods -o wide
 esperar "Prometheus listo" "$(kubectl -n observabilidad get statefulset -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].status.readyReplicas}')" "1"
-caidos=$(kubectl -n observabilidad exec statefulset/prometheus-monitoreo-kube-prometheus-prometheus -c prometheus -- \
-    wget -qO- 'http://localhost:9090/api/v1/query?query=count(up==0)' 2>/dev/null | grep -o '"value":\[[^]]*\]' || true)
+# La imagen de Prometheus no trae wget ni curl: se consulta por el proxy de Services del API server.
+# La consulta va codificada para URL (%3D%3D es ==).
+prom() { kubectl get --raw \
+    "/api/v1/namespaces/observabilidad/services/monitoreo-kube-prometheus-prometheus:9090/proxy/api/v1/query?query=$1" 2>/dev/null; }
+esperar "Prometheus responde consultas" "$(prom 'vector(1)' | grep -c '"status":"success"')" "1"
+caidos=$(prom 'count(up%3D%3D0)' | grep -o '"value":\[[^]]*\]' || true)
 echo "   objetivos caídos según Prometheus: ${caidos:-ninguno}"
-esperar "Lag de Kafka disponible en Prometheus" "$(kubectl -n observabilidad exec statefulset/prometheus-monitoreo-kube-prometheus-prometheus \
-    -c prometheus -- wget -qO- 'http://localhost:9090/api/v1/query?query=count(kafka_consumergroup_lag)' 2>/dev/null | grep -c '"result":\[{')" "1"
+esperar "Lag de Kafka disponible en Prometheus" "$(prom 'count(kafka_consumergroup_lag)' | grep -c '"result":\[{')" "1"
 
 echo
 if [ "$FALLAS" -eq 0 ]; then echo "RESULTADO: PASA"; exit 0; fi
