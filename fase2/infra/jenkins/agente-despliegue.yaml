@@ -1,0 +1,46 @@
+# Pod de agente para el despliegue (T15, ADR-013). Corre en plataforma, sin privilegios y sin Docker.
+# Usa la ServiceAccount jenkins: Helm toma su token montado y solo puede tocar aplicacion y plataforma.
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: agente-despliegue
+    app.kubernetes.io/part-of: ticketera
+spec:
+  serviceAccountName: jenkins
+  # Mismo usuario en todos los contenedores: comparten la carpeta de trabajo
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: jnlp
+      image: jenkins/inbound-agent:3398.v6017b_7079644-1-jdk25
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: ["ALL"] }
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
+        limits: { memory: 512Mi }
+    - name: helm
+      image: alpine/helm:4.3.3
+      command: ["sleep", "infinity"]
+      env:
+        - { name: HOME, value: /tmp }
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: ["ALL"] }
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { memory: 256Mi }
+    - name: grpcurl
+      image: fullstorydev/grpcurl:v1.9.3-alpine
+      command: ["sleep", "infinity"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: ["ALL"] }
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 64Mi }
