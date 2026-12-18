@@ -31,7 +31,8 @@ Consecuencia que hay que conocer: **durante el drain de un worker, el que queda 
 |---|---|
 | `aplicacion` | `monolito`, `inventario`, `pagos` |
 | `datos` | PostgreSQL y Redis (StatefulSets) |
-| `plataforma` | Strimzi y Kafka, Schema Registry, Keycloak, fachada Envoy, agentes de Jenkins |
+| `plataforma` | Strimzi y Kafka, Schema Registry, Keycloak, fachada Envoy, controller de Jenkins y sus agentes de despliegue |
+| `ci` | Agentes de Jenkins que prueban y construyen imágenes: privilegiado y aislado ([ADR-013](adr/ADR-013-pipeline-de-entrega.md)) |
 | `observabilidad` | Prometheus, Grafana, kube-state-metrics, node-exporter |
 
 Cada namespace lleva la etiqueta `ticketera.io/capa=<nombre>`.
@@ -57,7 +58,7 @@ Además de su Service `ClusterIP`, cada servicio gRPC tiene un Service *headless
 
 | Tema | Acuerdo |
 |---|---|
-| Registro | Propuesta: GitHub Container Registry, `ghcr.io/isaacloarca/<repositorio>`. Lo confirma Operación en T12 |
+| Registro | GitHub Container Registry, `ghcr.io/isaacloarca/<repositorio>` (confirmado en T12, ADR-013). Jenkins publica desde `develop` y `main` con un token de esa cuenta |
 | Repositorios | `ticketera-monolito`, `ticketera-inventario`, `ticketera-pagos` |
 | Tag | SHA corto del commit, 12 caracteres (`git rev-parse --short=12 HEAD`). Nunca `latest` en el clúster |
 | Credencial de descarga | Secret `registro-imagenes` (tipo `kubernetes.io/dockerconfigjson`) en `aplicacion`, creado con `infra/secretos/crear-secretos.sh`. Si el paquete es público no hace falta |
@@ -139,6 +140,8 @@ Se crean con [`infra/secretos/crear-secretos.sh`](../infra/secretos/crear-secret
 | `plataforma` | `keycloak-bd` | `usuario`, `contrasena` | Keycloak |
 | `plataforma` | `keycloak-admin` | `usuario`, `contrasena` | Cuenta administradora inicial de Keycloak |
 | `plataforma` | `keycloak-usuarios-prueba` | `contrasena` | Contraseña de `comprador1`, `organizador1`, `admin1` al importar el realm |
+| `plataforma` | `jenkins-admin` | `jenkins-admin-user`, `jenkins-admin-password` | Cuenta administradora de Jenkins |
+| `plataforma` | `jenkins-credenciales` | `github-usuario`, `github-token`, `registro-usuario`, `registro-token` | Lectura del repositorio y publicación de imágenes desde Jenkins |
 | `observabilidad` | `grafana-admin` | `admin-user`, `admin-password` | Grafana |
 
 ## 8. Variables de entorno compartidas
@@ -204,8 +207,9 @@ Cambiar un destino es `helm upgrade fachada ... --set rutas.<clave>.destino=inve
 
 ## 12. Jenkins
 
-- Los agentes corren como pods en `plataforma` con la ServiceAccount `jenkins` ([`infra/k8s/rbac-jenkins.yaml`](../infra/k8s/rbac-jenkins.yaml)): puede crear pods de agente en `plataforma` y desplegar con Helm en `aplicacion` y la fachada en `plataforma`. No tiene permisos de clúster ni sobre `datos`.
-- La instalación del controlador de Jenkins, la herramienta para construir imágenes dentro de un pod y la credencial del registro son de T12 (Operación).
+- El controller y los agentes de despliegue corren en `plataforma` con la ServiceAccount `jenkins` ([`infra/k8s/rbac-jenkins.yaml`](../infra/k8s/rbac-jenkins.yaml)): puede crear pods de agente en `plataforma` y desplegar con Helm en `aplicacion` y la fachada en `plataforma`. No tiene permisos de clúster ni sobre `datos`.
+- Las pruebas y las imágenes corren en otros pods, en el namespace `ci` ([`infra/jenkins/ci.yaml`](../infra/jenkins/ci.yaml)). Es privilegiado porque usan Docker dentro del pod (Testcontainers y BuildKit), pero no tienen permisos de Kubernetes ni salida hacia el clúster ([ADR-013](adr/ADR-013-pipeline-de-entrega.md)).
+- El controller se instala con [`infra/jenkins/instalar.sh`](../infra/jenkins/README.md), configurado como código; los Secrets `jenkins-admin` y `jenkins-credenciales` salen de las variables `JENKINS_*` de `secretos.env`.
 
 ## 13. Numeración de ADR (propuesta)
 
@@ -218,7 +222,7 @@ En `develop` ya están 007–009 y 014 (Aplicación; la resiliencia quedó en 01
 | Id | Pendiente | De quién |
 |---|---|---|
 | P-1 | Crear las 3 VMs y compartir acceso (cuenta, región, IPs) | Equipo; Plataforma instala |
-| P-2 | Confirmar registro de imágenes y si es público | Operación (T12) |
+| P-2 | **Resuelto (T12).** `ghcr.io/isaacloarca`; si los paquetes quedan privados, el clúster usa el Secret `registro-imagenes` | Operación (T12) |
 | P-3 | **Resuelto (PR #23).** Monolito e Inventario exponen `/actuator/prometheus` en 8081; los charts tienen `metricas.habilitadas: true` | Aplicación (T06) |
 | P-4 | **Resuelto (PR #23 y #26).** Con destino `grpc`, el monolito ya no migra ni usa el esquema `inventario` ni el de `pagos` (`ModulosDePersistencia.de`), así que `corte.sh revocar` ya se puede correr después de cambiar el destino | Aplicación (T03, T04) y Operación (T11) |
 | P-5 | **Resuelto (PR #20 y #26).** El monolito llama a Inventario y a Pagos con `round_robin` sobre sus Services headless; las direcciones están en el chart del monolito | Aplicación (T04, T05) |
