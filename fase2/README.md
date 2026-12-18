@@ -1,11 +1,25 @@
-# Plataforma Ticketera: fase 1
+# Plataforma Ticketera: fase 2
 
-Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hexagonal. La infraestructura que necesita (PostgreSQL, Kafka, Schema Registry, Redis y Keycloak) se levanta con Docker Compose, y el monolito también corre ahí. Para desarrollar se puede ejecutar fuera, desde tu máquina.
+En la Fase 2, Inventario (Java) y Pagos (Go) salieron del monolito como servicios con base propia, detrás de una fachada Envoy que enruta por método (Strangler Fig). Todo corre en un clúster kubeadm de tres nodos en GCP, con Helm, Jenkins, Prometheus y Grafana.
+
+| Para | Ver |
+|---|---|
+| Entender qué se hizo y con qué evidencia | [Documento técnico](docs/README.md) |
+| Crear el clúster e instalar la plataforma | [infra/README.md](infra/README.md) y [infra/kubeadm/README.md](infra/kubeadm/README.md) |
+| Instalar los servicios y hacer los cortes de datos | [Corte de Inventario](infra/datos/postgres/corte/README.md) y [corte de Pagos](servicios/pagos/corte/README.md) |
+| Diagnosticar fallas en el clúster | [Runbook](docs/runbook/README.md) |
+| Nombres, puertos, Secrets y métricas compartidos | [Acuerdos de infraestructura](docs/acuerdos-infra.md) |
+
+El resto de este README describe el entorno de desarrollo heredado de la Fase 1: un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hexagonal. La infraestructura que necesita (PostgreSQL, Kafka, Schema Registry, Redis y Keycloak) se levanta con Docker Compose, y el monolito también corre ahí. Para desarrollar se puede ejecutar fuera, desde tu máquina.
 
 ## Qué hay en esta carpeta
 
 | Ruta | Para qué sirve |
 |---|---|
+| `servicios/inventario/`, `servicios/pagos/` | Servicios extraídos en la Fase 2: código, Dockerfile y scripts de su corte de datos |
+| `charts/` | Charts de Helm del monolito, los servicios y la fachada, con la librería común `ticketera-lib` |
+| `infra/` (Fase 2) | Clúster kubeadm, datos, Kafka, Keycloak, observabilidad y Jenkins (ver [infra/README.md](infra/README.md)) |
+| `Jenkinsfile` | Pipeline de entrega: pruebas, imagen por commit y despliegue con Helm |
 | `docker-compose.yml` | Infraestructura y monolito, con el nombre de proyecto `ticketera_fase1` |
 | `.env.example` | Plantilla de variables de entorno |
 | `infra/postgres/init/` | Scripts que crean los esquemas y la base de Keycloak |
@@ -18,7 +32,7 @@ Un solo ejecutable (el monolito) que reúne varios módulos con arquitectura hex
 | `nucleo-plataforma/` | Módulo de Catálogo |
 | `nucleo-operacion/` | Módulo de Notificaciones: boletos con código QR |
 | `nucleo-aplicacion/` | Módulos de Inventario, Órdenes y Pagos (ver su `README.md`) |
-| `pruebas/` | Prueba de 200 solicitudes simultáneas y flujo de compra con grpcurl |
+| `pruebas/` | Prueba de 200 solicitudes simultáneas, flujo de compra con grpcurl y, en la Fase 2, la venta flash (`venta-flash/`), el drain de un worker (`drain/`) y las pruebas de la plataforma (`plataforma/`) |
 | `docs/` | [Documento técnico](docs/README.md), diagramas, ADR y evidencia |
 | `proto/` | Contratos gRPC compartidos (ver `proto/README.md`) |
 
