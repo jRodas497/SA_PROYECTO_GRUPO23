@@ -1,0 +1,13 @@
+# Dashboards de Grafana (T14). El sidecar de Grafana carga todo ConfigMap con la etiqueta grafana_dashboard: "1".
+# Aplicar: kubectl apply -k infra/observabilidad/dashboards
+namespace: observabilidad
+configMapGenerator:
+  - name: ticketera-dashboards
+    files:
+      - negocio.json
+      - tecnico.json
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: ticketera

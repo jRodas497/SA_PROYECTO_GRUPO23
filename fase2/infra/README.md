@@ -11,7 +11,7 @@
 | `datos/` | 2 | PostgreSQL y Redis (StatefulSets), bases y roles por servicio, corte y rollback de permisos (`postgres/corte/corte.sh`), consola y procedimiento del corte de Inventario (`postgres/corte/README.md`) | T19 |
 | `strimzi/` | 2 | Operador Strimzi 1.4.0, Kafka KRaft (KafkaNodePool), KafkaTopic de la Fase 1 | T20 |
 | `plataforma/` | 2 | Schema Registry, registro de esquemas Avro, Keycloak con el realm de la Fase 1 | T21 |
-| `observabilidad/` | 2 | Prometheus, Grafana, kube-state-metrics, node-exporter, PodMonitor de Kafka | T23 |
+| `observabilidad/` | 2 | Prometheus, Grafana, kube-state-metrics, node-exporter, PodMonitor de Kafka y dashboards de negocio y técnico (`dashboards/`) | T23, T14 |
 | `instalar.sh` | 2 | Instala todo lo anterior en orden (idempotente) | — |
 | `verificar-plataforma.sh` | 2 | Verifica lo instalado y guarda la evidencia | — |
 
