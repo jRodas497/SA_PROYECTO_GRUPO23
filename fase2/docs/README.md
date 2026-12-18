@@ -104,6 +104,8 @@ Ejemplo real de la prueba de concurrencia: la llamada ganadora y la publicación
 | [009](adr/ADR-009-base-de-datos-por-servicio-y-migracion.md) | Una base de datos por servicio y migración de los datos | Aplicación | Propuesto |
 | [010](adr/ADR-010-topologia-del-cluster-y-servicios-con-estado.md) | Topología del clúster y ubicación de los servicios con estado | Plataforma | Propuesto |
 | [011](adr/ADR-011-fachada-envoy-por-metodo.md) | Fachada Strangler Fig con Envoy y ruteo por método | Plataforma | Propuesto |
+| [012](adr/ADR-012-objetivo-p95-reservar-asiento.md) | Objetivo de p95 de `ReservarAsiento` en la venta flash | Operación | Propuesto |
+| [013](adr/ADR-013-pipeline-de-entrega.md) | Pipeline de entrega con Jenkins en el clúster | Operación | Propuesto |
 | [014](adr/ADR-014-plazos-reintentos-y-circuit-breaker.md) | Plazos, reintentos y circuit breaker, con backpressure | Aplicación | Propuesto |
 
 ## 9. Pruebas y evidencia
