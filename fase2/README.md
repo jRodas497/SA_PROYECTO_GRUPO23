@@ -569,6 +569,7 @@ Con `docker compose up -d` (monolito en `127.0.0.1:19090`) y el `.env` presente.
 ./pruebas/flujo/flujo_compra.py          # flujo de compra; los servicios que no existan salen como BLOQUEADO
 ./pruebas/concurrencia/ejecutar.sh       # 200 solicitudes por el mismo asiento; guarda la evidencia en docs/evidencias/
 ./pruebas/concurrencia/completar_compra.py <carpeta>   # compra la reserva ganadora y verifica un solo boleto
+./pruebas/venta-flash/ejecutar.sh        # 500 usuarios por 1,000 asientos durante 2 minutos, con auditoría y reporte (ver su README)
 ```
 
 ## Migraciones de base de datos

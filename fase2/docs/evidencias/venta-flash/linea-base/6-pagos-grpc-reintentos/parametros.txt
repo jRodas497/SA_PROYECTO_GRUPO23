@@ -1,0 +1,11 @@
+corrida: flash-20261218T020305Z
+entorno: compose
+commit: 541992ea99fc con cambios sin commit
+carga: 500 usuarios virtuales, subida de 30 s, venta abierta 120 s
+mezcla: pausa media 0.5 s, 0.1 de las acciones miran el mapa, 0.3 de las reservas van al palco, CrearOrden se intenta hasta 6 veces
+compradores: 50 identidades de Keycloak, cada una con su token
+evento: c8604ae5-5abf-477c-8c01-eff1c313c584, 1000 asientos
+objetivo: p95 de ReservarAsiento menor que 250 ms en las respuestas válidas y que 1000 ms en las logradas (ADR-012)
+herramienta: grafana/k6:2.4.0
+origen de la carga: la misma máquina que el entorno
+conexión TCP desde el origen: 0.1 ms

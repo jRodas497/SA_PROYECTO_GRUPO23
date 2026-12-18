@@ -1,0 +1,162 @@
+{
+  "corrida": "flash-20261217T033211Z",
+  "vus": 500,
+  "sostenido_s": 120,
+  "apertura": 1797478364.863,
+  "objetivo_p95_ms": 250,
+  "objetivo_p95_logradas_ms": 1000,
+  "metricas": {
+    "grpc_req_duration": {
+      "p(95)": 5.775401999999998,
+      "p(99)": 133.2245282800008,
+      "max": 369.330416,
+      "count": 61407,
+      "min": 0.550879,
+      "avg": 4.34998017240707,
+      "med": 1.407675,
+      "p(90)": 4.8586624
+    },
+    "crear_orden_ms": {
+      "p(90)": 224,
+      "p(95)": 258,
+      "p(99)": 313.01,
+      "max": 369,
+      "count": 1000,
+      "min": 3,
+      "avg": 68.247,
+      "med": 5
+    },
+    "respuestas_invalidas": {
+      "count": 0,
+      "rate": 0,
+      "umbrales": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "iterations": {
+      "count": 56141,
+      "rate": 349.0433964834853
+    },
+    "reservar_lograda_ms": {
+      "med": 4,
+      "p(90)": 188.10000000000002,
+      "p(95)": 232,
+      "p(99)": 251.01,
+      "max": 305,
+      "count": 1000,
+      "min": 2,
+      "avg": 51.751,
+      "umbrales": {
+        "p(95)<1000": {
+          "ok": true
+        }
+      }
+    },
+    "mapa_ms": {
+      "min": 7,
+      "avg": 10.778723404255318,
+      "med": 9,
+      "p(90)": 11,
+      "p(95)": 13,
+      "p(99)": 27,
+      "max": 335,
+      "count": 5875
+    },
+    "data_received": {
+      "rate": 3251800.2669923417,
+      "count": 523027568
+    },
+    "reservar_sin_respuesta_valida": {
+      "rate": 0,
+      "passes": 0,
+      "fails": 47776,
+      "umbrales": {
+        "rate<=0.01": {
+          "ok": true
+        }
+      }
+    },
+    "compra_completa_ms": {
+      "avg": 6832.802,
+      "med": 7807,
+      "p(90)": 9348.300000000001,
+      "p(95)": 9645.199999999997,
+      "p(99)": 10049,
+      "max": 10498,
+      "count": 1000,
+      "min": 807
+    },
+    "reservar_ms": {
+      "count": 47776,
+      "min": 0,
+      "avg": 3.2557560281312794,
+      "med": 2,
+      "p(90)": 2,
+      "p(95)": 3,
+      "p(99)": 13,
+      "max": 317,
+      "umbrales": {
+        "p(95)<250": {
+          "ok": true
+        }
+      }
+    },
+    "vus_max": {
+      "value": 500,
+      "min": 500,
+      "max": 500
+    },
+    "vus": {
+      "max": 500,
+      "value": 34,
+      "min": 14
+    },
+    "reservas_logradas": {
+      "rate": 6.21726361275156,
+      "count": 1000
+    },
+    "reservar_ocupado_ms": {
+      "p(99)": 7,
+      "max": 317,
+      "count": 46776,
+      "min": 0,
+      "avg": 2.219001197195143,
+      "med": 2,
+      "p(90)": 2,
+      "p(95)": 3
+    },
+    "usuarios_en_venta": {
+      "count": 500,
+      "rate": 3.10863180637578,
+      "umbrales": {
+        "count==500": {
+          "ok": true
+        }
+      }
+    },
+    "iteration_duration": {
+      "min": 95.986242,
+      "avg": 1250.9018055294111,
+      "med": 1000.972442,
+      "p(90)": 1425.161331,
+      "p(95)": 1479.197673,
+      "p(99)": 9819.771873799999,
+      "max": 29950.909966,
+      "count": 56141
+    },
+    "asientos_ocupados": {
+      "count": 46776,
+      "rate": 290.8187227500669
+    },
+    "data_sent": {
+      "count": 12978597,
+      "rate": 80691.35887266655
+    },
+    "compras_completadas": {
+      "rate": 6.21726361275156,
+      "count": 1000
+    }
+  }
+}
