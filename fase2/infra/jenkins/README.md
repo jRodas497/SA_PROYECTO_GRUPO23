@@ -1,6 +1,6 @@
 # Jenkins
 
-Integración continua de la fase 2: por cada commit corre las pruebas, revisa los charts y construye las imágenes; en `develop` y `main` además las publica con el SHA corto del commit. Las decisiones están en el [ADR-013](../../docs/adr/ADR-013-pipeline-de-entrega.md) y las etapas, en el [`Jenkinsfile`](../../Jenkinsfile).
+Entrega continua de la fase 2: por cada commit corre las pruebas, revisa los charts y construye las imágenes; en `develop` y `main` además las publica con el SHA corto del commit, y en `develop` las despliega. Las decisiones están en el [ADR-013](../../docs/adr/ADR-013-pipeline-de-entrega.md) y las etapas, en el [`Jenkinsfile`](../../Jenkinsfile).
 
 | Archivo | Qué hace |
 |---|---|
@@ -10,6 +10,9 @@ Integración continua de la fase 2: por cada commit corre las pruebas, revisa lo
 | `agente-ci.yaml` | el pod de cada build: `jnlp`, `java`, `go`, `helm` y `dind` |
 | `revisar-charts.sh` | `helm lint --strict` y `helm template` de los cuatro charts |
 | `construir-imagenes.sh` | construye las tres imágenes y, en `develop` y `main`, las publica |
+| `agente-despliegue.yaml` | el pod del despliegue, en `plataforma`: `jnlp`, `helm` y `grpcurl` |
+| `desplegar.sh` | `subir` actualiza los cuatro releases con la etiqueta; `volver` los devuelve a su revisión anterior |
+| `humo.sh` | comprueba por la fachada la salud del monolito y que Catálogo, Inventario y Órdenes respondan |
 
 ## Instalación
 
@@ -25,6 +28,15 @@ El trabajo `ticketera` ya existe: revisa el repositorio cada 5 minutos y corre c
 
 Si los paquetes de GHCR quedan privados, el clúster necesita el Secret `registro-imagenes` para descargarlos (`REGISTRO_USUARIO` y `REGISTRO_TOKEN` en `crear-secretos.sh`). También se pueden hacer públicos desde GitHub.
 
+## Despliegue
+
+Cada build de `develop` despliega, hace la prueba de humo y, si algo falla, vuelve atrás solo. Antes del primero:
+
+1. Instalar los cuatro releases a mano (`desplegar.sh` no los crea).
+2. Aplicar los permisos: `kubectl apply -f infra/k8s/rbac-jenkins.yaml`. Sin `batch/jobs`, Inventario falla en su hook `migrar`.
+
+Durante un corte de datos o la venta flash oficial, deshabilitar el trabajo en Jenkins: un despliegue reinicia los pods.
+
 ## Problemas típicos
 
 | Síntoma | Causa probable | Qué revisar |
@@ -36,4 +48,7 @@ Si los paquetes de GHCR quedan privados, el clúster necesita el Secret `registr
 | Descargas que se quedan colgadas dentro de `dind` | MTU mayor que la de la red de pods | `agente-ci.yaml` usa 1400; comparar con `ip link` en un pod de la aplicación |
 | `toomanyrequests` de Docker Hub | Límite de descargas anónimas por IP | La caché evita repetir descargas; si se borró, esperar o iniciar sesión en Docker Hub dentro de `dind` |
 | `denied` o `unauthorized` al publicar | El token no es de la cuenta dueña del registro o no tiene `write:packages` | Rotar `JENKINS_REGISTRO_*` y `instalar.sh --rotar` |
+| `<release> no está instalado` | Falta la primera instalación | `helm list -A` |
+| `jobs.batch is forbidden` | RBAC sin actualizar | Volver a aplicar `rbac-jenkins.yaml` |
+| `another operation (install/upgrade/rollback) is in progress` | Un build se cortó a medias | `helm -n <ns> history <release>` y `helm rollback` a la última revisión `deployed` |
 | El escaneo no encuentra ramas | Token de GitHub sin acceso al repositorio | *Scan Multibranch Pipeline Log* del trabajo |
