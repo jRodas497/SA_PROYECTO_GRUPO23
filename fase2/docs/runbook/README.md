@@ -2,7 +2,7 @@
 
 Pasos para diagnosticar y corregir las fallas que el enunciado anuncia para la calificación (§7). Cada falla sigue el mismo orden: **síntoma → diagnóstico → corrección → validación**. Los nombres, puertos y Secrets son los de [`docs/acuerdos-infra.md`](../acuerdos-infra.md).
 
-- **Estado:** Plataforma (T24) escribió la parte de infraestructura. Las secciones marcadas **[Aplicación]** u **[Operación]** las completan Integrante 1 (Saga, circuit breaker) e Integrante 2 (Pagos, pipeline) con el comportamiento real de su código.
+- **Estado:** Plataforma (T24) escribió la parte de infraestructura. Operación completó Pagos (§1) y el pipeline (§6). Las secciones marcadas **[Aplicación]** las completa Integrante 1 (Saga, circuit breaker) con el comportamiento real de su código.
 - Ninguna corrección borra datos, tópicos ni PVC. Si un paso pide borrar algo con estado, está mal: parar y revisar.
 
 ## 0. Primeros 60 segundos (cualquier falla)
@@ -43,7 +43,13 @@ kubectl -n aplicacion get endpointslices -l kubernetes.io/service-name=pagos-pod
 
 **Corrección.** Normalmente ninguna. Si los pods nuevos no pasan a `Ready`: ver la falla 3 (Secret) o la 4 (probe).
 
-**Validación.** `kubectl -n aplicacion get deploy pagos` con 2/2; en Grafana la tasa de `CobrarOrden` exitosas vuelve y las órdenes `PENDIENTE_PAGO` bajan. **[Operación]** consulta SQL de pagos duplicados por orden = 0.
+**Validación.** `kubectl -n aplicacion get deploy pagos` con 2/2; en Grafana la tasa de `CobrarOrden` exitosas vuelve y las órdenes `PENDIENTE_PAGO` bajan. Órdenes con más de un pago, tiene que dar 0:
+
+```bash
+kubectl -n datos exec -i postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d pagos -At' <<'SQL'
+SELECT count(*) FROM (SELECT orden_id FROM pagos.pagos GROUP BY orden_id HAVING count(*) > 1) AS repetidas;
+SQL
+```
 
 ## 2. Nodo drenado
 
@@ -167,7 +173,7 @@ Con `maxUnavailable: 0`, mientras el pod nuevo no está listo los viejos siguen 
 helm -n aplicacion rollback <release> 0 --wait --timeout 5m    # 0 = revisión anterior
 ```
 
-**[Operación]** el pipeline de Jenkins (T12) hace este rollback automático si `helm upgrade --wait` falla; aquí va la referencia a esa etapa.
+Si la versión la desplegó Jenkins, no hay que hacer nada: la etapa **Despliegue** del [`Jenkinsfile`](../../Jenkinsfile) corre [`desplegar.sh volver`](../../infra/jenkins/desplegar.sh) cuando un release no queda listo en 10 minutos o falla la prueba de humo, y devuelve los cuatro releases a la revisión que tenían. El registro del build dice cuál falló.
 
 **Validación.** `helm -n aplicacion history <release>` muestra la revisión nueva como `rollback to N`; `rollout status` completo; errores de vuelta a la línea base en Grafana.
 
