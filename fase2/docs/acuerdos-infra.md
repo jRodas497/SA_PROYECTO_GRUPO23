@@ -223,7 +223,7 @@ En `develop` ya están 007–009 y 014 (Aplicación; la resiliencia quedó en 01
 | P-4 | **Resuelto (PR #23 y #26).** Con destino `grpc`, el monolito ya no migra ni usa el esquema `inventario` ni el de `pagos` (`ModulosDePersistencia.de`), así que `corte.sh revocar` ya se puede correr después de cambiar el destino | Aplicación (T03, T04) y Operación (T11) |
 | P-5 | **Resuelto (PR #20 y #26).** El monolito llama a Inventario y a Pagos con `round_robin` sobre sus Services headless; las direcciones están en el chart del monolito | Aplicación (T04, T05) |
 | P-6 | Instancia PostgreSQL compartida con bases separadas (INC-04) | Tutor |
-| P-7 | El realm no tiene un cliente para pedir tokens sin navegador; la prueba de 500 VUs (T13) necesitará uno, o reutilizar `token_usuario.py` antes de la corrida | Operación (T13) con Plataforma |
+| P-7 | Resuelto sin cambiar el realm: `pruebas/venta-flash/identidades.py` crea 50 compradores con la API de administración y pide sus tokens por PKCE justo antes de la carga. En el clúster usa los Secrets `keycloak-admin` y `keycloak-usuarios-prueba` | Operación (T13) |
 | P-8 | **Resuelto (PR #23).** `servicios/inventario/Dockerfile`: `ENTRYPOINT java -jar` sin argumentos fijos, usuario 65532 y `EXPOSE 9090 9091 8081` | Aplicación |
 | P-9 | Resuelto: Pagos tiene servidor gRPC, salud, métricas, relay a Kafka y Dockerfile, y su chart se instaló en un clúster local. Falta publicar la imagen (P-2) | Operación (T12) |
 | P-10 | **Resuelto (PR #30).** Gauge `ticketera_asientos_disponibles{evento_id}` en el servicio de Inventario (sección 10); el monolito no lo publica | Aplicación (T06) con Operación (T14) |
