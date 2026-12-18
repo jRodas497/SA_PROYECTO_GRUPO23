@@ -1,0 +1,162 @@
+{
+  "corrida": "flash-20261217T033507Z",
+  "vus": 500,
+  "sostenido_s": 120,
+  "apertura": 1797478540.948,
+  "objetivo_p95_ms": 250,
+  "objetivo_p95_logradas_ms": 1000,
+  "metricas": {
+    "vus": {
+      "max": 500,
+      "value": 38,
+      "min": 14
+    },
+    "iteration_duration": {
+      "min": 64.1155,
+      "avg": 663.2286382020715,
+      "med": 514.568698,
+      "p(90)": 721.9516525,
+      "p(95)": 747.65738325,
+      "p(99)": 7833.755444150001,
+      "max": 29940.004189,
+      "count": 105896
+    },
+    "vus_max": {
+      "min": 500,
+      "max": 500,
+      "value": 500
+    },
+    "compra_completa_ms": {
+      "count": 1000,
+      "min": 1071,
+      "avg": 8269.63,
+      "med": 8977,
+      "p(90)": 11103.2,
+      "p(95)": 11462.35,
+      "p(99)": 11924.03,
+      "max": 12346
+    },
+    "reservar_lograda_ms": {
+      "avg": 48.295,
+      "med": 4,
+      "p(90)": 167,
+      "p(95)": 181,
+      "p(99)": 230.03999999999996,
+      "max": 246,
+      "count": 1000,
+      "min": 2,
+      "umbrales": {
+        "p(95)<1000": {
+          "ok": true
+        }
+      }
+    },
+    "respuestas_invalidas": {
+      "count": 0,
+      "rate": 0,
+      "umbrales": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "reservar_ocupado_ms": {
+      "count": 91494,
+      "min": 0,
+      "avg": 2.0484294052068988,
+      "med": 2,
+      "p(90)": 2,
+      "p(95)": 3,
+      "p(99)": 10,
+      "max": 249
+    },
+    "crear_orden_ms": {
+      "p(95)": 244,
+      "p(99)": 288.04999999999995,
+      "max": 365,
+      "count": 1000,
+      "min": 3,
+      "avg": 66.059,
+      "med": 5,
+      "p(90)": 224
+    },
+    "asientos_ocupados": {
+      "count": 91494,
+      "rate": 569.2011414964269
+    },
+    "reservar_ms": {
+      "avg": 2.5484247626873096,
+      "med": 2,
+      "p(90)": 3,
+      "p(95)": 4,
+      "p(99)": 12,
+      "max": 249,
+      "count": 92494,
+      "min": 0,
+      "umbrales": {
+        "p(95)<250": {
+          "ok": true
+        }
+      }
+    },
+    "data_sent": {
+      "rate": 149385.9169839351,
+      "count": 24012452
+    },
+    "usuarios_en_venta": {
+      "rate": 3.110592724640014,
+      "count": 500,
+      "umbrales": {
+        "count==500": {
+          "ok": true
+        }
+      }
+    },
+    "reservar_sin_respuesta_valida": {
+      "rate": 0,
+      "passes": 0,
+      "fails": 92494,
+      "umbrales": {
+        "rate<=0.01": {
+          "ok": true
+        }
+      }
+    },
+    "iterations": {
+      "count": 105896,
+      "rate": 658.7986543369578
+    },
+    "compras_completadas": {
+      "count": 1000,
+      "rate": 6.221185449280028
+    },
+    "reservas_logradas": {
+      "count": 1000,
+      "rate": 6.221185449280028
+    },
+    "grpc_req_duration": {
+      "max": 364.278449,
+      "count": 112444,
+      "min": 0.530741,
+      "avg": 3.3246937671640544,
+      "med": 1.401243,
+      "p(90)": 5.048844999999999,
+      "p(95)": 6.2278963499999955,
+      "p(99)": 15.855296989999855
+    },
+    "mapa_ms": {
+      "p(90)": 12,
+      "p(95)": 16,
+      "p(99)": 31,
+      "max": 280,
+      "count": 10783,
+      "min": 7,
+      "avg": 10.655197996846889,
+      "med": 9
+    },
+    "data_received": {
+      "count": 959604948,
+      "rate": 5969880.339554718
+    }
+  }
+}

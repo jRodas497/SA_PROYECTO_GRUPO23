@@ -1,0 +1,14 @@
+capacidad: 1000
+vendidos: 1000
+reservados: 0
+disponibles: 0
+reservas_creadas: 1000
+compradores_distintos: 50
+asientos_con_dos_duenos: 0
+ordenes_completadas: 1000
+ordenes_en_curso: 0
+boletos: 1000
+cobros_aprobados: 1000
+auditoria_inventario: 0
+auditoria_ordenes: 0
+diferencias_inventario_ordenes: 0
