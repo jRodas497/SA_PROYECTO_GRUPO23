@@ -1,4 +1,4 @@
-# Diagramas de la Fase 2 (Plataforma)
+# Diagramas de la Fase 2
 
 Fuentes editables en draw.io (`.drawio`) y su exportación en PNG, igual que los diagramas de la Fase 1 en [../](../). Se abren con draw.io de escritorio, con la extensión de VS Code o en app.diagrams.net.
 
@@ -15,7 +15,7 @@ docker run --rm -e HOME=/tmp -v "$PWD":/data rlespinasse/drawio-desktop-headless
 | Despliegue en Kubernetes: nodos, namespaces y réplicas | [despliegue-kubernetes.drawio](despliegue-kubernetes.drawio) | [despliegue-kubernetes.png](despliegue-kubernetes.png) | Plataforma (T24) |
 | Strangler Fig antes y después de la extracción | [strangler-fig.drawio](strangler-fig.drawio) | [strangler-fig.png](strangler-fig.png) | Aplicación |
 | Secuencia de la Saga con pago fallido y timeout | [secuencia-saga-fallos.drawio](secuencia-saga-fallos.drawio) | [secuencia-saga-fallos.png](secuencia-saga-fallos.png) | Aplicación |
-| Pipeline de Jenkins | pendiente | | Operación (T16) |
+| Pipeline de Jenkins | [pipeline-jenkins.drawio](pipeline-jenkins.drawio) | [pipeline-jenkins.png](pipeline-jenkins.png) | Operación (T16) |
 
 ## Contenedores (C4 nivel 2)
 
@@ -57,3 +57,13 @@ Primero se muestra lo común (reservar el asiento y crear la orden) y después d
 - **Fuera del diagrama:** la compensación del dinero (`COMPENSANDO` y `COMPENSADA`), que se explica en el [contrato de la Saga](../../contratos/saga.md).
 
 ![Secuencia de la Saga con pago fallido y timeout](secuencia-saga-fallos.png)
+
+## Pipeline de Jenkins
+
+Muestra las etapas del [`Jenkinsfile`](../../../Jenkinsfile) y el pod donde corre cada una ([ADR-013](../../adr/ADR-013-pipeline-de-entrega.md)).
+
+- **Todas las ramas:** pruebas en paralelo y construcción de las imágenes.
+- **`develop` y `main`:** además publican las imágenes con el SHA del commit.
+- **Solo `develop`:** despliega con Helm, prueba por la fachada y, si algo falla, vuelve a la revisión anterior.
+
+![Pipeline de Jenkins](pipeline-jenkins.png)
