@@ -181,7 +181,7 @@ Se adopta la convención del contrato de Pagos §11, aquí obligatoria para los 
 | Unidades | Segundos y bytes, en el nombre (`_seconds`, `_bytes`); contadores con `_total` |
 | Etiquetas permitidas | `servicio`, `resultado`, `topico`, `evento_id` y las RED de arriba. **Prohibidas:** `orden_id`, `reserva_id`, `asiento_id`, `pago_id`, comprador o cualquier id por petición |
 | Negocio, fuente única | `ticketera_asientos_vendidos_total` (contador; lo incrementa **solo** quien confirma el asiento: el módulo de Inventario del monolito antes del corte y el servicio después) y `ticketera_asientos_disponibles{evento_id}` (gauge, se agrega con `max`). Ventas por minuto = `sum(rate(ticketera_asientos_vendidos_total[1m])) * 60`. **Estado:** el contador existe en el monolito y en Inventario (PR #23); con `grpc`, el monolito deja de publicarlo. Los gauges `ticketera_asientos_disponibles{evento_id}` y `ticketera_asientos_reservados{evento_id}` los publica **solo el servicio de Inventario** (PR #30), leídos de la base cada 5 s (`TICKETERA_INVENTARIO_METRICAS_ASIENTOS_VIGENCIA`). Antes del corte de Inventario no hay serie de disponibles: un panel de disponibilidad solo tiene datos después del corte |
-| Lag de Kafka | `kafka_consumergroup_lag{consumergroup, topic, partition}` lo publica Strimzi (Extra Metrics); los servicios no lo calculan |
+| Lag de Kafka | `kafka_consumergroup_lag{consumergroup, topic, partition}` lo publica Strimzi (Extra Metrics, pod `ticketera-extra-metrics`, puerto `tcp-prometheus` 9404); los servicios no lo calculan. Vale **`-1`** en las particiones donde el grupo todavía no confirmó ningún offset: al sumar, usar `sum by (consumergroup, topic) (clamp_min(kafka_consumergroup_lag, 0))`, como el dashboard técnico, para que esos `-1` no resten ni escondan un lag real |
 | Réplicas | `kube_deployment_status_replicas_available` y `kube_horizontalpodautoscaler_status_current_replicas` (kube-state-metrics) |
 | Fachada | `envoy_cluster_upstream_rq_total`, `envoy_cluster_upstream_rq_time_bucket` y `envoy_cluster_upstream_rq_pending_overflow` (rechazos por backpressure) |
 
@@ -221,7 +221,7 @@ En `develop` ya están 007–009 y 014 (Aplicación; la resiliencia quedó en 01
 
 | Id | Pendiente | De quién |
 |---|---|---|
-| P-1 | Crear las 3 VMs y compartir acceso (cuenta, región, IPs) | Equipo; Plataforma instala |
+| P-1 | **Resuelto (2026-12-18).** Proyecto de GCP en `us-central1-a`: `t23-control` (e2-standard-4, IP externa fija) y `t23-worker-1` y `t23-worker-2` (e2-standard-2), con Ubuntu 24.04 y la regla de firewall `t23-k8s-externo` limitada a las IP del equipo. El equipo entra con IAM de mínimo privilegio y OS Login. Clúster y plataforma verificados en PASA (`docs/evidencias/plataforma/`, PR #36), con los cortes de Inventario y Pagos hechos | Equipo; Plataforma instala |
 | P-2 | **Resuelto (T12).** `ghcr.io/isaacloarca`; si los paquetes quedan privados, el clúster usa el Secret `registro-imagenes` | Operación (T12) |
 | P-3 | **Resuelto (PR #23).** Monolito e Inventario exponen `/actuator/prometheus` en 8081; los charts tienen `metricas.habilitadas: true` | Aplicación (T06) |
 | P-4 | **Resuelto (PR #23 y #26).** Con destino `grpc`, el monolito ya no migra ni usa el esquema `inventario` ni el de `pagos` (`ModulosDePersistencia.de`), así que `corte.sh revocar` ya se puede correr después de cambiar el destino | Aplicación (T03, T04) y Operación (T11) |
