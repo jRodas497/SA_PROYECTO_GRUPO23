@@ -142,7 +142,13 @@ kubectl -n plataforma exec $B -c kafka -- bin/kafka-topics.sh --bootstrap-server
 kubectl -n plataforma exec $B -c kafka -- bin/kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
 ```
 
-En Grafana: `kafka_consumergroup_lag` por grupo y tópico; `ticketera_outbox_pendientes` sube si no se puede publicar.
+En Grafana: `kafka_consumergroup_lag` por grupo y tópico; `ticketera_outbox_pendientes` sube si no se puede publicar. Un `-1` en una partición no es una falla: el grupo todavía no confirmó ningún offset ahí. El panel del dashboard técnico lo lleva a 0 con `clamp_min`.
+
+Sin Grafana, el mismo dato por el proxy del API server (la imagen de Prometheus no trae `wget` ni `curl`):
+
+```bash
+kubectl get --raw "/api/v1/namespaces/observabilidad/services/monitoreo-kube-prometheus-prometheus:9090/proxy/api/v1/query?query=sum%20by%20(consumergroup,topic)%20(clamp_min(kafka_consumergroup_lag,0))"; echo
+```
 
 **Qué debe pasar.** Con un broker caído quedan dos réplicas en ISR y dos votantes de KRaft de tres: se sigue produciendo y consumiendo; los líderes se reasignan solos. Strimzi recrea el pod; vuelve al mismo nodo (su volumen es local) y se pone al día.
 
