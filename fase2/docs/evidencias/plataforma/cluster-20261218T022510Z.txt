@@ -1,0 +1,65 @@
+Verificación del clúster cluster-20261218T022510Z (2026-12-18T02:25:10Z)
+
+== Nodos
+NAME                                                  STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION           CONTAINER-RUNTIME    DATOS
+t23-control.us-central1-a.c.ticketera-g23.internal    Ready    control-plane   36m   v1.36.8   10.128.0.2    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-gcp (amd64)   containerd://2.2.1   si
+t23-worker-1.us-central1-a.c.ticketera-g23.internal   Ready    worker          29m   v1.36.8   10.128.0.4    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-gcp (amd64)   containerd://2.2.1   
+t23-worker-2.us-central1-a.c.ticketera-g23.internal   Ready    worker          23m   v1.36.8   10.128.0.3    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-gcp (amd64)   containerd://2.2.1   
+PASA  Todos los nodos Ready: 3
+PASA  Un nodo de control: 1
+PASA  Al menos dos workers: si
+PASA  Un nodo de datos etiquetado: 1
+PASA  Misma versión de kubelet en todos los nodos: 1
+
+== Capacidad asignable y requests actuales por nodo
+-- t23-control.us-central1-a.c.ticketera-g23.internal
+   asignable   cpu:                3800m
+   asignable   memory:             15640120Ki
+   asignable   pods:               110
+   pedido      cpu                1770m (46%)   4200m (110%)
+   pedido      memory             3088Mi (20%)  5140Mi (33%)
+-- t23-worker-1.us-central1-a.c.ticketera-g23.internal
+   asignable   cpu:                1800m
+   asignable   memory:             7395564Ki
+   asignable   pods:               110
+   pedido      cpu                670m (37%)    5200m (288%)
+   pedido      memory             2848Mi (39%)  4416Mi (61%)
+-- t23-worker-2.us-central1-a.c.ticketera-g23.internal
+   asignable   cpu:                1800m
+   asignable   memory:             7395568Ki
+   asignable   pods:               110
+   pedido      cpu                740m (41%)    4700m (261%)
+   pedido      memory             2760Mi (38%)  4Gi (56%)
+
+== Sistema
+NAME                                                                         READY   STATUS    RESTARTS   AGE   IP              NODE                                                  NOMINATED NODE   READINESS GATES
+coredns-589f44dc88-2pkft                                                     1/1     Running   0          36m   10.32.153.132   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+coredns-589f44dc88-jwwhq                                                     1/1     Running   0          36m   10.32.153.128   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+etcd-t23-control.us-central1-a.c.ticketera-g23.internal                      1/1     Running   0          36m   10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+kube-apiserver-t23-control.us-central1-a.c.ticketera-g23.internal            1/1     Running   0          36m   10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+kube-controller-manager-t23-control.us-central1-a.c.ticketera-g23.internal   1/1     Running   0          36m   10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+kube-proxy-98l5g                                                             1/1     Running   0          36m   10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+kube-proxy-w4g2p                                                             1/1     Running   0          23m   10.128.0.3      t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+kube-proxy-xjddm                                                             1/1     Running   0          29m   10.128.0.4      t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+kube-scheduler-t23-control.us-central1-a.c.ticketera-g23.internal            1/1     Running   0          36m   10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+metrics-server-5c48d6699f-p6qrw                                              1/1     Running   0          11m   10.32.181.67    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+PASA  CoreDNS listo: 2
+PASA  Calico disponible: True
+PASA  StorageClass por defecto local-path: true
+
+== DNS, almacenamiento y NetworkPolicy desde pods
+PASA  PVC Bound: Bound
+PASA  Escritura en el volumen: persistente
+PASA  DNS de servicios del clúster: ok
+PASA  DNS externo: ok
+PASA  Red de pods entre nodos (t23-worker-2.us-central1-a.c.ticketera-g23.internal <- t23-control.us-central1-a.c.ticketera-g23.internal): Succeeded
+PASA  NetworkPolicy bloquea el tráfico: Failed
+
+== metrics-server (fuente del HPA)
+NAME                                                  CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+t23-control.us-central1-a.c.ticketera-g23.internal    612m         16%      3518Mi          23%         
+t23-worker-1.us-central1-a.c.ticketera-g23.internal   204m         11%      3208Mi          44%         
+t23-worker-2.us-central1-a.c.ticketera-g23.internal   341m         18%      1990Mi          27%         
+PASA  Métricas de recursos disponibles: ok
+
+RESULTADO: PASA
