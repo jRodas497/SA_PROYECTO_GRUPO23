@@ -1,6 +1,6 @@
 # ADR-013: Pipeline de entrega con Jenkins en el clúster
 
-- **Estado:** propuesto por Operación (T12) el 2026-12-17, pendiente de revisión del equipo en el PR. Lo usa T15 para el despliegue y el rollback.
+- **Estado:** propuesto por Operación (T12) el 2026-12-17, pendiente de revisión del equipo en el PR. T15 agregó el despliegue y el rollback el 2026-12-18; falta correrlo en el clúster.
 - **Fecha:** 2026-12-17
 - **Relacionado:** [ADR-010](ADR-010-topologia-del-cluster-y-servicios-con-estado.md), [`acuerdos-infra.md`](../acuerdos-infra.md) §4 y §12, [`infra/jenkins`](../../infra/jenkins/README.md), [`Jenkinsfile`](../../Jenkinsfile).
 
@@ -26,10 +26,17 @@ El enunciado pide un Jenkinsfile con pruebas, agentes que corren como pods en Ku
 |---|---|---|
 | Controller | `plataforma`, en el nodo de datos | Chart oficial `jenkins` 5.15.18, configurado como código (JCasC): credenciales desde Secrets y el trabajo multibranch. Su volumen es `local-path`, así que va al nodo que no se drena |
 | Agente de pruebas e imágenes | `ci`, en el nodo de datos | Pod por build con `jnlp`, `java`, `go`, `helm` y `dind` ([`agente-ci.yaml`](../../infra/jenkins/agente-ci.yaml)) |
-| Agente de despliegue (T15) | `plataforma` | Pod sin privilegios con la ServiceAccount `jenkins`, que ya puede usar Helm en `aplicacion` |
+| Agente de despliegue (T15) | `plataforma` | Pod sin privilegios con la ServiceAccount `jenkins` ([`agente-despliegue.yaml`](../../infra/jenkins/agente-despliegue.yaml)), con `helm` y `grpcurl` |
 | Registro | `ghcr.io/isaacloarca` | Repositorios `ticketera-monolito`, `-inventario` y `-pagos`. Etiqueta: `git rev-parse --short=12 HEAD`. Se publica solo desde `develop` y `main`; las demás ramas construyen sin publicar |
 
-**Etapas del Jenkinsfile:** versión (la etiqueta) → pruebas en paralelo (Maven `verify`, `go vet` y `go test -race`, `helm lint --strict` y `helm template` de los cuatro charts) → imágenes. Si una prueba falla, no hay imagen. T15 agrega el despliegue con `--set imagen.tag=<sha12>`, la prueba de humo y el rollback.
+**Etapas del Jenkinsfile:** versión (la etiqueta) → pruebas en paralelo (Maven `verify`, `go vet` y `go test -race`, `helm lint --strict` y `helm template` de los cuatro charts) → imágenes → despliegue y prueba de humo, solo en `develop`. Si una prueba falla, no hay imagen; si el despliegue o el humo fallan, hay rollback.
+
+**Despliegue (T15).** [`desplegar.sh`](../../infra/jenkins/desplegar.sh) actualiza Pagos, Inventario, el monolito y la fachada, en ese orden:
+
+- **Conserva los cortes.** Los destinos `grpc` e `inventario` viven en los `--set` de cada release. Un `helm upgrade` normal los devolvería a los valores del chart y el monolito volvería a escribir en las bases viejas. `--reset-then-reuse-values` los mantiene y toma los valores nuevos del chart.
+- **Solo actualiza releases que existen.** La primera instalación depende del corte de cada servicio y es manual.
+- **Todo o nada.** Guarda la revisión de cada release antes de tocarlo. Si uno no queda listo o falla el humo, todos vuelven a la suya.
+- **El rollback no revierte la base.** Una migración tiene que servirle también a la versión anterior.
 
 **Cómo se compensa el privilegio de `ci`:**
 

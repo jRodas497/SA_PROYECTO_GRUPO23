@@ -1,6 +1,7 @@
-// Integración continua de la fase 2 (T12, ADR-013): pruebas, charts e imagen por commit.
+// Entrega continua de la fase 2 (T12 y T15, ADR-013): pruebas, charts, imagen por commit y despliegue.
 // Las pruebas y las imágenes corren en un pod del namespace ci con Docker adentro (infra/jenkins/agente-ci.yaml).
 // En develop y main las imágenes se publican en el registro con el SHA corto del commit (acuerdos-infra §4).
+// En develop, además, las despliega con Helm desde un pod de plataforma y vuelve atrás si algo falla (T15).
 pipeline {
     agent none
     options {
@@ -78,6 +79,32 @@ pipeline {
                             }
                         }
                     }
+                }
+            }
+        }
+        // Un solo entorno: se despliega lo que se integra en develop
+        stage('Despliegue') {
+            when {
+                beforeAgent true
+                branch 'develop'
+            }
+            options { timeout(time: 60, unit: 'MINUTES') }
+            agent {
+                kubernetes {
+                    namespace 'plataforma'
+                    yamlFile 'fase2/infra/jenkins/agente-despliegue.yaml'
+                    defaultContainer 'helm'
+                }
+            }
+            steps {
+                sh 'fase2/infra/jenkins/desplegar.sh subir'
+                container('grpcurl') {
+                    sh 'fase2/infra/jenkins/humo.sh'
+                }
+            }
+            post {
+                unsuccessful {
+                    sh 'fase2/infra/jenkins/desplegar.sh volver'
                 }
             }
         }
