@@ -9,6 +9,8 @@
 #                   Si falta, la prueba solo demuestra disponibilidad de las réplicas, no ventas: se indica en el resultado.
 #   AUDITORIA_CMD   comando de verificación de cero sobreventa (T07); su salida va a la evidencia.
 #   OBSERVAR        segundos de observación después del drain (por defecto 90).
+#   ESPERA_DRAIN    segundos entre el inicio de la carga y el drain (por defecto 10). La venta flash abre unos 56 s
+#                   después de arrancar: con ESPERA_DRAIN=60 el drain cae en plena ráfaga de compras.
 #   SIN_UNCORDON=1  deja el nodo cordonado al terminar (por defecto se devuelve al servicio).
 # Códigos de salida: 0 pasa, 1 falla, 2 no se puede ejecutar. Solo en el entorno de prueba autorizado.
 set -uo pipefail
@@ -103,7 +105,7 @@ if [ -n "${CARGA_CMD:-}" ]; then
     echo "== Carga de compras: $CARGA_CMD"
     bash -c "$CARGA_CMD" > "$DIR_EV/carga.txt" 2>&1 &
     CARGA=$!
-    sleep 10
+    sleep "${ESPERA_DRAIN:-10}"
 fi
 
 echo "== Drain de $NODO"
