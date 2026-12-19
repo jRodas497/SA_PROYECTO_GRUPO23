@@ -70,7 +70,13 @@ controller:
                         id('ticketera')
                         remote('https://github.com/IsaacLoarca/SA_PROYECTO_GRUPO23.git')
                         credentialsId('github-lectura')
-                        traits { gitBranchDiscovery() }
+                        traits {
+                          gitBranchDiscovery()
+                          headWildcardFilter {
+                            includes('develop main')
+                            excludes('')
+                          }
+                        }
                       }
                     }
                   }
