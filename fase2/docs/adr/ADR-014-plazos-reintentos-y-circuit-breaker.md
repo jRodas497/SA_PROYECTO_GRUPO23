@@ -130,4 +130,4 @@ El presupuesto existe por una cuenta: con 50 eventos seguidos y todas las llamad
 - **Todos los valores están sin medir**, salvo el rendimiento de un pod de Pagos en local. Hay que medirlos con una prueba de carga y ajustarlos.
 - Por probar: los límites con varias réplicas, el reparto del pool entre los dos puertos de Inventario, cómo cuenta Envoy un `RESOURCE_EXHAUSTED` del servicio para expulsar un pod, y si la reflexión de gRPC cuenta contra el límite del puerto público.
 - Los charts de Inventario y del monolito todavía no declaran estas variables ni los límites (el de Pagos solo declara `PAGOS_MAX_CONCURRENCIA`): corren con los valores por defecto del código.
-- El objetivo de latencia que debe cumplir todo esto lo fija otro ADR, que falta escribir.
+- El objetivo de latencia que debe cumplir todo esto lo fija el [ADR-012](ADR-012-objetivo-p95-reservar-asiento.md). En GCP no se cumplió (ver su "Resultado oficial").

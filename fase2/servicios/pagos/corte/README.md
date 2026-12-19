@@ -16,7 +16,7 @@ Pasa los pagos del monolito (base `ticketera`) a la base del servicio (`pagos`) 
 ## Antes
 
 - La imagen de Pagos está publicada y existen la base, el Secret `pagos-bd` y el ConfigMap `plataforma-direcciones`.
-- El monolito puede cobrar por gRPC (`TICKETERA_PAGOS_DESTINO=grpc`, contrato §13, D4) y en ese modo no migra el esquema `pagos`. **Falta: es parte de T04.** Hasta entonces se pueden hacer los pasos 1 a 3.
+- El monolito puede cobrar por gRPC (`TICKETERA_PAGOS_DESTINO=grpc`, contrato §13, D4) y en ese modo no migra el esquema `pagos`. Quedó hecho en T04 (PR #23 y #26, P-4 de [acuerdos-infra](../../../docs/acuerdos-infra.md#14-pendientes-y-dependencias)).
 
 ## Procedimiento
 
@@ -134,4 +134,4 @@ Por eso tampoco hace falta esperar a que se vacíe la Outbox. `equivalencia.sql`
 - `go test ./corte` corre los scripts en un PostgreSQL real, con las bases y los roles de `crear-bases.sh` y la migración real del monolito. Cubre los casos de arriba y la vuelta atrás B.
 - El 16/12 se hizo el procedimiento en un clúster local de un nodo (kind, Kubernetes 1.36) con 5000 pagos, salvo el paso 7. Pausar, copiar y comparar tardó 0,6 s. Pagos atendió a los 7 s, y `helm --wait` terminó a los 44 s por la espera de `segundosListo`.
 
-**Falta** hacerlo en el clúster del proyecto y con el monolito real (paso 7).
+- El 2026-12-18 se hizo completo en el clúster de GCP, con el monolito real e incluido `revocar` ([documento técnico, sección 6](../../../docs/README.md#6-corte-de-datos-con-escritor-único)). La compra posterior al corte dejó un solo pago, un solo boleto y un solo `BoletoEmitido` ([evidencia](../../../docs/evidencias/flujo/flujo-gcp-20261218T231434Z.txt)).
