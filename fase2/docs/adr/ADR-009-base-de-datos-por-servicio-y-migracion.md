@@ -103,6 +103,6 @@ El detalle de comandos está en los README del corte: [de la plataforma](../../i
 ## Seguimiento
 
 - **Sin medir:** cuánto dura la pausa de `ReservarAsiento` en Inventario. Las reservas que vencen durante la pausa las expira el servicio al arrancar, así que un pago aprobado sobre una de ellas termina revertido. Falta confirmar con el tutor que una pausa corta es aceptable.
-- **Probado en parte:** el corte de Inventario se probó con PostgreSQL real, pero no se corrió en un clúster. El de Pagos se ensayó el 2026-12-16 en un clúster local de un nodo con 5000 pagos, salvo el cambio del monolito. Pausar, copiar y comparar tardó 0,6 s. Falta hacerlo en el clúster del proyecto y con el monolito real.
+- **Probado en el clúster:** los cortes de Inventario y de Pagos se hicieron en el clúster de GCP el 2026-12-18, con el monolito real e incluido `revocar`. La compra posterior dejó un solo pago y un solo boleto ([evidencia](../evidencias/flujo/flujo-gcp-20261218T231434Z.txt)). Antes, el de Pagos se había ensayado el 2026-12-16 en un clúster local de un nodo con 5000 pagos: pausar, copiar y comparar tardó 0,6 s.
 - **Sin probar:** el modo `sembrar` de Inventario desde el jar empaquetado y como Job, y el regreso a `en-proceso` en una base que nunca tuvo las tablas.
 - Si el tutor exige una instancia de PostgreSQL por servicio, se crea una con los mismos nombres de Secret y este ADR se revisa.
