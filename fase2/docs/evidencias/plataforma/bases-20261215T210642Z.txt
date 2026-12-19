@@ -1,0 +1,80 @@
+Prueba de bases por servicio bases-20261215T210642Z
+Commit: 8ce7f62ffdb1 (más cambios sin commit, si los hay)
+Imagen: postgres:18.7-alpine
+
+== 1. Crear bases y roles (dos veces: el script es idempotente)
+PASA  Primera ejecución de crear-bases.sh: ok
+PASA  Segunda ejecución de crear-bases.sh: ok
+      Bases y roles listos:
+      inventario -> inventario
+      keycloak -> keycloak
+      pagos -> pagos
+      ticketera -> monolito
+PASA  Ningún rol de servicio es superusuario ni crea bases o roles: 0
+
+== 2. Cada rol entra solo a su base
+PASA  monolito -> base ticketera: ok
+PASA  monolito -> base inventario: error
+PASA  monolito -> base pagos: error
+PASA  monolito -> base keycloak: error
+PASA  inventario -> base ticketera: error
+PASA  inventario -> base inventario: ok
+PASA  inventario -> base pagos: error
+PASA  inventario -> base keycloak: error
+PASA  pagos -> base ticketera: error
+PASA  pagos -> base inventario: error
+PASA  pagos -> base pagos: ok
+PASA  pagos -> base keycloak: error
+PASA  keycloak -> base ticketera: error
+PASA  keycloak -> base inventario: error
+PASA  keycloak -> base pagos: error
+PASA  keycloak -> base keycloak: ok
+PASA  Contraseña incorrecta rechazada (la prueba no usa confianza local): error
+
+== 3. Migraciones reales de la Fase 1 con los roles nuevos
+PASA  monolito migra el esquema catalogo en ticketera: ok
+PASA  monolito migra el esquema inventario en ticketera: ok
+PASA  monolito migra el esquema ordenes en ticketera: ok
+PASA  monolito migra el esquema pagos en ticketera: ok
+PASA  monolito migra el esquema notificaciones en ticketera: ok
+PASA  inventario migra su esquema en su base: ok
+PASA  pagos migra su esquema en su base: ok
+
+== 4. Corte: el monolito pierde el acceso a ticketera.inventario
+PASA  corte.sh inventario revocar: ok
+        esquema   |     dueno     | monolito_usage | tablas | tablas_del_monolito 
+      ------------+---------------+----------------+--------+---------------------
+       inventario | administrador | f              |      4 |                   0
+      (1 row)
+      
+PASA  monolito no lee inventario.asientos_evento: error
+PASA  monolito no escribe inventario.prueba_corte: error
+PASA  monolito no puede crear tablas en el esquema cortado: error
+PASA  monolito sigue usando catalogo: ok
+PASA  monolito sigue usando pagos (aún sin cortar): ok
+PASA  Los datos del esquema cortado se conservan: 3
+PASA  Se conservan todas las tablas del esquema: 4
+PASA  crear-bases.sh repetido no devuelve el acceso: ok
+PASA    ... y el monolito sigue sin acceso: error
+PASA  El servicio de Inventario sigue usando su propia base: ok
+
+== 5. Rollback de permisos: corte.sh inventario restaurar
+PASA  corte.sh inventario restaurar: ok
+PASA  monolito vuelve a leer: 3
+PASA  monolito vuelve a escribir: ok
+PASA  Todas las tablas vuelven al monolito: 0
+
+== 6. Corte de pagos con una columna identity y una secuencia suelta
+PASA  corte.sh pagos revocar: ok
+PASA  monolito no usa la secuencia suelta: error
+PASA  corte.sh pagos restaurar: ok
+PASA  monolito vuelve a usar la secuencia: ok
+
+== 7. Rotación de contraseña con crear-bases.sh
+PASA  crear-bases.sh con contraseña nueva de pagos: ok
+PASA  La contraseña anterior ya no sirve: error
+PASA  La contraseña nueva sirve: ok
+PASA  Los datos de pagos siguen ahí: ok
+
+RESULTADO: PASA
+Evidencia: docs/evidencias/plataforma/bases-20261215T210642Z.txt

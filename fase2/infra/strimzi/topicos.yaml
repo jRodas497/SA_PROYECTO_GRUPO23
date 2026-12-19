@@ -1,0 +1,105 @@
+# Tópicos de la Fase 1 (fase2/infra/kafka/topicos.txt) como recursos KafkaTopic (T20).
+# Mismos nombres y 3 particiones que en la Fase 1; la replicación pasa de 1 a 3 con min.insync.replicas 2 (ADR-010).
+# Las particiones de un tópico se pueden aumentar después, nunca reducir: el orden por clave (reservaId) depende de ellas.
+# Borrar un KafkaTopic borra el tópico y sus mensajes: no se borra para "arreglar" un problema.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: reserva-creada
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+    app.kubernetes.io/part-of: ticketera
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Siete días: alcanza para reconstruir un consumidor detenido durante toda la calificación
+    retention.ms: 604800000
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: orden-creada
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+    app.kubernetes.io/part-of: ticketera
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Siete días: alcanza para reconstruir un consumidor detenido durante toda la calificación
+    retention.ms: 604800000
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: pago-aprobado
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+    app.kubernetes.io/part-of: ticketera
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Siete días: alcanza para reconstruir un consumidor detenido durante toda la calificación
+    retention.ms: 604800000
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: pago-rechazado
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+    app.kubernetes.io/part-of: ticketera
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Siete días: alcanza para reconstruir un consumidor detenido durante toda la calificación
+    retention.ms: 604800000
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: boleto-emitido
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+    app.kubernetes.io/part-of: ticketera
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Siete días: alcanza para reconstruir un consumidor detenido durante toda la calificación
+    retention.ms: 604800000
+    cleanup.policy: delete
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: reserva-expirada
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+    app.kubernetes.io/part-of: ticketera
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Siete días: alcanza para reconstruir un consumidor detenido durante toda la calificación
+    retention.ms: 604800000
+    cleanup.policy: delete

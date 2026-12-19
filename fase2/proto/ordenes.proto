@@ -1,0 +1,61 @@
+// Sintaxis de las definiciones
+syntax = "proto3";
+
+// Paquete compartido por todos los servicios
+package ticketera.v1;
+
+// Dependencia del tipo de dinero
+import "comun.proto";
+
+// Se genera una clase Java por cada mensaje y servicio
+option java_multiple_files = true;
+
+// OrdenesService expone la creación y la consulta de órdenes de compra
+service OrdenesService {
+  rpc CrearOrden(CrearOrdenRequest) returns (CrearOrdenResponse);
+  rpc ConsultarOrden(ConsultarOrdenRequest) returns (ConsultarOrdenResponse);
+}
+
+// EstadoOrden enumera los estados públicos de una orden; EN_PROCESO es pago aprobado con asiento o boleto en curso y COMPENSADA es pago tardío o reversión
+enum EstadoOrden {
+  ESTADO_ORDEN_NO_ESPECIFICADO = 0;
+  ESTADO_ORDEN_PENDIENTE_PAGO = 1;
+  ESTADO_ORDEN_EN_PROCESO = 2;
+  ESTADO_ORDEN_COMPLETADA = 3;
+  ESTADO_ORDEN_RECHAZADA = 4;
+  ESTADO_ORDEN_EXPIRADA = 5;
+  ESTADO_ORDEN_COMPENSADA = 6;
+}
+
+// CrearOrdenRequest pide crear la orden de una reserva existente sin volver a reservar; la clave de idempotencia hace seguro el reintento
+message CrearOrdenRequest {
+  string reserva_id = 1;
+  string clave_idempotencia = 2;
+}
+
+// CrearOrdenResponse devuelve la orden creada
+message CrearOrdenResponse {
+  Orden orden = 1;
+}
+
+// ConsultarOrdenRequest identifica la orden que se consulta
+message ConsultarOrdenRequest {
+  string orden_id = 1;
+}
+
+// ConsultarOrdenResponse devuelve la orden consultada
+message ConsultarOrdenResponse {
+  Orden orden = 1;
+}
+
+// Orden describe la compra de un asiento con su estado y su total; boleto_id y codigo_qr quedan vacíos hasta que se emite el boleto
+message Orden {
+  string orden_id = 1;
+  string reserva_id = 2;
+  string evento_id = 3;
+  string asiento_id = 4;
+  EstadoOrden estado = 5;
+  Dinero total = 6;
+  string boleto_id = 7;
+  string codigo_qr = 8;
+}

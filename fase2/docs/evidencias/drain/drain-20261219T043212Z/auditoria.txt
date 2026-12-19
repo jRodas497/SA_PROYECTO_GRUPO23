@@ -1,0 +1,2 @@
+venta flash: docs/evidencias/venta-flash/flash-20261219T043220Z/
+PASA       Cero sobreventa: 742 vendidos de 1000, con 742 órdenes completadas, 742 cobros y 742 boletos; 0 asientos con dos dueños, 0 filas en las auditorías, 0 compras sin terminar

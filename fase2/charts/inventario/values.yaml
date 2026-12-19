@@ -1,0 +1,148 @@
+# Valores del servicio de Inventario. Esqueleto de Plataforma (T17); los completa Aplicación (T06).
+# Contrato de nombres, puertos, Secrets y métricas: docs/acuerdos-infra.md
+
+nombre: inventario
+componente: inventario
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-inventario
+  tag: ""
+  politica: IfNotPresent
+  secretosDescarga:
+    - registro-imagenes
+
+# Antes del corte se instala sin réplicas: --set autoescalado.habilitado=false --set replicas=0
+replicas: 2
+
+# 9090: InventarioService y salud, con JWT; lo usa la fachada
+puertos:
+  grpc: 9090
+  metricas: 8081
+
+# 9091: InventarioInternoService (obtenerVigente, confirmar, liberar), sin JWT; solo el monolito llega a él
+# (contrato de Inventario §4). La fachada no lo publica
+puertosAdicionales:
+  - nombre: grpc-interno
+    puerto: 9091
+    permitirDesde:
+      - podSelector:
+          matchLabels:
+            app.kubernetes.io/name: monolito
+
+salud:
+  tipo: grpc
+  # Nombres de salud del servicio (contrato de Inventario §10): liveness sin dependencias y readiness con la base
+  servicioLiveness: liveness
+  servicioReadiness: readiness
+  startup:
+    periodo: 5
+    fallas: 36
+  liveness:
+    periodo: 10
+    fallas: 3
+    timeout: 2
+  readiness:
+    periodo: 5
+    fallas: 2
+    timeout: 2
+
+# Recibe la ráfaga de ReservarAsiento después del corte: es el primer candidato a escalar
+recursos:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1500m
+    memory: 768Mi
+
+autoescalado:
+  habilitado: true
+  minimo: 2
+  maximo: 6
+  cpuObjetivo: 60
+
+pdb:
+  habilitado: true
+  minDisponibles: 1
+
+antiafinidad: preferida
+
+metricas:
+  # Actuator en 8081, solo con la ruta de Prometheus (RED por método gRPC de los dos puertos y asientos vendidos).
+  # La NetworkPolicy abre este puerto solo al namespace observabilidad
+  habilitadas: true
+  serviceMonitor: true
+  ruta: /actuator/prometheus
+  intervalo: 15s
+
+entornoDesdeConfigMaps:
+  - plataforma-direcciones
+
+entorno:
+  # Por defecto escucha en 127.0.0.1, en los dos puertos
+  SPRING_GRPC_SERVER_ADDRESS: "0.0.0.0"
+  SPRING_GRPC_SERVER_PORT: "9090"
+  TICKETERA_INVENTARIO_INTERNO_PUERTO: "9091"
+  POSTGRES_BASE: inventario
+
+secretos:
+  - variable: POSTGRES_USUARIO
+    secreto: inventario-bd
+    clave: usuario
+  - variable: POSTGRES_CONTRASENA
+    secreto: inventario-bd
+    clave: contrasena
+
+seguridad:
+  usuario: 65532
+  raizSoloLectura: true
+
+volumenesTemporales:
+  - /tmp
+
+terminacion:
+  gracia: 30
+  preStopSegundos: 5
+
+contenedor: {}
+
+# Puerto público: solo la fachada (y su chequeo de salud). El interno tiene su regla en puertosAdicionales
+politicaRed:
+  habilitada: true
+  permitirDesde:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: plataforma
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: fachada
+
+# Jobs con la misma imagen (contrato de Inventario §9 y §10). La base inventario, su esquema, su usuario y el
+# Secret inventario-bd ya existen antes del chart (infra/datos/postgres/crear-bases.sh e infra/secretos)
+trabajos:
+  # Flyway del módulo inventario en la base inventario, antes de instalar o actualizar. Nunca contra la base
+  # del monolito: las V1 difieren en comentarios y Flyway falla por checksum
+  migrar:
+    habilitado: true
+    hook: pre-install,pre-upgrade
+    pesoHook: -5
+    argumentos: ["migrar"]
+    reintentos: 6
+    plazoSegundos: 600
+    entorno:
+      # El servicio espera 1 s por conexión; el Job tolera una base que todavía arranca
+      TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS: "10000"
+      TICKETERA_INVENTARIO_BD_TIEMPO_SESION_S: "10"
+  # Crea los asientos que falten (idempotente). Apagado por defecto: en un sistema con datos se corre después
+  # del corte (si no, copiar_inventario.sh se niega a copiar). Encender con --set trabajos.sembrar.habilitado=true
+  sembrar:
+    habilitado: false
+    hook: post-install,post-upgrade
+    pesoHook: 0
+    argumentos: ["sembrar"]
+    reintentos: 3
+    plazoSegundos: 600
+    entorno:
+      TICKETERA_INVENTARIO_BD_TIEMPO_CONEXION_MS: "10000"

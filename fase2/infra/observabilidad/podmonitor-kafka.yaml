@@ -1,0 +1,27 @@
+# Métricas de Kafka de Strimzi: brokers y Extra Metrics (kafka_consumergroup_lag). Adaptado del ejemplo oficial de Strimzi 1.4.0
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kafka
+  namespace: observabilidad
+  labels:
+    app.kubernetes.io/part-of: ticketera
+spec:
+  selector:
+    matchExpressions:
+      - key: strimzi.io/kind
+        operator: In
+        values: ["Kafka"]
+  namespaceSelector:
+    matchNames:
+      - plataforma
+  podMetricsEndpoints:
+    - path: /metrics
+      port: tcp-prometheus
+      interval: 15s
+      relabelings:
+        - regex: __meta_kubernetes_pod_label_(strimzi_io_.+)
+          replacement: $1
+          action: labelmap
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: nodo

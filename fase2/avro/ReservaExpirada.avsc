@@ -1,0 +1,41 @@
+{
+  "type": "record",
+  "name": "ReservaExpirada",
+  "namespace": "ticketera.eventos.v1",
+  "doc": "Inventario liberó un asiento porque la reserva venció sin compra",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string",
+      "doc": "UUID estable del evento: es el id de la fila de la Outbox y no cambia en los reintentos. Clave de deduplicación de los consumidores"
+    },
+    {
+      "name": "occurredAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "Momento en que ocurrió el hecho de negocio, en UTC"
+    },
+    {
+      "name": "reservaId",
+      "type": "string",
+      "doc": "UUID de la reserva. Es la clave Kafka de todos los eventos del flujo de compra"
+    },
+    {
+      "name": "eventoId",
+      "type": "string",
+      "doc": "Id del evento del catálogo (concierto o partido)"
+    },
+    {
+      "name": "asientoId",
+      "type": "string",
+      "doc": "Id del asiento dentro del recinto"
+    },
+    {
+      "name": "compradorId",
+      "type": "string",
+      "doc": "Claim sub del JWT del comprador; no es un dato de contacto"
+    }
+  ]
+}

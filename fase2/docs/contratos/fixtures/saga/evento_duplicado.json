@@ -1,0 +1,181 @@
+{
+  "caso": "evento_duplicado",
+  "pasos": [
+    {
+      "metodo": "ticketera.v1.InventarioService/ReservarAsiento",
+      "cabeceras": {
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "solicitud": {
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "ca052c7c-1ede-394f-42c1-576084fd8ea0",
+        "requestId": "60000000-0000-4000-8000-000000000006"
+      },
+      "respuesta": {
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "expiresAt": "2027-01-15T18:10:00Z",
+        "estado": "ESTADO_RESERVA_ACTIVA"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.OrdenesService/CrearOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "claveIdempotencia": "70000000-0000-4000-8000-000000000006"
+      },
+      "respuesta": {
+        "orden": {
+          "ordenId": "10000000-0000-4000-8000-000000000006",
+          "reservaId": "20000000-0000-4000-8000-000000000006",
+          "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+          "asientoId": "ca052c7c-1ede-394f-42c1-576084fd8ea0",
+          "estado": "ESTADO_ORDEN_PENDIENTE_PAGO",
+          "total": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          }
+        }
+      }
+    },
+    {
+      "metodo": "ticketera.v1.InventarioInternoService/ObtenerReservaVigente",
+      "cabeceras": {
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "compradorId": "55555555-5555-4555-8555-555555555555"
+      },
+      "respuesta": {
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+        "asientoId": "ca052c7c-1ede-394f-42c1-576084fd8ea0",
+        "zonaId": "b4cf1ed4-aeee-4b03-97cb-c73f8cc9e09d",
+        "expiresAt": "2027-01-15T18:10:00Z"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.PagosService/CobrarOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000006",
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "monto": {
+          "moneda": "GTQ",
+          "centavos": "80000"
+        }
+      },
+      "respuesta": {
+        "pago": {
+          "pagoId": "80000000-0000-4000-8000-000000000006",
+          "ordenId": "10000000-0000-4000-8000-000000000006",
+          "reservaId": "20000000-0000-4000-8000-000000000006",
+          "monto": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          },
+          "estado": "ESTADO_PAGO_APROBADO",
+          "creadoEn": "2027-01-15T18:00:02Z"
+        },
+        "creado": true
+      }
+    },
+    {
+      "topico": "pago-aprobado",
+      "cabeceras": {
+        "eventId": "90000000-0000-4000-8000-000000000006",
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "mensaje": {
+        "eventId": "90000000-0000-4000-8000-000000000006",
+        "occurredAt": 1800036002000,
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "ordenId": "10000000-0000-4000-8000-000000000006",
+        "pagoId": "80000000-0000-4000-8000-000000000006",
+        "montoCentavos": 80000,
+        "moneda": "GTQ"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.InventarioInternoService/ConfirmarReserva",
+      "cabeceras": {
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "solicitud": {
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "ordenId": "10000000-0000-4000-8000-000000000006"
+      },
+      "respuesta": {
+        "resultado": "RESULTADO_CONFIRMACION_CONFIRMADA"
+      }
+    },
+    {
+      "topico": "pago-aprobado",
+      "cabeceras": {
+        "eventId": "90000000-0000-4000-8000-000000000006",
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "mensaje": {
+        "eventId": "90000000-0000-4000-8000-000000000006",
+        "occurredAt": 1800036002000,
+        "reservaId": "20000000-0000-4000-8000-000000000006",
+        "ordenId": "10000000-0000-4000-8000-000000000006",
+        "pagoId": "80000000-0000-4000-8000-000000000006",
+        "montoCentavos": 80000,
+        "moneda": "GTQ"
+      }
+    },
+    {
+      "metodo": "ticketera.v1.OrdenesService/ConsultarOrden",
+      "cabeceras": {
+        "x-correlation-id": "fixture-evento-duplicado"
+      },
+      "solicitud": {
+        "ordenId": "10000000-0000-4000-8000-000000000006"
+      },
+      "respuesta": {
+        "orden": {
+          "ordenId": "10000000-0000-4000-8000-000000000006",
+          "reservaId": "20000000-0000-4000-8000-000000000006",
+          "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+          "asientoId": "ca052c7c-1ede-394f-42c1-576084fd8ea0",
+          "estado": "ESTADO_ORDEN_COMPLETADA",
+          "total": {
+            "moneda": "GTQ",
+            "centavos": "80000"
+          },
+          "boletoId": "boleto-ejemplo-6",
+          "codigoQr": "qr-ejemplo-6"
+        }
+      }
+    }
+  ],
+  "transiciones": [
+    {
+      "desde": "PENDIENTE_PAGO",
+      "hacia": "PAGO_APROBADO",
+      "motivo": "PAGO_APROBADO"
+    },
+    {
+      "desde": "PAGO_APROBADO",
+      "hacia": "CONFIRMANDO_ASIENTO",
+      "motivo": "CONFIRMAR_ASIENTO"
+    },
+    {
+      "desde": "CONFIRMANDO_ASIENTO",
+      "hacia": "PENDIENTE_BOLETO",
+      "motivo": "ASIENTO_VENDIDO"
+    },
+    {
+      "desde": "PENDIENTE_BOLETO",
+      "hacia": "COMPLETADA",
+      "motivo": "BOLETO_EMITIDO"
+    }
+  ],
+  "estadoFinal": "COMPLETADA"
+}

@@ -1,0 +1,110 @@
+# Namespace de los agentes que prueban y construyen (T12, ADR-013). Es el único privilegiado fuera de observabilidad:
+# Docker dentro del pod (dind) lo necesita para Testcontainers y para construir imágenes.
+# Compensa con lo demás: sin token de Kubernetes, sin entrada de red, sin salida hacia el clúster y con cuota.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci
+  labels:
+    ticketera.io/capa: ci
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline
+---
+# El controller (ServiceAccount plataforma/jenkins) crea, observa y borra los pods de agente aquí
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-agentes
+  namespace: ci
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "pods/log"]
+    verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-agentes
+  namespace: ci
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: plataforma
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-agentes
+---
+# Los agentes no hablan con la API de Kubernetes: su cuenta no tiene permisos ni token montado
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agente
+  namespace: ci
+automountServiceAccountToken: false
+---
+# Caché entre builds: imágenes y capas de Docker, dependencias de Maven y módulos de Go.
+# Sin ella cada build descarga unas 8 imágenes de Docker Hub, que limita las descargas anónimas por IP.
+# Es ReadWriteOnce: la cuota deja un solo pod de agente a la vez.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cache-agente
+  namespace: ci
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: agentes
+  namespace: ci
+spec:
+  hard:
+    pods: "1"
+    requests.cpu: "2"
+    requests.memory: 6Gi
+    limits.memory: 10Gi
+    persistentvolumeclaims: "1"
+---
+# Nadie entra a los agentes. Salen solo al DNS, al controller de Jenkins (WebSocket por el 8080) y a internet
+# (GitHub, Maven Central, Docker Hub y ghcr.io), nunca a pods, Services ni nodos del clúster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agentes
+  namespace: ci
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: plataforma
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: jenkins-controller
+      ports:
+        - { port: 8080, protocol: TCP }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            # Pods y Services (versiones.env), la VPC de GCP con los nodos y el servidor de metadatos
+            except: ["10.32.0.0/16", "10.96.0.0/12", "10.128.0.0/9", "169.254.0.0/16"]

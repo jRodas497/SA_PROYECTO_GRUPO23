@@ -1,0 +1,14 @@
+corrida: flash-20261219T045608Z
+entorno: cluster
+commit: 29c56913b6d8 con cambios sin commit
+carga: 500 usuarios virtuales, subida de 30 s, venta abierta 120 s
+mezcla: pausa media 0.5 s, 0.1 de las acciones miran el mapa, 0.3 de las reservas van al palco, CrearOrden se intenta hasta 6 veces
+compradores: 50 identidades de Keycloak, cada una con su token
+evento: 8ce403af-99b0-4d58-8e7e-3043f4060261, 1000 asientos
+objetivo: p95 de ReservarAsiento menor que 250 ms en las respuestas válidas y que 1000 ms en las logradas (ADR-012)
+herramienta: grafana/k6:2.4.0
+origen de la carga: WSL del integrante por internet
+conexión TCP desde el origen: 84.7 ms
+imagen de inventario: ghcr.io/isaacloarca/ticketera-inventario:29c56913b6d8
+imagen de monolito: ghcr.io/isaacloarca/ticketera-monolito:29c56913b6d8
+imagen de pagos: ghcr.io/isaacloarca/ticketera-pagos:29c56913b6d8

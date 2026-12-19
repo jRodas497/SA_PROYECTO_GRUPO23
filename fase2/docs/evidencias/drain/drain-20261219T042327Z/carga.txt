@@ -1,0 +1,16 @@
+error while interpolating services.keycloak.environment.KC_BOOTSTRAP_ADMIN_PASSWORD: required variable KEYCLOAK_ADMIN_CONTRASENA is missing a value: defina KEYCLOAK_ADMIN_CONTRASENA en .env
+error while interpolating services.keycloak.environment.KC_BOOTSTRAP_ADMIN_USERNAME: required variable KEYCLOAK_ADMIN_USUARIO is missing a value: defina KEYCLOAK_ADMIN_USUARIO en .env
+error while interpolating services.keycloak.environment.KC_DB_PASSWORD: required variable KEYCLOAK_BASE_CONTRASENA is missing a value: defina KEYCLOAK_BASE_CONTRASENA en .env
+error while interpolating services.keycloak.environment.KC_DB_URL: required variable KEYCLOAK_BASE is missing a value: defina KEYCLOAK_BASE en .env
+error while interpolating services.keycloak.environment.KC_DB_USERNAME: required variable KEYCLOAK_BASE_USUARIO is missing a value: defina KEYCLOAK_BASE_USUARIO en .env
+error while interpolating services.keycloak.environment.KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA: required variable KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA is missing a value: defina KEYCLOAK_CONTRASENA_USUARIOS_PRUEBA en .env
+error while interpolating services.monolito.environment.POSTGRES_BASE: required variable POSTGRES_BASE is missing a value: defina POSTGRES_BASE en .env
+error while interpolating services.monolito.environment.POSTGRES_CONTRASENA: required variable POSTGRES_CONTRASENA is missing a value: defina POSTGRES_CONTRASENA en .env
+error while interpolating services.monolito.environment.POSTGRES_USUARIO: required variable POSTGRES_USUARIO is missing a value: defina POSTGRES_USUARIO en .env
+error while interpolating services.postgres.environment.KEYCLOAK_BASE: required variable KEYCLOAK_BASE is missing a value: defina KEYCLOAK_BASE en .env
+error while interpolating services.postgres.environment.KEYCLOAK_BASE_CONTRASENA: required variable KEYCLOAK_BASE_CONTRASENA is missing a value: defina KEYCLOAK_BASE_CONTRASENA en .env
+error while interpolating services.postgres.environment.KEYCLOAK_BASE_USUARIO: required variable KEYCLOAK_BASE_USUARIO is missing a value: defina KEYCLOAK_BASE_USUARIO en .env
+error while interpolating services.postgres.environment.POSTGRES_DB: required variable POSTGRES_BASE is missing a value: defina POSTGRES_BASE en .env
+error while interpolating services.postgres.environment.POSTGRES_PASSWORD: required variable POSTGRES_CONTRASENA is missing a value: defina POSTGRES_CONTRASENA en .env
+error while interpolating services.postgres.environment.POSTGRES_USER: required variable POSTGRES_USUARIO is missing a value: defina POSTGRES_USUARIO en .env
+NO SE PUEDE EJECUTAR: no se pudo crear el evento en Catálogo

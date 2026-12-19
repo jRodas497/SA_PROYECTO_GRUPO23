@@ -1,0 +1,11 @@
+# Chart del release inventario; las plantillas vienen de ticketera-lib
+apiVersion: v2
+name: inventario
+description: Servicio de Inventario extraído del monolito (asientos numerados y reservas)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: ticketera-lib
+    version: 0.2.1
+    repository: file://../ticketera-lib

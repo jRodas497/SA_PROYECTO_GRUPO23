@@ -1,0 +1,18 @@
+# Cambio de configuración en Keycloak (audiencia del token)
+
+### antes  [19:10:09Z]
+  ListarEventos: OK (3 eventos)
+  log: {"level": "INFO", "message": "Llamada gRPC terminada", "operacion": "ticketera.v1.CatalogoService/ListarEventos", "resultado": "OK", "correlationId": "kc-antes"}
+
+### scripts/simular_fallas.sh audiencia-cambiar  [19:10:10Z]
+  audiencia: otra-audiencia
+  aud:     otra-audiencia
+  ListarEventos:   Code: Unauthenticated   Message: El token falta o no es válido 
+  log: {"level": "WARN", "message": "Llamada sin autenticar a ticketera.v1.CatalogoService/ListarEventos [AUDIENCIA]", "correlationId": "kc-durante"}
+  log: {"level": "INFO", "message": "Llamada gRPC terminada", "operacion": "ticketera.v1.CatalogoService/ListarEventos", "resultado": "UNAUTHENTICATED", "correlationId": "kc-durante"}
+
+### scripts/simular_fallas.sh audiencia-restaurar  [19:10:21Z]
+  audiencia: ticketera-monolito
+  aud:     ticketera-monolito
+  ListarEventos: OK (3 eventos)
+  log: {"level": "INFO", "message": "Llamada gRPC terminada", "operacion": "ticketera.v1.CatalogoService/ListarEventos", "resultado": "OK", "correlationId": "kc-despues"}

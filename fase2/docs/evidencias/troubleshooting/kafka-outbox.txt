@@ -1,0 +1,45 @@
+== ANTES (16:47:21): Kafka arriba
+kafka Up 4 minutes (healthy)
+ pendientes_inventario 
+-----------------------
+                     0
+(1 row)
+
+== FALLA: docker compose stop kafka
+ Container ticketera_op_prueba-kafka-1 Stopped 
+readiness: {"status":"SERVING"}
+== Reserva con Kafka detenido (x-correlation-id: kafka-caido-164715)
+{
+  "reservaId": "3e5de8dc-69f5-4908-bf87-b05908dd77c8",
+  "expiresAt": "2026-12-11T16:57:33.327057525Z",
+  "estado": "ESTADO_RESERVA_ACTIVA"
+}
+== DIAGNÓSTICO (16:47:53): la fila espera en la Outbox
+               event_id               |  tipo_evento  |   correlation_id   | publicado_en | intentos |                                 ultimo_error                                  
+--------------------------------------+---------------+--------------------+--------------+----------+-------------------------------------------------------------------------------
+ 8c5f608a-9bce-40b0-9a72-ca3dea7af269 | ReservaCreada | kafka-caido-164715 |              |        3 | TimeoutException: Topic reserva-creada not present in metadata after 5000 ms.
+(1 row)
+
+registros del publicador:
+{"@timestamp":"2026-12-11T16:47:39.537280982Z","@version":"1","message":"No se pudo publicar la fila 8c5f608a-9bce-40b0-9a72-ca3dea7af269 de inventario.outbox, queda pendiente y se reintenta: TimeoutException: Timeout after waiting for 5000 ms.","logger_name":"ticketera.plataforma.outbox.PublicadorDeOutbox","thread_name":"publicador-outbox","level":"ERROR","level_value":40000,"correlationId":"kafk
+{"@timestamp":"2026-12-11T16:47:45.579651502Z","@version":"1","message":"No se pudo publicar la fila 8c5f608a-9bce-40b0-9a72-ca3dea7af269 de inventario.outbox, queda pendiente y se reintenta: TimeoutException: Topic reserva-creada not present in metadata after 5000 ms.","logger_name":"ticketera.plataforma.outbox.PublicadorDeOutbox","thread_name":"publicador-outbox","level":"ERROR","level_value":40
+== RECUPERACIÓN: docker compose start kafka
+ Container ticketera_op_prueba-kafka-1 Started 
+== DESPUÉS (16:48:16)
+kafka Up 21 seconds (healthy)
+               event_id               |   correlation_id   | publicado | intentos | ultimo_error 
+--------------------------------------+--------------------+-----------+----------+--------------
+ 8c5f608a-9bce-40b0-9a72-ca3dea7af269 | kafka-caido-164715 | t         |        6 | 
+(1 row)
+
+ pendientes_inventario 
+-----------------------
+                     0
+(1 row)
+
+mensajes en reserva-creada para la reserva 3e5de8dc-69f5-4908-bf87-b05908dd77c8 (deben ser 1):
+x-correlation-id:kafka-caido-164715,eventId:8c5f608a-9bce-40b0-9a72-ca3dea7af269	3e5de8dc-69f5-4908-bf87-b05908dd77c8	{"eventId":"8c5f608a-9bce-40b0-9a72-ca3dea7af269","occurredAt":1797007653327,"rese
+total: 1
+registros con la correlación:
+{"@timestamp":"2026-12-11T16:47:33.455331943Z","@version":"1","message":"Llamada gRPC terminada","logger_name":"ticketera.plataforma.observabilidad.InterceptorDeCorrelacion","thread_name":"grpc-default-executor-6","level":"INFO","level_value":20000,"correlationId":"kafka-caido-164715","modulo":"inventario","operacion":"ticketera
+{"@timestamp":"2026-12-11T16:48:15.058109939Z","@version":"1","message":"Evento publicado desde inventario.outbox en reserva-creada","logger_name":"ticketera.plataforma.outbox.PublicadorDeOutbox","thread_name":"publicador-outbox","level":"INFO","level_value":20000,"correlationId":"kafka-caido-164715","modulo":"inventario","opera

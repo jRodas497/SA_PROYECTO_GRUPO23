@@ -1,0 +1,45 @@
+# Solo las capas que lo necesitan llegan a los datos. Requiere Calico (o cualquier CNI con NetworkPolicy).
+# PostgreSQL: aplicación (servicios), plataforma (Keycloak) y el propio namespace (Job de bases).
+# Redis: aplicación y el propio namespace. Las sondas de kubelet salen del nodo y Calico las permite.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  namespace: datos
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - port: 5432
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aplicacion
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: plataforma
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+  namespace: datos
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - port: 6379
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aplicacion
+        - podSelector: {}

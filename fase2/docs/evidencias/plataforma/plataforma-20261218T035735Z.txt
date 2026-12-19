@@ -1,0 +1,133 @@
+Verificación de la plataforma plataforma-20261218T035735Z (2026-12-18T03:57:35Z)
+NAME                                                  STATUS   ROLES           AGE    VERSION   DATOS
+t23-control.us-central1-a.c.ticketera-g23.internal    Ready    control-plane   129m   v1.36.8   si
+t23-worker-1.us-central1-a.c.ticketera-g23.internal   Ready    worker          121m   v1.36.8   
+t23-worker-2.us-central1-a.c.ticketera-g23.internal   Ready    worker          116m   v1.36.8   
+
+== Datos
+NAME                        READY   AGE    CONTAINERS   IMAGES
+statefulset.apps/postgres   1/1     103m   postgres     postgres:18.7-alpine
+statefulset.apps/redis      1/1     103m   redis        redis:8.12.2-alpine
+
+NAME                                     STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE    VOLUMEMODE
+persistentvolumeclaim/datos-postgres-0   Bound    pvc-2b5210a0-0043-41d6-9676-9ea61b121319   10Gi       RWO            local-path     <unset>                 103m   Filesystem
+persistentvolumeclaim/datos-redis-0      Bound    pvc-ceff9eac-3fb4-46ac-b73d-231ee6ccc880   1Gi        RWO            local-path     <unset>                 103m   Filesystem
+
+NAME             READY   STATUS    RESTARTS   AGE    IP              NODE                                                 NOMINATED NODE   READINESS GATES
+pod/postgres-0   1/1     Running   0          103m   10.32.153.137   t23-control.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+pod/redis-0      1/1     Running   0          103m   10.32.153.138   t23-control.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+PASA  PostgreSQL listo: 1
+PASA  Redis listo: 1
+PASA  PVC de PostgreSQL Bound: Bound
+PASA  rol monolito -> base ticketera: ok
+PASA  rol monolito -> base inventario: error
+PASA  rol monolito -> base pagos: error
+PASA  rol monolito -> base keycloak: error
+PASA  rol inventario -> base ticketera: error
+PASA  rol inventario -> base inventario: ok
+PASA  rol inventario -> base pagos: error
+PASA  rol inventario -> base keycloak: error
+PASA  rol pagos -> base ticketera: error
+PASA  rol pagos -> base inventario: error
+PASA  rol pagos -> base pagos: ok
+PASA  rol pagos -> base keycloak: error
+PASA  rol keycloak -> base ticketera: error
+PASA  rol keycloak -> base inventario: error
+PASA  rol keycloak -> base pagos: error
+PASA  rol keycloak -> base keycloak: ok
+PASA  Redis responde con contraseña: PONG
+PASA  Redis rechaza sin contraseña: 1
+PASA  Redis con AOF: yes
+
+== Kafka
+NAME                               READY   WARNINGS   KAFKA VERSION   METADATA VERSION
+kafka.kafka.strimzi.io/ticketera   True               4.4.0           4.4-IV2
+
+NAME                                   DESIRED REPLICAS   ROLES                     NODEIDS
+kafkanodepool.kafka.strimzi.io/doble   3                  ["controller","broker"]   [0,1,2]
+
+NAME                                           CLUSTER     PARTITIONS   REPLICATION FACTOR   READY
+kafkatopic.kafka.strimzi.io/boleto-emitido     ticketera   3            3                    True
+kafkatopic.kafka.strimzi.io/orden-creada       ticketera   3            3                    True
+kafkatopic.kafka.strimzi.io/pago-aprobado      ticketera   3            3                    True
+kafkatopic.kafka.strimzi.io/pago-rechazado     ticketera   3            3                    True
+kafkatopic.kafka.strimzi.io/reserva-creada     ticketera   3            3                    True
+kafkatopic.kafka.strimzi.io/reserva-expirada   ticketera   3            3                    True
+NAME                                         READY   STATUS    RESTARTS   AGE    IP              NODE                                                  NOMINATED NODE   READINESS GATES
+ticketera-doble-0                            1/1     Running   0          102m   10.32.234.6     t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+ticketera-doble-1                            1/1     Running   0          102m   10.32.181.69    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+ticketera-doble-2                            1/1     Running   0          102m   10.32.153.141   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+ticketera-entity-operator-54655885cc-8ktfs   1/1     Running   0          100m   10.32.234.7     t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+ticketera-extra-metrics-54c9bdcfdb-xgk2z     1/1     Running   0          100m   10.32.234.8     t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+PASA  Kafka Ready: True
+PASA  Tres brokers en nodos distintos: 3
+PASA  KafkaTopic reserva-creada Ready: True
+PASA  KafkaTopic orden-creada Ready: True
+PASA  KafkaTopic pago-aprobado Ready: True
+PASA  KafkaTopic pago-rechazado Ready: True
+PASA  KafkaTopic boleto-emitido Ready: True
+PASA  KafkaTopic reserva-expirada Ready: True
+Topic: reserva-creada	TopicId: cFNp2tpVTMaDD4fZ_bHtRg	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2,cleanup.policy=delete,retention.ms=604800000,unclean.leader.election.enable=false
+	Topic: reserva-creada	Partition: 0	Leader: 0	Replicas: 0,1,2	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: reserva-creada	Partition: 1	Leader: 1	Replicas: 1,2,0	Isr: 1,2,0	Elr: 	LastKnownElr: 
+	Topic: reserva-creada	Partition: 2	Leader: 2	Replicas: 2,0,1	Isr: 2,0,1	Elr: 	LastKnownElr: 
+PASA  Sin particiones subreplicadas: 0
+
+== Schema Registry y Keycloak
+PASA  Schema Registry listo (2 réplicas): 2
+   sujetos: ["boleto-emitido-value","orden-creada-value","pago-aprobado-value","pago-rechazado-value","reserva-creada-value","reserva-expirada-value"]
+PASA  Seis esquemas de la Fase 1 registrados: 6
+PASA  Keycloak listo (2 réplicas): 2
+PASA  JWKS del realm ticketera por la red interna: 1
+PASA  El emisor que validan los servicios es el de Keycloak: http://34.29.104.51:30180/realms/ticketera
+
+== Aplicación y fachada
+NAME                         READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                  SELECTOR
+deployment.apps/inventario   2/2     2            2           77m   inventario   ghcr.io/isaacloarca/ticketera-inventario:541992ea99fc   app.kubernetes.io/instance=inventario,app.kubernetes.io/name=inventario
+deployment.apps/monolito     2/2     2            2           82m   monolito     ghcr.io/isaacloarca/ticketera-monolito:541992ea99fc     app.kubernetes.io/instance=monolito,app.kubernetes.io/name=monolito
+deployment.apps/pagos        2/2     2            2           59m   pagos        ghcr.io/isaacloarca/ticketera-pagos:541992ea99fc        app.kubernetes.io/instance=pagos,app.kubernetes.io/name=pagos
+
+NAME                                             REFERENCE               TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/inventario   Deployment/inventario   cpu: 2%/60%   2         6         2          66m
+horizontalpodautoscaler.autoscaling/monolito     Deployment/monolito     cpu: 4%/60%   2         6         2          82m
+horizontalpodautoscaler.autoscaling/pagos        Deployment/pagos        cpu: 6%/70%   2         4         2          51m
+
+NAME                                    MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/inventario   1               N/A               1                     77m
+poddisruptionbudget.policy/monolito     1               N/A               1                     82m
+poddisruptionbudget.policy/pagos        1               N/A               1                     59m
+NAME                      READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/fachada   2/2     2            2           93m
+
+NAME                                          REFERENCE            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/fachada   Deployment/fachada   cpu: 4%/70%   2         4         2          93m
+
+NAME                                 MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/fachada   1               N/A               1                     93m
+PASA  Fachada lista (al menos 2 réplicas): si
+PASA  deployment.apps/inventario con al menos 2 réplicas listas: si
+PASA  deployment.apps/monolito con al menos 2 réplicas listas: si
+PASA  deployment.apps/pagos con al menos 2 réplicas listas: si
+NAME                          READY   STATUS    RESTARTS   AGE   IP             NODE                                                  NOMINATED NODE   READINESS GATES
+inventario-868fbcd8cd-n59vj   1/1     Running   0          62m   10.32.181.91   t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+inventario-868fbcd8cd-nptp6   1/1     Running   0          62m   10.32.234.18   t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+monolito-78549466b4-p8bc6     1/1     Running   0          47m   10.32.181.96   t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+monolito-78549466b4-qb269     1/1     Running   0          46m   10.32.234.21   t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+pagos-864495bf87-rzd5f        1/1     Running   0          51m   10.32.181.95   t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+pagos-864495bf87-xjtwn        1/1     Running   0          50m   10.32.234.20   t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+
+== Observabilidad
+NAME                                                 READY   STATUS    RESTARTS   AGE   IP              NODE                                                  NOMINATED NODE   READINESS GATES
+monitoreo-grafana-5f8787d656-mvl8p                   3/3     Running   0          94m   10.32.234.11    t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+monitoreo-kube-prometheus-operator-ff5cc494d-qnk2z   1/1     Running   0          94m   10.32.181.75    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+monitoreo-kube-state-metrics-55f85c9756-gkzlx        1/1     Running   0          94m   10.32.181.74    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+monitoreo-prometheus-node-exporter-fl44m             1/1     Running   0          94m   10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+monitoreo-prometheus-node-exporter-rqbl9             1/1     Running   0          94m   10.128.0.4      t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+monitoreo-prometheus-node-exporter-rr5j6             1/1     Running   0          94m   10.128.0.3      t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+prometheus-monitoreo-kube-prometheus-prometheus-0    2/2     Running   0          94m   10.32.153.143   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+PASA  Prometheus listo: 1
+PASA  Prometheus responde consultas: 1
+   objetivos caídos según Prometheus: ninguno
+PASA  Lag de Kafka disponible en Prometheus: 1
+
+RESULTADO: PASA

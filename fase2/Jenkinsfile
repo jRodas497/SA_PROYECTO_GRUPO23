@@ -1,0 +1,112 @@
+// Entrega continua de la fase 2 (T12 y T15, ADR-013): pruebas, charts, imagen por commit y despliegue.
+// Las pruebas y las imágenes corren en un pod del namespace ci con Docker adentro (infra/jenkins/agente-ci.yaml).
+// En develop y main las imágenes se publican en el registro con el SHA corto del commit (acuerdos-infra §4).
+// En develop, además, las despliega con Helm desde un pod de plataforma y vuelve atrás si algo falla (T15).
+pipeline {
+    agent none
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()
+        timestamps()
+    }
+    environment {
+        REGISTRO = 'ghcr.io/isaacloarca'
+    }
+    stages {
+        stage('Integración') {
+            // Las opciones de una etapa se aplican antes de pedir su agente: el candado espera sin crear pods.
+            // Un solo agente de ci a la vez, porque la caché de Docker, Maven y Go es un volumen ReadWriteOnce.
+            options {
+                lock('agente-ci')
+                timeout(time: 60, unit: 'MINUTES')
+            }
+            agent {
+                kubernetes {
+                    namespace 'ci'
+                    yamlFile 'fase2/infra/jenkins/agente-ci.yaml'
+                    defaultContainer 'java'
+                }
+            }
+            stages {
+                stage('Versión') {
+                    steps {
+                        container('jnlp') {
+                            script {
+                                env.ETIQUETA = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+                            }
+                        }
+                        echo "Etiqueta de las imágenes: ${env.ETIQUETA}"
+                    }
+                }
+                stage('Pruebas') {
+                    parallel {
+                        stage('Java') {
+                            steps {
+                                dir('fase2') {
+                                    sh './mvnw -B -ntp verify'
+                                }
+                            }
+                            post {
+                                always {
+                                    junit testResults: 'fase2/**/target/surefire-reports/*.xml', allowEmptyResults: true
+                                }
+                            }
+                        }
+                        stage('Go') {
+                            steps {
+                                container('go') {
+                                    dir('fase2/servicios/pagos') {
+                                        sh 'go vet ./... && go test -race ./...'
+                                    }
+                                }
+                            }
+                        }
+                        stage('Charts') {
+                            steps {
+                                container('helm') {
+                                    sh 'fase2/infra/jenkins/revisar-charts.sh'
+                                }
+                            }
+                        }
+                    }
+                }
+                stage('Imágenes') {
+                    steps {
+                        container('dind') {
+                            withCredentials([usernamePassword(credentialsId: 'registro-ghcr',
+                                    usernameVariable: 'REGISTRO_USUARIO', passwordVariable: 'REGISTRO_TOKEN')]) {
+                                sh 'fase2/infra/jenkins/construir-imagenes.sh'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Un solo entorno: se despliega lo que se integra en develop
+        stage('Despliegue') {
+            when {
+                beforeAgent true
+                branch 'develop'
+            }
+            options { timeout(time: 60, unit: 'MINUTES') }
+            agent {
+                kubernetes {
+                    namespace 'plataforma'
+                    yamlFile 'fase2/infra/jenkins/agente-despliegue.yaml'
+                    defaultContainer 'helm'
+                }
+            }
+            steps {
+                sh 'fase2/infra/jenkins/desplegar.sh subir'
+                container('grpcurl') {
+                    sh 'fase2/infra/jenkins/humo.sh'
+                }
+            }
+            post {
+                unsuccessful {
+                    sh 'fase2/infra/jenkins/desplegar.sh volver'
+                }
+            }
+        }
+    }
+}

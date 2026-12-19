@@ -1,0 +1,32 @@
+Prueba de drain drain-20261219T043212Z sobre t23-worker-2.us-central1-a.c.ticketera-g23.internal
+Commit: 29c56913b6d8
+
+== Antes
+  monolito: 2 réplicas listas
+  inventario: 2 réplicas listas
+  pagos: 2 réplicas listas
+  fachada: 2 réplicas listas
+  keycloak: 2 réplicas listas
+  schema-registry: 2 réplicas listas
+  pods en t23-worker-2.us-central1-a.c.ticketera-g23.internal: 20
+== Carga de compras: pruebas/venta-flash/ejecutar.sh; c=$?; echo "la venta flash terminó con código $c (1 = algún objetivo de rendimiento no se cumplió, 2 = no se pudo ejecutar)"; [ "$c" -ne 2 ]
+== Drain de t23-worker-2.us-central1-a.c.ticketera-g23.internal
+  kubectl drain terminó con código 0 en 243 s
+== Observación (90 s)
+  particiones de Kafka por debajo de min.insync.replicas: 0
+  la carga de compras terminó con código 0 (salida en carga.txt)
+== Disponibilidad durante el drain
+  monolito: mínimo de réplicas listas observado = 1
+  inventario: mínimo de réplicas listas observado = 1
+  pagos: mínimo de réplicas listas observado = 2
+  fachada: mínimo de réplicas listas observado = 0
+FALLA fachada se quedó sin réplicas listas
+  keycloak: mínimo de réplicas listas observado = 1
+  schema-registry: mínimo de réplicas listas observado = 1
+== Auditoría de cero sobreventa: d=$(ls -d docs/evidencias/venta-flash/flash-*/ | tail -1); echo "venta flash: $d"; grep "Cero sobreventa" "$d/resultado.txt"; grep -q "^PASA *Cero sobreventa" "$d/resultado.txt"
+  PASA (ver auditoria.txt)
+== Recuperación
+Nodo t23-worker-2.us-central1-a.c.ticketera-g23.internal devuelto al servicio (uncordon)
+  pods Pending tras el uncordon: 0
+
+RESULTADO: FALLA (1 comprobaciones)

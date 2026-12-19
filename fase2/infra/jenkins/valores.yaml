@@ -1,0 +1,104 @@
+# Valores del chart oficial de Jenkins (charts.jenkins.io, versión fijada en instalar.sh). T12, ADR-013.
+# Todo se configura como código (JCasC): si se pierde el volumen, una reinstalación deja el mismo Jenkins.
+# Las credenciales vienen de Secrets que crea instalar.sh; aquí solo están sus nombres.
+
+controller:
+  image:
+    pullPolicy: IfNotPresent
+  # El controller no ejecuta builds: todo corre en pods de agente
+  numExecutors: 0
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { cpu: "1", memory: 2Gi }
+  javaOpts: "-XX:MaxRAMPercentage=70"
+  # Su volumen queda atado al nodo (local-path): va al nodo de datos, que no se drena en las pruebas
+  nodeSelector:
+    ticketera.io/datos: "si"
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+  admin:
+    createSecret: false
+    existingSecret: jenkins-admin
+  # Cada clave del Secret jenkins-credenciales llega a JCasC como ${jenkins-credenciales-<clave>}
+  additionalExistingSecrets:
+    - { name: jenkins-credenciales, keyName: github-usuario }
+    - { name: jenkins-credenciales, keyName: github-token }
+    - { name: jenkins-credenciales, keyName: registro-usuario }
+    - { name: jenkins-credenciales, keyName: registro-token }
+  # Versiones compatibles con el Jenkins del chart (2.580.3): las más nuevas pueden pedir un núcleo mayor
+  installPlugins:
+    - kubernetes:4568.v451eb_61b_83ea_
+    - workflow-aggregator:608.v67378e9d3db_1
+    - git:5.11.1
+    - configuration-as-code:2160.v83dd55ee0c65
+    - job-dsl:3759.v91c1108cc4dd
+    - junit:1458.1460.vd53b_087eeb_2c
+    - credentials-binding:728.v902a_273b_8947
+    - timestamper:1042.v7996c05c9c96
+    - lockable-resources:1633.vfa_1a_23e30db_2
+  JCasC:
+    overwriteConfiguration: true
+    configScripts:
+      credenciales: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - usernamePassword:
+                      scope: GLOBAL
+                      id: github-lectura
+                      description: Lectura del repositorio en GitHub
+                      username: "${jenkins-credenciales-github-usuario}"
+                      password: "${jenkins-credenciales-github-token}"
+                  - usernamePassword:
+                      scope: GLOBAL
+                      id: registro-ghcr
+                      description: Publicación de imágenes en ghcr.io
+                      username: "${jenkins-credenciales-registro-usuario}"
+                      password: "${jenkins-credenciales-registro-token}"
+      trabajos: |
+        jobs:
+          - script: >
+              multibranchPipelineJob('ticketera') {
+                displayName('Ticketera, fase 2')
+                branchSources {
+                  branchSource {
+                    source {
+                      git {
+                        id('ticketera')
+                        remote('https://github.com/IsaacLoarca/SA_PROYECTO_GRUPO23.git')
+                        credentialsId('github-lectura')
+                        traits {
+                          gitBranchDiscovery()
+                          headWildcardFilter {
+                            includes('develop main')
+                            excludes('')
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                factory { workflowBranchProjectFactory { scriptPath('fase2/Jenkinsfile') } }
+                triggers { periodicFolderTrigger { interval('5m') } }
+                orphanedItemStrategy { discardOldItems { numToKeep(5) } }
+              }
+
+# Los pods de agente se conectan por WebSocket al puerto 8080: no hace falta el puerto 50000
+agent:
+  websocket: true
+  namespace: ci
+  # Uno en ci (pruebas e imágenes) y uno en plataforma (despliegue)
+  containerCap: 2
+
+persistence:
+  size: 8Gi
+
+# La ServiceAccount jenkins y sus permisos los crea Plataforma (infra/k8s/rbac-jenkins.yaml), y los de ci, ci.yaml
+serviceAccount:
+  create: false
+  name: jenkins
+rbac:
+  create: false

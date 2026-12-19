@@ -1,0 +1,109 @@
+# Valores del servicio de Pagos. Esqueleto de Plataforma (T17) con lo acordado en docs/contratos/pagos.md §9 y §10;
+# los completa Operación (T11). Contrato de infraestructura: docs/acuerdos-infra.md
+
+nombre: pagos
+componente: pagos
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-pagos
+  tag: ""
+  politica: IfNotPresent
+  secretosDescarga:
+    - registro-imagenes
+
+replicas: 2
+
+# Pagos arranca en un segundo: sin esta espera se reemplazan las dos réplicas antes de que el monolito vuelva a
+# consultar el DNS del Service headless (cada 30 s) y sus llamadas fallan hasta entonces
+segundosListo: 30
+
+puertos:
+  grpc: 9090
+  metricas: 8081
+
+salud:
+  tipo: grpc
+  # Contrato de Pagos §10: "" vive mientras el proceso responde; el servicio con nombre exige la base
+  servicioLiveness: ""
+  servicioReadiness: ticketera.v1.PagosService
+  # Binario Go: 12 x 5 s = 60 s es suficiente incluso con migraciones
+  startup:
+    periodo: 5
+    fallas: 12
+  liveness:
+    periodo: 10
+    fallas: 3
+    timeout: 2
+  readiness:
+    periodo: 5
+    fallas: 2
+    timeout: 2
+
+recursos:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+autoescalado:
+  habilitado: true
+  minimo: 2
+  maximo: 4
+  cpuObjetivo: 70
+
+pdb:
+  habilitado: true
+  minDisponibles: 1
+
+antiafinidad: preferida
+
+metricas:
+  habilitadas: true
+  serviceMonitor: true
+  ruta: /metrics
+  intervalo: 15s
+
+entornoDesdeConfigMaps:
+  - plataforma-direcciones
+
+# Pasarela simulada y fallas configurables (contrato de Pagos §9)
+entorno:
+  POSTGRES_BASE: pagos
+  PAGOS_MODO: APROBAR
+  PAGOS_RETRASO_TARDIO: 10m30s
+  PAGOS_LATENCIA: 0s
+  PAGOS_FALLAS_PORCENTAJE: "0"
+  PAGOS_MAX_CONCURRENCIA: "64"
+
+secretos:
+  - variable: POSTGRES_USUARIO
+    secreto: pagos-bd
+    clave: usuario
+  - variable: POSTGRES_CONTRASENA
+    secreto: pagos-bd
+    clave: contrasena
+
+seguridad:
+  usuario: 65532
+  raizSoloLectura: true
+
+volumenesTemporales:
+  - /tmp
+
+terminacion:
+  gracia: 30
+  preStopSegundos: 5
+
+contenedor: {}
+
+# Decisión D3 del contrato de Pagos: solo los pods del monolito llegan a 9090. Requiere Calico (ya instalado)
+politicaRed:
+  habilitada: true
+  permitirDesde:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: monolito

@@ -1,0 +1,236 @@
+# PostgreSQL de la plataforma (T19): una instancia con una base y un rol exclusivos por dueño.
+# Corre en el nodo etiquetado ticketera.io/datos=si (por defecto el de control): drenar un worker no la toca.
+# Límite: su PVC es local; si ese nodo cae, PostgreSQL no se mueve (ADR-010).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: datos
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: datos
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+# Service headless del StatefulSet: postgres-0.postgres-hl.datos.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-hl
+  namespace: datos
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: datos
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: datos
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: datos
+spec:
+  serviceName: postgres-hl
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+        app.kubernetes.io/part-of: ticketera
+        ticketera.io/capa: datos
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      # Nodo de datos; tolera el taint del nodo de control porque por defecto es ese
+      nodeSelector:
+        ticketera.io/datos: "si"
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:18.7-alpine
+          imagePullPolicy: IfNotPresent
+          args:
+            - -c
+            - max_connections=250
+            - -c
+            - shared_buffers=128MB
+            - -c
+            - password_encryption=scram-sha-256
+            - -c
+            - log_min_duration_statement=500
+            - -c
+            - log_connections=off
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: { name: postgres-admin, key: usuario }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-admin, key: contrasena }
+            - name: POSTGRES_DB
+              value: postgres
+          ports:
+            - name: postgres
+              containerPort: 5432
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -q -h 127.0.0.1 -U \"$POSTGRES_USER\" -d postgres"]
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -q -h 127.0.0.1 -U \"$POSTGRES_USER\" -d postgres"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -q -h 127.0.0.1 -U \"$POSTGRES_USER\" -d postgres"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # La imagen 18 guarda los datos en /var/lib/postgresql/18/docker
+            - name: datos
+              mountPath: /var/lib/postgresql
+            - name: socket
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: socket
+          emptyDir: {}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: datos
+        labels:
+          app.kubernetes.io/name: postgres
+          app.kubernetes.io/part-of: ticketera
+          ticketera.io/capa: datos
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 10Gi
+---
+# Crea o actualiza bases y roles. Idempotente: se borra y se vuelve a aplicar para rotar contraseñas
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-bases
+  namespace: datos
+  labels:
+    app.kubernetes.io/name: postgres-bases
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: datos
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-bases
+        ticketera.io/capa: datos
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: crear-bases
+          image: postgres:18.7-alpine
+          command: ["sh", "/scripts/crear-bases.sh"]
+          env:
+            - name: PGHOST
+              value: postgres.datos.svc.cluster.local
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: { name: postgres-admin, key: usuario }
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-admin, key: contrasena }
+            - name: CONTRASENA_MONOLITO
+              valueFrom:
+                secretKeyRef: { name: postgres-roles, key: monolito }
+            - name: CONTRASENA_INVENTARIO
+              valueFrom:
+                secretKeyRef: { name: postgres-roles, key: inventario }
+            - name: CONTRASENA_PAGOS
+              valueFrom:
+                secretKeyRef: { name: postgres-roles, key: pagos }
+            - name: CONTRASENA_KEYCLOAK
+              valueFrom:
+                secretKeyRef: { name: postgres-roles, key: keycloak }
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: postgres-scripts

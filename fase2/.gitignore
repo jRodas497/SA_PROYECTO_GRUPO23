@@ -1,0 +1,28 @@
+# Salida de compilación de Maven
+target/
+
+# Variables de entorno locales con secretos
+.env
+
+# Archivos de IntelliJ IDEA
+.idea/
+*.iml
+
+# Archivos de Eclipse y NetBeans
+.classpath
+.project
+.settings/
+nbproject/
+
+# Archivos de Visual Studio Code
+.vscode/
+
+# Cache de python
+__pycache__/
+# Credenciales del clúster (copia de infra/secretos/plantilla.env)
+infra/secretos/secretos.env
+infra/secretos/*.env
+!infra/secretos/plantilla.env
+
+# Dependencias empaquetadas por helm dependency build (Chart.lock sí se versiona)
+charts/*/charts/

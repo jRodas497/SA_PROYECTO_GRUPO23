@@ -1,0 +1,123 @@
+# Valores del monolito. Esqueleto de Plataforma (T17); los completa Aplicación (T06).
+# Contrato de nombres, puertos, Secrets y métricas: docs/acuerdos-infra.md
+
+nombre: monolito
+componente: monolito
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-monolito
+  # SHA corto del commit (12 caracteres); Jenkins lo pasa con --set imagen.tag=<sha12>
+  tag: ""
+  politica: IfNotPresent
+  # Secret de descarga; vaciar la lista si el registro es público
+  secretosDescarga:
+    - registro-imagenes
+
+# Sin efecto mientras el HPA esté habilitado: lo decide el HPA
+replicas: 2
+
+puertos:
+  grpc: 9090
+  # Actuator en un puerto aparte (management.server.port=8081): pendiente de T06
+  metricas: 8081
+
+salud:
+  tipo: grpc
+  # Nombres de la política de salud de application.yml (spring.grpc.server.health.service)
+  servicioLiveness: liveness
+  servicioReadiness: readiness
+  # 36 x 5 s = 180 s para arrancar la JVM y aplicar las migraciones
+  startup:
+    periodo: 5
+    fallas: 36
+  liveness:
+    periodo: 10
+    fallas: 3
+    timeout: 2
+  readiness:
+    periodo: 5
+    fallas: 2
+    timeout: 2
+
+# Medir en la prueba piloto (T13/T23) y ajustar; el HPA calcula sobre el request de CPU
+recursos:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    cpu: 1500m
+    memory: 1Gi
+
+autoescalado:
+  habilitado: true
+  minimo: 2
+  maximo: 6
+  cpuObjetivo: 60
+
+pdb:
+  habilitado: true
+  minDisponibles: 1
+
+antiafinidad: preferida
+
+metricas:
+  # Actuator en 8081, solo con la ruta de Prometheus (RED por método gRPC, asientos vendidos y resiliencia)
+  habilitadas: true
+  serviceMonitor: true
+  ruta: /actuator/prometheus
+  intervalo: 15s
+
+# Direcciones de PostgreSQL, Redis, Kafka, Schema Registry y Keycloak (las crea Plataforma)
+entornoDesdeConfigMaps:
+  - plataforma-direcciones
+
+# Variables literales del monolito
+entorno:
+  SPRING_GRPC_SERVER_ADDRESS: "0.0.0.0"
+  POSTGRES_BASE: ticketera
+  # Pasarela simulada de la Fase 1; solo se usa con TICKETERA_PAGOS_DESTINO=en-proceso
+  TICKETERA_PAGOS_MODO: APROBAR
+  # Pagos en este proceso (en-proceso) o en el servicio extraído (grpc). Su corte lo cambia con
+  #   helm upgrade monolito charts/monolito -n aplicacion --reuse-values --set entorno.TICKETERA_PAGOS_DESTINO=grpc
+  TICKETERA_PAGOS_DESTINO: en-proceso
+  # Solo se usa con destino grpc: puerto 9090 de Pagos por el Service headless, para repartir con round_robin.
+  # El valor por defecto del código (127.0.0.1:9095) solo sirve en local
+  TICKETERA_PAGOS_GRPC_DIRECCION: dns:///pagos-pods.aplicacion.svc.cluster.local:9090
+  TICKETERA_PAGOS_GRPC_BALANCEO: round_robin
+  # Inventario en este proceso (en-proceso) o en el servicio extraído (grpc). El corte lo cambia con
+  #   helm upgrade monolito charts/monolito -n aplicacion --reuse-values --set entorno.TICKETERA_INVENTARIO_DESTINO=grpc
+  # y el cambio de valores reinicia los pods (anotación ticketera.io/configuracion)
+  TICKETERA_INVENTARIO_DESTINO: en-proceso
+  # Solo se usa con destino grpc: puerto interno 9091 por el Service headless, para repartir con round_robin
+  TICKETERA_INVENTARIO_GRPC_DIRECCION: dns:///inventario-pods.aplicacion.svc.cluster.local:9091
+  TICKETERA_INVENTARIO_GRPC_BALANCEO: round_robin
+
+# Credenciales: solo referencias a Secrets, nunca valores
+secretos:
+  - variable: POSTGRES_USUARIO
+    secreto: monolito-bd
+    clave: usuario
+  - variable: POSTGRES_CONTRASENA
+    secreto: monolito-bd
+    clave: contrasena
+  - variable: SPRING_DATA_REDIS_PASSWORD
+    secreto: redis
+    clave: contrasena
+
+seguridad:
+  usuario: 65532
+  raizSoloLectura: true
+
+volumenesTemporales:
+  - /tmp
+
+terminacion:
+  gracia: 30
+  preStopSegundos: 5
+
+contenedor: {}
+
+politicaRed:
+  habilitada: false

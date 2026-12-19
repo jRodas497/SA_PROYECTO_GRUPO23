@@ -1,0 +1,171 @@
+# Fachada Strangler Fig (T22, Plataforma). Envoy decide método por método si la llamada va al monolito o al servicio extraído.
+# Cambiar un destino:   helm upgrade fachada charts/fachada -n plataforma --reuse-values --set rutas.reservarAsiento.destino=inventario
+# Pausar un método:    ... --set rutas.reservarAsiento.destino=rechazar   (responde UNAVAILABLE sin llamar a nadie)
+# Volver atrás:         helm rollback fachada 0 -n plataforma
+# El rollback de ruteo no revierte datos; ver docs/adr/ADR-011-fachada-envoy-por-metodo.md
+
+nombre: fachada
+componente: fachada
+capa: plataforma
+
+imagen:
+  registro: docker.io/envoyproxy
+  repositorio: envoy
+  # Variante distroless: sin shell y con usuario 65532
+  tag: distroless-v1.40.2
+  politica: IfNotPresent
+  secretosDescarga: []
+
+replicas: 2
+
+puertos:
+  # Entrada gRPC de los clientes
+  grpc: 8080
+  # /ready y /stats/prometheus
+  metricas: 9902
+
+# Único punto de entrada desde fuera del clúster
+servicio:
+  tipo: NodePort
+  puerto: 8080
+  nodePort: 30090
+
+salud:
+  tipo: http
+  puertoHttp: 9902
+  rutaLiveness: /ready
+  rutaReadiness: /ready
+  startup:
+    periodo: 2
+    fallas: 15
+  liveness:
+    periodo: 10
+    fallas: 3
+    timeout: 2
+  readiness:
+    periodo: 5
+    fallas: 2
+    timeout: 2
+
+recursos:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 1000m
+    memory: 256Mi
+
+autoescalado:
+  habilitado: true
+  minimo: 2
+  maximo: 4
+  cpuObjetivo: 70
+
+pdb:
+  habilitado: true
+  minDisponibles: 1
+
+antiafinidad: preferida
+
+metricas:
+  habilitadas: true
+  serviceMonitor: true
+  ruta: /stats/prometheus
+  intervalo: 15s
+
+entornoDesdeConfigMaps: []
+entorno: {}
+secretos: []
+
+seguridad:
+  usuario: 65532
+  raizSoloLectura: true
+
+volumenesTemporales:
+  - /tmp
+
+volumenesConfigMap:
+  - nombre: configuracion
+    configMap: fachada-envoy
+    ruta: /etc/envoy
+
+contenedor:
+  argumentos:
+    - --config-path
+    - /etc/envoy/envoy.yaml
+    # Al recibir SIGTERM deja de aceptar conexiones nuevas y da 5 s a las que están abiertas
+    - --drain-time-s
+    - "5"
+    - --log-level
+    - info
+
+terminacion:
+  gracia: 20
+  preStopSegundos: 5
+
+politicaRed:
+  habilitada: false
+
+# Backends. Se usa el Service headless de cada uno para repartir llamadas entre réplicas
+destinos:
+  monolito:
+    direccion: monolito-pods.aplicacion.svc.cluster.local
+    puerto: 9090
+    servicioSalud: readiness
+  inventario:
+    direccion: inventario-pods.aplicacion.svc.cluster.local
+    puerto: 9090
+    servicioSalud: readiness
+
+# Destino reservado rechazar: pausa el método (paso 3 del corte de Inventario). El mensaje va en grpc-message:
+# sin espacios ni %, porque la cabecera se envía tal cual y Envoy interpreta % como variable
+pausa:
+  mensaje: pausado-por-corte-de-datos-reintente-en-unos-segundos
+
+# Una entrada por método público de la Fase 1. PagosService no aparece: no se publica (contrato de Pagos §2)
+rutas:
+  listarEventos:
+    metodo: /ticketera.v1.CatalogoService/ListarEventos
+    destino: monolito
+    plazo: 5s
+  obtenerDisponibilidad:
+    metodo: /ticketera.v1.InventarioService/ObtenerDisponibilidad
+    destino: monolito
+    plazo: 5s
+  reservarAsiento:
+    metodo: /ticketera.v1.InventarioService/ReservarAsiento
+    destino: monolito
+    plazo: 5s
+  crearOrden:
+    metodo: /ticketera.v1.OrdenesService/CrearOrden
+    destino: monolito
+    plazo: 5s
+  consultarOrden:
+    metodo: /ticketera.v1.OrdenesService/ConsultarOrden
+    destino: monolito
+    plazo: 5s
+  salud:
+    metodo: /grpc.health.v1.Health/Check
+    destino: monolito
+    plazo: 2s
+
+# Chequeo gRPC activo de cada pod del backend, además de su readiness en Kubernetes
+verificacionSalud:
+  habilitada: true
+  intervalo: 5s
+  tiempoLimite: 1s
+  fallas: 2
+  exitos: 1
+
+# Backpressure en la entrada; a ajustar con la prueba piloto (T13/T23)
+limites:
+  maxConexionesEntrantes: 10000
+  maxConexiones: 1024
+  maxPendientes: 256
+  maxPeticiones: 512
+  maxReintentos: 3
+
+deteccionAtipicos:
+  errores5xxConsecutivos: 5
+  expulsion: 15s
+  maxPorcentaje: 50

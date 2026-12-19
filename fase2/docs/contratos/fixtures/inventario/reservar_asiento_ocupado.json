@@ -1,0 +1,16 @@
+{
+  "caso": "reservar_asiento_ocupado",
+  "metodo": "ticketera.v1.InventarioService/ReservarAsiento",
+  "cabeceras": {
+    "x-correlation-id": "fixture-reservar-2"
+  },
+  "solicitud": {
+    "eventoId": "28034012-fc1d-45dd-b034-1b324758f0dc",
+    "asientoId": "b681796d-f802-6bbd-6bd6-e80c50db6ed7",
+    "requestId": "66666666-6666-4666-8666-666666666666"
+  },
+  "error": {
+    "codigo": "FAILED_PRECONDITION",
+    "reason": "ASIENTO_NO_DISPONIBLE"
+  }
+}

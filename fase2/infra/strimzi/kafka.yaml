@@ -1,0 +1,116 @@
+# Kafka de la plataforma (T20) con Strimzi 1.4.0 en modo KRaft. Justificación en docs/adr/ADR-010.
+#
+# Tres nodos con rol doble (controlador y broker), uno por nodo del clúster: el de control y los dos workers.
+# - Factor de replicación 3 y min.insync.replicas 2: con acks=all un mensaje confirmado está en al menos dos brokers.
+# - Drenar un worker deja dos brokers y dos votantes de KRaft: hay quorum (2 de 3) e ISR suficiente; se sigue escribiendo.
+# - Perder dos nodos a la vez detiene las escrituras (NOT_ENOUGH_REPLICAS) en lugar de aceptar mensajes con una sola copia:
+#   la Outbox los retiene y se publican al volver. No hay pérdida silenciosa.
+# - El volumen de cada broker es local a su nodo: el broker de un nodo drenado queda Pending hasta el uncordon.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: doble
+  namespace: plataforma
+  labels:
+    strimzi.io/cluster: ticketera
+spec:
+  replicas: 3
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        class: local-path
+        size: 10Gi
+        deleteClaim: false
+        kraftMetadata: shared
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+  # Memoria de Kafka limitada, como pide el enunciado; el resto del límite queda para la caché de páginas
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 512m
+  template:
+    pod:
+      # Un broker por nodo: dos réplicas en el mismo nodo romperían la garantía de min.insync.replicas
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  strimzi.io/cluster: ticketera
+                  strimzi.io/pool-name: doble
+      # El tercer broker corre en el nodo de control
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: ticketera
+  namespace: plataforma
+spec:
+  kafka:
+    # Misma versión que la Fase 1 (apache/kafka:4.4.0); es la versión por defecto de Strimzi 1.4.0
+    version: 4.4.0
+    metadataVersion: 4.4-IV2
+    listeners:
+      # Solo dentro del clúster y sin TLS, como en la Fase 1. Strimzi genera la NetworkPolicy del listener:
+      # solo los namespaces aplicacion (servicios) y plataforma (Schema Registry) llegan al puerto 9092
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+        networkPolicyPeers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: aplicacion
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: plataforma
+    config:
+      # Durabilidad: tres copias y al menos dos confirmadas en cada escritura con acks=all
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      # Un líder solo se elige entre réplicas al día: nunca se pierden mensajes confirmados para ganar disponibilidad
+      unclean.leader.election.enable: false
+      # Los tópicos se declaran como KafkaTopic; un nombre mal escrito no crea uno nuevo en silencio
+      auto.create.topics.enable: false
+    # Reparte los líderes y las réplicas entre nodos distintos
+    rack:
+      topologyKey: kubernetes.io/hostname
+  entityOperator:
+    topicOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 384Mi
+    template:
+      pod:
+        tolerations:
+          - key: node-role.kubernetes.io/control-plane
+            operator: Exists
+            effect: NoSchedule
+  # Lag de los grupos de consumidores para Prometheus (kafka_consumergroup_lag). Reemplaza a Kafka Exporter en 1.4.0
+  extraMetrics:
+    topicRegex: ".*"
+    groupRegex: ".*"
+    prometheusEndpoint: {}
+    collectionIntervalMs: 15000

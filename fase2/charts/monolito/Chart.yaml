@@ -1,0 +1,11 @@
+# Chart del release monolito; las plantillas vienen de ticketera-lib
+apiVersion: v2
+name: monolito
+description: Monolito de la Fase 1 (Catálogo, Órdenes como orquestador y Notificaciones)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: ticketera-lib
+    version: 0.2.1
+    repository: file://../ticketera-lib

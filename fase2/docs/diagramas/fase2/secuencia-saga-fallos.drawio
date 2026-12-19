@@ -1,0 +1,285 @@
+<mxfile host="app.diagrams.net" pages="1">
+  <diagram id="sq1" name="Secuencia Saga con fallos">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="2920" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sq-l-comp" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;collapsible=0;recursiveResize=0;outlineConnect=0;size=60;participant=umlActor;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;" value="Comprador" vertex="1">
+          <mxGeometry x="80" y="40" width="40" height="2744" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-l-fach" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;collapsible=0;recursiveResize=0;outlineConnect=0;size=60;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;" value="Fachada&lt;br&gt;(Envoy)" vertex="1">
+          <mxGeometry x="260" y="40" width="200" height="2744" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-l-ord" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;collapsible=0;recursiveResize=0;outlineConnect=0;size=60;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;" value="Órdenes&lt;br&gt;(monolito, orquestador)" vertex="1">
+          <mxGeometry x="600" y="40" width="200" height="2744" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-l-inv" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;collapsible=0;recursiveResize=0;outlineConnect=0;size=60;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;" value="Inventario" vertex="1">
+          <mxGeometry x="960" y="40" width="200" height="2744" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-l-pag" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;collapsible=0;recursiveResize=0;outlineConnect=0;size=60;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;" value="Pagos" vertex="1">
+          <mxGeometry x="1280" y="40" width="200" height="2744" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-l-kaf" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;collapsible=0;recursiveResize=0;outlineConnect=0;size=60;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;" value="Kafka" vertex="1">
+          <mxGeometry x="1600" y="40" width="200" height="2744" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m2" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="1. ReservarAsiento">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="100" y="170" as="sourcePoint" />
+            <mxPoint x="360" y="170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m3" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="2. ReservarAsiento (ruta reservarAsiento)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="360" y="214" as="sourcePoint" />
+            <mxPoint x="1060" y="214" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n4" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="3. reserva ACTIVA por 10 minutos&lt;br&gt;ReservaCreada en la outbox" vertex="1">
+          <mxGeometry x="910" y="258" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m5" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="4. reservaId y expiresAt (vuelve por la fachada)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1060" y="322" as="sourcePoint" />
+            <mxPoint x="100" y="322" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m6" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="5. CrearOrden">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="100" y="366" as="sourcePoint" />
+            <mxPoint x="360" y="366" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m7" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="6. CrearOrden (ruta crearOrden)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="360" y="410" as="sourcePoint" />
+            <mxPoint x="700" y="410" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m8" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="7. ObtenerReservaVigente (puerto 9091)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="454" as="sourcePoint" />
+            <mxPoint x="1060" y="454" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m9" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="8. la reserva sigue vigente">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1060" y="498" as="sourcePoint" />
+            <mxPoint x="700" y="498" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n10" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="9. Orden: PENDIENTE_PAGO&lt;br&gt;OrdenCreada en la outbox (misma transacción)" vertex="1">
+          <mxGeometry x="550" y="542" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m11" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="10. la orden queda en PENDIENTE_PAGO (vuelve por la fachada)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="606" as="sourcePoint" />
+            <mxPoint x="100" y="606" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-f1" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;fillColor=none;strokeColor=#333333;fontStyle=1;fontSize=12;width=400;height=25;" value="Preparación común: reservar el asiento y crear la orden" vertex="1">
+          <mxGeometry x="20" y="130" width="1840" height="524" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-s13" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="720" as="sourcePoint" />
+            <mxPoint x="700" y="744" as="targetPoint" />
+            <Array as="points"><mxPoint x="750" y="720" /><mxPoint x="750" y="744" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-t14" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;" value="A1. pedirCobros (cada 1 s)" vertex="1">
+          <mxGeometry x="758" y="716" width="270" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m15" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A2. CobrarOrden (plazo de 2 s)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="772" as="sourcePoint" />
+            <mxPoint x="1380" y="772" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n16" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="A3. pago RECHAZADO&lt;br&gt;PagoRechazado en la outbox (misma transacción)" vertex="1">
+          <mxGeometry x="1220" y="816" width="320" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m17" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A4. pago RECHAZADO, creado = true">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1380" y="880" as="sourcePoint" />
+            <mxPoint x="700" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n18" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="A5. marca el cobro como pedido&lt;br&gt;la orden sigue en PENDIENTE_PAGO" vertex="1">
+          <mxGeometry x="550" y="924" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m19" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A6. pago-rechazado (relay de Pagos)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1380" y="988" as="sourcePoint" />
+            <mxPoint x="1700" y="988" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m20" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A7. pago-rechazado (ConsumidorDeLaSaga, ordenes-saga)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1700" y="1032" as="sourcePoint" />
+            <mxPoint x="700" y="1032" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n21" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="A8. Orden: PENDIENTE_PAGO → RECHAZADA&lt;br&gt;motivo PAGO_RECHAZADO; liberación pendiente" vertex="1">
+          <mxGeometry x="550" y="1076" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m22" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A9. LiberarReserva (puerto 9091)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="1140" as="sourcePoint" />
+            <mxPoint x="1060" y="1140" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n23" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="A10. reserva LIBERADA&lt;br&gt;el asiento vuelve a DISPONIBLE" vertex="1">
+          <mxGeometry x="910" y="1184" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m24" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A11. LIBERADA (la orden apaga la liberación pendiente)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1060" y="1248" as="sourcePoint" />
+            <mxPoint x="700" y="1248" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m25" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="A12. confirma el offset (commitSync)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="1292" as="sourcePoint" />
+            <mxPoint x="1700" y="1292" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n26" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="Estado final: RECHAZADA" vertex="1">
+          <mxGeometry x="550" y="1336" width="300" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-n27" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="Si Inventario no responde en A9: la orden queda en RECHAZADA con la liberación pendiente, el consumidor confirma el offset igual y retomarDetenidas (cada 15 s) repite LiberarReserva" vertex="1">
+          <mxGeometry x="520" y="1384" width="720" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-f12" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;fillColor=none;strokeColor=#333333;fontStyle=1;fontSize=12;width=330;height=25;" value="Escenario 1: el pago es rechazado" vertex="1">
+          <mxGeometry x="20" y="680" width="1840" height="784" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-s29" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="1530" as="sourcePoint" />
+            <mxPoint x="700" y="1554" as="targetPoint" />
+            <Array as="points"><mxPoint x="750" y="1530" /><mxPoint x="750" y="1554" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-t30" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;" value="B1. pedirCobros (cada 1 s)" vertex="1">
+          <mxGeometry x="758" y="1526" width="270" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m31" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B2. CobrarOrden (plazo de 2 s)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="1582" as="sourcePoint" />
+            <mxPoint x="1380" y="1582" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n32" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="B3. vence el plazo de 2 s (DEADLINE_EXCEEDED)&lt;br&gt;un timeout no es un rechazo: antes de decidir&lt;br&gt;se consulta el pago" vertex="1">
+          <mxGeometry x="530" y="1626" width="340" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m33" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B4. ConsultarPago (plazo de 1 s)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="1706" as="sourcePoint" />
+            <mxPoint x="1380" y="1706" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-g35" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" value="[no hay pago: el plazo venció antes de cobrar]" vertex="1">
+          <mxGeometry x="110" y="1753" width="520" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m36" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B5. NOT_FOUND (PAGO_NO_ENCONTRADO)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1380" y="1786" as="sourcePoint" />
+            <mxPoint x="700" y="1786" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n37" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="B6. Pagos no respondió: la orden sigue&lt;br&gt;en PENDIENTE_PAGO, no pasa a RECHAZADA" vertex="1">
+          <mxGeometry x="550" y="1830" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m38" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B7. CobrarOrden otra vez (reintento, 2 intentos en total)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="1894" as="sourcePoint" />
+            <mxPoint x="1380" y="1894" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n39" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="B8. un solo cobro por orden (orden_id único)&lt;br&gt;pago APROBADO; PagoAprobado en la outbox" vertex="1">
+          <mxGeometry x="1220" y="1938" width="320" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m40" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B9. pago APROBADO, creado = true">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1380" y="2002" as="sourcePoint" />
+            <mxPoint x="700" y="2002" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n41" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="Si el segundo intento también falla, la orden sigue en PENDIENTE_PAGO y la pasada siguiente (1 s después) vuelve a pedir el cobro con el mismo orden_id. Con el 50 % de fallas en una ventana de 20 llamadas, el circuito de Pagos se abre 10 s y pedirCobros omite la pasada" vertex="1">
+          <mxGeometry x="400" y="2046" width="840" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-sep42" edge="1" parent="1" style="endArrow=none;dashed=1;html=1;strokeColor=#333333;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="50" y="2132" as="sourcePoint" />
+            <mxPoint x="1830" y="2132" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-g43" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" value="[hay pago: el plazo venció después de cobrar]" vertex="1">
+          <mxGeometry x="90" y="2135" width="520" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m44" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B10. ConsultarPago devuelve el pago APROBADO">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1380" y="2168" as="sourcePoint" />
+            <mxPoint x="700" y="2168" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n45" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="B11. el cobro se da por pedido y no se repite" vertex="1">
+          <mxGeometry x="550" y="2212" width="300" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-f34" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;fillColor=none;strokeColor=#333333;fontStyle=1;fontSize=12;width=50;height=25;" value="alt" vertex="1">
+          <mxGeometry x="50" y="1750" width="1780" height="510" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m46" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B12. pago-aprobado (relay de Pagos)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1380" y="2294" as="sourcePoint" />
+            <mxPoint x="1700" y="2294" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-m47" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B13. pago-aprobado (ConsumidorDeLaSaga, ordenes-saga)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1700" y="2338" as="sourcePoint" />
+            <mxPoint x="700" y="2338" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n48" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="B14. Orden: PENDIENTE_PAGO → PAGO_APROBADO&lt;br&gt;→ CONFIRMANDO_ASIENTO" vertex="1">
+          <mxGeometry x="520" y="2382" width="360" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m49" edge="1" parent="1" style="html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B15. ConfirmarReserva (puerto 9091)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="2446" as="sourcePoint" />
+            <mxPoint x="1060" y="2446" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n50" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="B16. reserva CONFIRMADA&lt;br&gt;el asiento queda VENDIDO" vertex="1">
+          <mxGeometry x="910" y="2490" width="300" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m51" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B17. CONFIRMADA">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1060" y="2554" as="sourcePoint" />
+            <mxPoint x="700" y="2554" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n52" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="B18. Orden: CONFIRMANDO_ASIENTO → PENDIENTE_BOLETO&lt;br&gt;→ COMPLETADA (el boleto se emite en el monolito)" vertex="1">
+          <mxGeometry x="500" y="2598" width="400" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-m53" edge="1" parent="1" style="html=1;endArrow=open;endFill=0;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;verticalAlign=bottom;" value="B19. confirma el offset (commitSync)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="2662" as="sourcePoint" />
+            <mxPoint x="1700" y="2662" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sq-n54" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;fontStyle=1;" value="Estado final: COMPLETADA" vertex="1">
+          <mxGeometry x="550" y="2706" width="300" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-f28" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;fillColor=none;strokeColor=#333333;fontStyle=1;fontSize=12;width=360;height=25;" value="Escenario 2: el cobro tarda más del plazo" vertex="1">
+          <mxGeometry x="20" y="1490" width="1840" height="1268" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-n55" parent="1" style="shape=note;size=10;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="No se dibuja la compensación del dinero: cuando un pago aprobado llega con la reserva vencida, o ConfirmarReserva responde NO_VIGENTE, la orden pasa por COMPENSANDO (RevertirPago y LiberarReserva) hasta COMPENSADA" vertex="1">
+          <mxGeometry x="20" y="2784" width="1080" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="sq-leyenda56" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;" value="Línea continua: llamada o evento. Línea punteada: respuesta o confirmación. Azul: estado de la orden. Amarillo: lo que pasa dentro de un servicio." vertex="1">
+          <mxGeometry x="20" y="2860" width="1500" height="22" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

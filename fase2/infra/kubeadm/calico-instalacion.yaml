@@ -1,0 +1,22 @@
+# Calico con el operador (T18). VXLAN siempre: funciona en GCP sin reglas extra de IP-in-IP y en redes locales.
+# El CIDR lo sustituye 02-iniciar-control.sh con POD_CIDR de versiones.env.
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  calicoNetwork:
+    bgp: Disabled
+    ipPools:
+      - name: default-ipv4-ippool
+        blockSize: 26
+        cidr: ${POD_CIDR}
+        encapsulation: VXLAN
+        natOutgoing: Enabled
+        nodeSelector: all()
+---
+apiVersion: operator.tigera.io/v1
+kind: APIServer
+metadata:
+  name: default
+spec: {}

@@ -1,0 +1,2 @@
+Defaulted container "kafka" out of: kafka, kafka-init (init)
+error: unable to upgrade connection: pod ticketera-doble-0 does not have a host assigned

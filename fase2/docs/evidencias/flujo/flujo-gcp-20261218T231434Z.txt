@@ -1,0 +1,23 @@
+PASA       Salud: liveness y readiness responden SERVING sin token
+PASA       Identidad: sin token responde Unauthenticated
+PASA       Identidad: un token alterado responde Unauthenticated
+PASA       Catálogo: ListarEventos devuelve eventos — 4 eventos
+PASA       Correlación: el x-correlation-id enviado vuelve en la respuesta — flujo-e0147859-9169-4e99-8ecf-b8ef3a3b2855
+PASA       Roles: organizador-staff no puede reservar
+PASA       Errores: reservar un asiento inexistente responde NotFound
+PASA       Reserva: se crea, el reintento no la duplica y otro pedido es rechazado — reservaId=0ec3889f-9369-4405-8baa-3ef2584d29ba
+PASA       Compra exitosa: la orden se completa, hay boleto y repetir CrearOrden no la duplica — ordenId=98129093-1938-4250-a041-6e2bf2b490a3 boletoId=bfa801b9-50d3-4ce0-b6db-3df31656cd57
+BLOQUEADO  Sin duplicados: la compra repetida dejó un solo cobro, un solo boleto y un solo BoletoEmitido — no se pudo consultar PostgreSQL: error while interpolating services.keycloak.environment.KC_BOOTSTRAP_ADMIN_PASSWORD: required variable KEYCLOAK_ADMIN_CONTRASENA is missing a value: defina KEYCLOAK_ADMIN_CONTRASENA en .env
+error while interpolating services.keycloak.environment.KC_BOOTSTRAP_ADMIN_USERNAME: required variable KEYCLOA
+OMITIDO    Pago rechazado — configure Pagos para rechazar y use --pagos-rechaza
+PASA       Errores: consultar una orden inexistente responde NotFound
+OMITIDO    Pago tardío — configure Pagos para aprobar tarde y use --pago-tardio
+OMITIDO    Expiración — tarda 10 minutos; use --con-expiracion
+
+PASA=10  FALLA=0  BLOQUEADO=1  OMITIDO=3
+
+== Sin duplicados en el clúster (orden 98129093-1938-4250-a041-6e2bf2b490a3)
+boletos de la orden: 1
+BoletoEmitido en la outbox: 1
+pagos de la orden: 1
+ordenes con mas de un pago: 0

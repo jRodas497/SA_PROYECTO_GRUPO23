@@ -1,0 +1,170 @@
+# Configuración básica de la aplicación
+spring:
+  application:
+    name: ticketera-monolito
+
+  # Sin banner, para que cada línea de la consola sea un registro
+  main:
+    banner-mode: off
+
+  # Sin la ruta /error de Spring MVC, para que el puerto HTTP solo responda las métricas
+  autoconfigure:
+    exclude: org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfiguration
+
+  # Hilos de las tareas programadas: expiración de reservas, pagos tardíos y los cobros y la recuperación de la Saga.
+  # Con uno solo, una tarea lenta retrasaría a las demás
+  task:
+    scheduling:
+      pool:
+        size: 4
+
+  # Dirección de escucha del servidor gRPC, solo local si no se indica otra
+  grpc:
+    server:
+      address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
+      # Política de salud: liveness solo dice que el proceso responde y readiness exige PostgreSQL.
+      # Kafka, Redis y Keycloak quedan fuera a propósito: sin ellos la plataforma sigue atendiendo de forma degradada
+      health:
+        service:
+          liveness:
+            include: ping
+          readiness:
+            include: db
+      # El gRPC queda en Netty y sin la observación automática, que publicaría métricas con otros nombres
+      servlet:
+        enabled: false
+      observation:
+        enabled: false
+
+  # Redis para la idempotencia de los consumidores; con límites cortos para no frenar si está caído
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PUERTO:16379}
+      timeout: 500ms
+      connect-timeout: 500ms
+
+  # Conexión a PostgreSQL tomada de variables de entorno; base, usuario y contraseña no tienen valor por defecto
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:15432}/${POSTGRES_BASE}
+    username: ${POSTGRES_USUARIO}
+    password: ${POSTGRES_CONTRASENA}
+
+  # Las migraciones las ejecuta la clase de configuración propia, no el arranque automático
+  flyway:
+    enabled: false
+
+# Validación de tokens; el emisor y las llaves van por separado porque pueden tener direcciones distintas
+ticketera:
+  # Inventario en este proceso o como servicio aparte; las propiedades de grpc solo se usan con el destino grpc
+  inventario:
+    destino: ${TICKETERA_INVENTARIO_DESTINO:en-proceso}
+    grpc:
+      direccion: ${TICKETERA_INVENTARIO_GRPC_DIRECCION:dns:///127.0.0.1:9091}
+      balanceo: ${TICKETERA_INVENTARIO_GRPC_BALANCEO:round_robin}
+      plazo-confirmar: ${TICKETERA_INVENTARIO_GRPC_PLAZO_CONFIRMAR:2s}
+      plazo-liberar: ${TICKETERA_INVENTARIO_GRPC_PLAZO_LIBERAR:2s}
+      plazo-obtener-vigente: ${TICKETERA_INVENTARIO_GRPC_PLAZO_OBTENER_VIGENTE:1s}
+
+  # Pagos en este proceso o como servicio aparte; las propiedades de grpc solo se usan con el destino grpc
+  pagos:
+    destino: ${TICKETERA_PAGOS_DESTINO:en-proceso}
+    grpc:
+      direccion: ${TICKETERA_PAGOS_GRPC_DIRECCION:dns:///127.0.0.1:9095}
+      balanceo: ${TICKETERA_PAGOS_GRPC_BALANCEO:round_robin}
+      plazo-cobrar: ${TICKETERA_PAGOS_GRPC_PLAZO_COBRAR:2s}
+      plazo-revertir: ${TICKETERA_PAGOS_GRPC_PLAZO_REVERTIR:2s}
+      plazo-consultar: ${TICKETERA_PAGOS_GRPC_PLAZO_CONSULTAR:1s}
+
+  # Consumidor de la Saga: eventos por poll, intervalo máximo entre polls y tiempo de lote antes de cortarlo
+  ordenes:
+    saga:
+      consumidor:
+        max-poll-registros: ${TICKETERA_ORDENES_SAGA_CONSUMIDOR_MAX_POLL_REGISTROS:50}
+        max-poll-intervalo: ${TICKETERA_ORDENES_SAGA_CONSUMIDOR_MAX_POLL_INTERVALO:5m}
+        presupuesto-poll: ${TICKETERA_ORDENES_SAGA_CONSUMIDOR_PRESUPUESTO_POLL:60s}
+
+  # Llamadas simultáneas que atiende cada réplica por el puerto gRPC público; el exceso se rechaza sin esperar
+  entrada:
+    concurrentes: ${TICKETERA_ENTRADA_CONCURRENTES:64}
+
+  resiliencia:
+    # Reintentos, circuit breaker y bulkhead de las llamadas a Pagos
+    pagos:
+      intentos-maximos: ${TICKETERA_RESILIENCIA_PAGOS_INTENTOS_MAXIMOS:2}
+      espera-inicial: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_INICIAL:200ms}
+      multiplicador: ${TICKETERA_RESILIENCIA_PAGOS_MULTIPLICADOR:2.0}
+      jitter: ${TICKETERA_RESILIENCIA_PAGOS_JITTER:0.5}
+      ventana: ${TICKETERA_RESILIENCIA_PAGOS_VENTANA:20}
+      minimo-llamadas: ${TICKETERA_RESILIENCIA_PAGOS_MINIMO_LLAMADAS:10}
+      umbral-fallas: ${TICKETERA_RESILIENCIA_PAGOS_UMBRAL_FALLAS:50}
+      umbral-lentas: ${TICKETERA_RESILIENCIA_PAGOS_UMBRAL_LENTAS:50}
+      llamada-lenta: ${TICKETERA_RESILIENCIA_PAGOS_LLAMADA_LENTA:1s}
+      espera-abierto: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_ABIERTO:10s}
+      llamadas-prueba: ${TICKETERA_RESILIENCIA_PAGOS_LLAMADAS_PRUEBA:3}
+      concurrentes: ${TICKETERA_RESILIENCIA_PAGOS_CONCURRENTES:10}
+      espera-bulkhead: ${TICKETERA_RESILIENCIA_PAGOS_ESPERA_BULKHEAD:0ms}
+    # Reintentos, circuit breaker y bulkhead de las llamadas a Inventario
+    inventario:
+      intentos-maximos: ${TICKETERA_RESILIENCIA_INVENTARIO_INTENTOS_MAXIMOS:2}
+      espera-inicial: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_INICIAL:200ms}
+      multiplicador: ${TICKETERA_RESILIENCIA_INVENTARIO_MULTIPLICADOR:2.0}
+      jitter: ${TICKETERA_RESILIENCIA_INVENTARIO_JITTER:0.5}
+      ventana: ${TICKETERA_RESILIENCIA_INVENTARIO_VENTANA:20}
+      minimo-llamadas: ${TICKETERA_RESILIENCIA_INVENTARIO_MINIMO_LLAMADAS:10}
+      umbral-fallas: ${TICKETERA_RESILIENCIA_INVENTARIO_UMBRAL_FALLAS:50}
+      umbral-lentas: ${TICKETERA_RESILIENCIA_INVENTARIO_UMBRAL_LENTAS:50}
+      llamada-lenta: ${TICKETERA_RESILIENCIA_INVENTARIO_LLAMADA_LENTA:1s}
+      espera-abierto: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_ABIERTO:10s}
+      llamadas-prueba: ${TICKETERA_RESILIENCIA_INVENTARIO_LLAMADAS_PRUEBA:3}
+      concurrentes: ${TICKETERA_RESILIENCIA_INVENTARIO_CONCURRENTES:10}
+      espera-bulkhead: ${TICKETERA_RESILIENCIA_INVENTARIO_ESPERA_BULKHEAD:0ms}
+
+  seguridad:
+    emisor: ${TICKETERA_SEGURIDAD_EMISOR:http://localhost:${KEYCLOAK_PUERTO:18180}/realms/ticketera}
+    jwks-uri: ${TICKETERA_SEGURIDAD_JWKS_URI:http://127.0.0.1:${KEYCLOAK_PUERTO:18180}/realms/ticketera/protocol/openid-connect/certs}
+    audiencia: ${TICKETERA_SEGURIDAD_AUDIENCIA:ticketera-monolito}
+    jwks-tiempo-limite: ${TICKETERA_SEGURIDAD_JWKS_TIEMPO_LIMITE:500ms}
+
+  # Publicación de la Outbox en Kafka; el arranque no necesita que Kafka ni el registro de esquemas respondan
+  eventos:
+    servidores: ${TICKETERA_EVENTOS_SERVIDORES:127.0.0.1:${KAFKA_PUERTO:19092}}
+    registro-url: ${TICKETERA_EVENTOS_REGISTRO_URL:http://127.0.0.1:${SCHEMA_REGISTRY_PUERTO:18081}}
+    intervalo: ${TICKETERA_EVENTOS_INTERVALO:1000ms}
+    lote: ${TICKETERA_EVENTOS_LOTE:50}
+    maximo-intentos: ${TICKETERA_EVENTOS_MAXIMO_INTENTOS:20}
+    refresco-tablas: ${TICKETERA_EVENTOS_REFRESCO_TABLAS:30s}
+    tiempo-envio: ${TICKETERA_EVENTOS_TIEMPO_ENVIO:5s}
+
+# Servidor HTTP, solo para las métricas, con la misma dirección de escucha que el gRPC
+server:
+  address: ${SPRING_GRPC_SERVER_ADDRESS:127.0.0.1}
+  port: ${management.server.port}
+
+# Actuator comparte ese puerto y solo expone la ruta de Prometheus, sin índice de endpoints.
+# Redis no cuenta para la salud: si se cae, la base de datos sigue evitando los efectos duplicados
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+      discovery:
+        enabled: false
+  health:
+    redis:
+      enabled: false
+
+# Registros en JSON, una línea por evento, con el correlationId del flujo.
+# El decodificador no baja de INFO para que sus trazas internas no escriban partes de un token
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    org.springframework.security.oauth2.jwt: info
+    # El cliente de Kafka no repite las fallas que ya informa el publicador
+    org.apache.kafka: warn
+    org.apache.kafka.clients.ClientUtils: error
+    org.apache.kafka.clients.NetworkClient: error

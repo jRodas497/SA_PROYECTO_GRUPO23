@@ -1,0 +1,169 @@
+node/t23-worker-2.us-central1-a.c.ticketera-g23.internal cordoned
+Warning: ignoring DaemonSet-managed Pods: calico-system/calico-node-4rfzw, calico-system/csi-node-driver-hk9js, kube-system/kube-proxy-w4g2p, observabilidad/monitoreo-prometheus-node-exporter-rr5j6
+evicting pod plataforma/ticketera-extra-metrics-54c9bdcfdb-d6rg4
+evicting pod kube-system/metrics-server-5c48d6699f-p6qrw
+evicting pod aplicacion/pagos-7569577c5d-5hqr2
+evicting pod observabilidad/monitoreo-kube-prometheus-operator-ff5cc494d-qnk2z
+evicting pod aplicacion/monolito-6d4cf57db8-h6f6m
+evicting pod plataforma/keycloak-5f86b5c99d-66fxr
+evicting pod aplicacion/inventario-7f7fb7dc76-btslv
+evicting pod observabilidad/monitoreo-kube-state-metrics-55f85c9756-gkzlx
+evicting pod plataforma/fachada-6b8cb56548-rf62q
+evicting pod plataforma/fachada-6b8cb56548-sshlv
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod local-path-storage/local-path-provisioner-77b7bddc4f-5wxtz
+evicting pod plataforma/schema-registry-59bc8fbd8c-k97kb
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+evicting pod observabilidad/monitoreo-grafana-5f8787d656-mmsfw
+evicting pod plataforma/ticketera-doble-1
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"fachada-6b8cb56548-sshlv" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+I1218 22:33:23.069572  343235 request.go:752] "Waited before sending request" delay="1.199283633s" reason="client-side throttling, not priority and fairness" verb="POST" URL="https://34.29.104.51:6443/api/v1/namespaces/plataforma/pods/ticketera-doble-1/eviction"
+pod/monitoreo-kube-prometheus-operator-ff5cc494d-qnk2z evicted
+pod/monitoreo-kube-state-metrics-55f85c9756-gkzlx evicted
+pod/ticketera-extra-metrics-54c9bdcfdb-d6rg4 evicted
+pod/local-path-provisioner-77b7bddc4f-5wxtz evicted
+pod/metrics-server-5c48d6699f-p6qrw evicted
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/fachada-6b8cb56548-sshlv
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+pod/fachada-6b8cb56548-rf62q evicted
+pod/pagos-7569577c5d-5hqr2 evicted
+pod/keycloak-5f86b5c99d-66fxr evicted
+pod/monolito-6d4cf57db8-h6f6m evicted
+pod/schema-registry-59bc8fbd8c-k97kb evicted
+I1218 22:33:33.211302  343235 request.go:752] "Waited before sending request" delay="1.118534337s" reason="client-side throttling, not priority and fairness" verb="GET" URL="https://34.29.104.51:6443/api/v1/namespaces/observabilidad/pods/monitoreo-grafana-5f8787d656-mmsfw"
+pod/ticketera-doble-1 evicted
+pod/monitoreo-grafana-5f8787d656-mmsfw evicted
+pod/inventario-7f7fb7dc76-btslv evicted
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+pod/fachada-6b8cb56548-sshlv evicted
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"monolito-6d4cf57db8-fqxzw" -n "aplicacion" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod aplicacion/monolito-6d4cf57db8-fqxzw
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+pod/monolito-6d4cf57db8-fqxzw evicted
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+error when evicting pods/"keycloak-5f86b5c99d-hh2db" -n "plataforma" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+evicting pod plataforma/keycloak-5f86b5c99d-hh2db
+pod/keycloak-5f86b5c99d-hh2db evicted
+node/t23-worker-2.us-central1-a.c.ticketera-g23.internal drained
