@@ -1,0 +1,12 @@
+Defaulted container "kafka" out of: kafka, kafka-init (init)
+
+GROUP           TOPIC            PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                       HOST            CLIENT-ID
+ordenes-saga    pago-aprobado    0          914             914             0               ordenes-saga-104176f1-26ab-42b6-a2a4-3458fca34026 /10.32.181.84   ordenes-saga
+ordenes-saga    pago-aprobado    1          909             909             0               ordenes-saga-104176f1-26ab-42b6-a2a4-3458fca34026 /10.32.181.84   ordenes-saga
+ordenes-saga    pago-rechazado   0          -               0               -               ordenes-saga-104176f1-26ab-42b6-a2a4-3458fca34026 /10.32.181.84   ordenes-saga
+ordenes-saga    pago-rechazado   1          -               0               -               ordenes-saga-104176f1-26ab-42b6-a2a4-3458fca34026 /10.32.181.84   ordenes-saga
+ordenes-saga    reserva-expirada 0          98              98              0               ordenes-saga-104176f1-26ab-42b6-a2a4-3458fca34026 /10.32.181.84   ordenes-saga
+ordenes-saga    reserva-expirada 1          90              90              0               ordenes-saga-104176f1-26ab-42b6-a2a4-3458fca34026 /10.32.181.84   ordenes-saga
+ordenes-saga    pago-aprobado    2          905             905             0               ordenes-saga-45d9b94c-a385-4951-ab2f-3865c450ae2e /10.32.234.59   ordenes-saga
+ordenes-saga    pago-rechazado   2          -               0               -               ordenes-saga-45d9b94c-a385-4951-ab2f-3865c450ae2e /10.32.234.59   ordenes-saga
+ordenes-saga    reserva-expirada 2          91              91              0               ordenes-saga-45d9b94c-a385-4951-ab2f-3865c450ae2e /10.32.234.59   ordenes-saga

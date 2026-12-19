@@ -1,0 +1,5 @@
+PASA       Cero sobreventa: 990 vendidos de 1000, con 990 órdenes completadas, 990 cobros y 990 boletos; 0 asientos con dos dueños, 0 filas en las auditorías, 0 compras sin terminar
+FALLA      Compras completas: 953 de 1000 reservas logradas terminaron en boleto, 47 se quedaron sin terminar; la base tiene 990 vendidos
+FALLA      Objetivo de p95: 1776 ms en las respuestas válidas (objetivo: menos de 250) y 2266 ms en las reservas logradas (objetivo: menos de 1000)
+FALLA      Carga sostenida: 500 de 500 usuarios durante 120 s, 7.55% de reservas sin respuesta válida, 0 respuestas inválidas
+PASA       Escalado de Inventario: de 2 a 3 réplicas; la primera nueva quedó lista 70 s después de abrir

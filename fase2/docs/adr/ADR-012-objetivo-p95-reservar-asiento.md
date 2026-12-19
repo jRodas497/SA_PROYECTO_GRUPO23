@@ -1,6 +1,6 @@
 # ADR-012: Objetivo de p95 para `ReservarAsiento` y cómo se mide
 
-- **Estado:** propuesto por Operación (T13) el 2026-12-16, pendiente de aprobación del equipo. Queda fijo antes de la corrida oficial.
+- **Estado:** aceptado (revisado por el equipo el 2026-12-19). Propuesto por Operación (T13) el 2026-12-16. El objetivo quedó fijo antes de la corrida oficial y no se cumplió (ver "Resultado oficial").
 - **Fecha:** 2026-12-16
 - **Relacionado:** [ADR-002](ADR-002-estrategia-contra-sobreventa.md), [ADR-011](ADR-011-fachada-envoy-por-metodo.md), [`acuerdos-infra.md`](../acuerdos-infra.md) §10, [`pruebas/venta-flash`](../../pruebas/venta-flash/README.md).
 
@@ -74,10 +74,16 @@ En la apertura, unas 450 reservas compiten por 20 conexiones a la base (10 por r
 
 ## Resultado oficial
 
-**Pendiente.** Se completa con la corrida en el clúster:
+Corrida [`flash-20261219T040837Z`](../evidencias/venta-flash/flash-20261219T040837Z/reporte.md) del 2026-12-19, en el clúster de GCP con la configuración final (commit `29c56913b6d8`). La carga salió del WSL de un integrante por internet, con 83.6 ms de conexión TCP. El objetivo no se cambió.
 
 | Población | Objetivo | Medido | ¿Cumple? |
 |---|---|---|---|
-| Respuestas válidas | menos de 250 ms | pendiente | pendiente |
-| Reservas logradas | menos de 1 s | pendiente | pendiente |
-| Sin respuesta válida | 1 % como máximo | pendiente | pendiente |
+| Respuestas válidas | menos de 250 ms | 627 ms | No |
+| Reservas logradas | menos de 1 s | 1,015 ms | No |
+| Sin respuesta válida | 1 % como máximo | 22.72 % | No |
+
+Lo que sí se cumple es lo que protege el negocio: 992 asientos vendidos, con el mismo número de órdenes, cobros y boletos, 0 asientos con dos dueños y 0 filas en las auditorías.
+
+Hubo una corrida anterior, [`flash-20261219T031609Z`](../evidencias/venta-flash/flash-20261219T031609Z/reporte.md), con el mismo commit y la misma mezcla pero con el disco pd-standard en el nodo de datos: 1,776 ms, 2,266 ms y 7.55 %. Su `vmstat` mostró que el disco de PostgreSQL era el cuello de botella, y por eso se pasó a pd-balanced antes de la corrida oficial.
+
+**Por qué no se cumple.** Con el disco nuevo, el límite pasó a ser la CPU de los workers (dos de 2 vCPU). El HPA pidió 6 réplicas de Inventario, pero las nuevas quedaron en `Pending` por `Insufficient cpu`, y las dos réplicas que había rechazaron el exceso por saturación. La cuenta de prueba de GCP no permite más de 8 vCPU. Para cumplir habría que medir con workers más grandes y una máquina de carga en la misma red, sin cambiar el objetivo. El análisis completo está en el [documento técnico, sección 14](../README.md#venta-flash).

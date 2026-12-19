@@ -1,6 +1,6 @@
 # ADR-009: Una base de datos por servicio y migración de los datos
 
-- **Estado:** propuesto por Aplicación el 2026-12-17, pendiente de revisión del equipo en el PR. El procedimiento completo todavía no se probó en el clúster del proyecto (ver Seguimiento).
+- **Estado:** aceptado (revisado por el equipo el 2026-12-19). Propuesto por Aplicación el 2026-12-17. Los cortes de Inventario y Pagos, incluido `revocar`, se ejecutaron en el clúster de GCP el 2026-12-18 ([documento técnico, sección 6](../README.md#6-corte-de-datos-con-escritor-único)).
 - **Fecha:** 2026-12-17
 - **Relacionado:** [ADR-007](ADR-007-servicios-extraidos-y-lenguajes.md), [ADR-008](ADR-008-relay-del-outbox-compartido.md), [ADR-010](ADR-010-topologia-del-cluster-y-servicios-con-estado.md), [ADR-011](ADR-011-fachada-envoy-por-metodo.md). Diagrama: [strangler-fig.drawio](../diagramas/fase2/strangler-fig.drawio) ([imagen](../diagramas/fase2/strangler-fig.png)).
 

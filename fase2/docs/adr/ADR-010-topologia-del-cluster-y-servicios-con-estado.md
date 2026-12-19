@@ -1,6 +1,6 @@
 # ADR-010: Topología del clúster y ubicación de los servicios con estado
 
-- **Estado:** propuesto por Plataforma (T18–T20) el 2026-12-15, pendiente de revisión del equipo en el PR. Las mediciones de la sección "Verificación" se completan en el clúster real.
+- **Estado:** aceptado (revisado por el equipo el 2026-12-19). Propuesto por Plataforma (T18–T20) el 2026-12-15. La sección "Verificación" tiene los resultados del clúster de GCP.
 - **Fecha:** 2026-12-15
 - **Relacionado:** [`acuerdos-infra.md`](../acuerdos-infra.md) §1 y §6, INC-03 e INC-04 del plan de coordinación.
 
@@ -53,5 +53,5 @@ Con factor 2 y mínimo 1 se seguiría escribiendo con un solo broker, pero un me
 |---|---|---|
 | Aislamiento entre bases, corte y rollback de permisos | `pruebas/plataforma/probar_bases.sh` (PostgreSQL 18.7 real en Docker, migraciones reales de la Fase 1) | Pasa, ver `docs/evidencias/plataforma/bases-*.txt` |
 | Manifiestos válidos contra Kubernetes 1.36 y los CRD de Strimzi 1.4.0 | `pruebas/plataforma/validar_manifiestos.sh` | Pasa, ver `docs/evidencias/plataforma/manifiestos-*.txt` |
-| Brokers en nodos distintos, ISR, quorum | `infra/verificar-plataforma.sh` en el clúster | **Pendiente:** el clúster todavía no existe |
-| Venta durante el drain de un worker | `pruebas/drain/drenar_worker.sh` con la carga de T13 y la auditoría de T07 | **Pendiente:** requiere clúster y servicios |
+| Brokers en nodos distintos, ISR, quorum | `infra/verificar-plataforma.sh` en el clúster | Pasa en GCP el 2026-12-18, ver [`plataforma-20261218T035735Z.txt`](../evidencias/plataforma/plataforma-20261218T035735Z.txt) |
+| Venta durante el drain de un worker | `pruebas/drain/drenar_worker.sh` con la carga de T13 y la auditoría de T07 | Pasa en GCP el 2026-12-19 al tercer intento: una réplica lista por servicio, Kafka con `min.insync.replicas` y cero sobreventa. Con un solo worker, la mayoría de las reservas no llegó a boleto ([documento técnico, sección 14](../README.md#drain-de-un-worker)) |

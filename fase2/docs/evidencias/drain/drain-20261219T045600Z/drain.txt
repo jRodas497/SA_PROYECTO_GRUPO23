@@ -1,0 +1,30 @@
+node/t23-worker-1.us-central1-a.c.ticketera-g23.internal cordoned
+Warning: ignoring DaemonSet-managed Pods: calico-system/calico-node-7mlqr, calico-system/csi-node-driver-4wtls, kube-system/kube-proxy-xjddm, observabilidad/monitoreo-prometheus-node-exporter-rqbl9
+evicting pod aplicacion/monolito-6bc75557f7-gfjjs
+evicting pod plataforma/fachada-7c485d99c4-vx2k5
+evicting pod plataforma/ticketera-extra-metrics-54c9bdcfdb-l4r2s
+evicting pod aplicacion/inventario-54bb48d7-lvspw
+evicting pod local-path-storage/local-path-provisioner-77b7bddc4f-zxp2v
+evicting pod aplicacion/pagos-6c869b8bbf-92z2l
+evicting pod plataforma/schema-registry-64cd4bb644-mmssh
+evicting pod plataforma/ticketera-doble-0
+evicting pod plataforma/keycloak-794cd5b85-rzqk7
+evicting pod observabilidad/monitoreo-kube-prometheus-operator-ff5cc494d-khthx
+evicting pod observabilidad/monitoreo-grafana-5f8787d656-8ggqg
+evicting pod observabilidad/monitoreo-kube-state-metrics-55f85c9756-lpvjh
+evicting pod kube-system/metrics-server-5c48d6699f-2mgs4
+I1218 22:57:11.572884  358340 request.go:752] "Waited before sending request" delay="1.090820819s" reason="client-side throttling, not priority and fairness" verb="GET" URL="https://34.29.104.51:6443/api/v1/namespaces/observabilidad/pods/monitoreo-kube-prometheus-operator-ff5cc494d-khthx"
+pod/monitoreo-kube-state-metrics-55f85c9756-lpvjh evicted
+pod/local-path-provisioner-77b7bddc4f-zxp2v evicted
+pod/monitoreo-kube-prometheus-operator-ff5cc494d-khthx evicted
+pod/ticketera-extra-metrics-54c9bdcfdb-l4r2s evicted
+pod/schema-registry-64cd4bb644-mmssh evicted
+pod/keycloak-794cd5b85-rzqk7 evicted
+pod/metrics-server-5c48d6699f-2mgs4 evicted
+pod/fachada-7c485d99c4-vx2k5 evicted
+pod/monolito-6bc75557f7-gfjjs evicted
+pod/pagos-6c869b8bbf-92z2l evicted
+pod/inventario-54bb48d7-lvspw evicted
+pod/ticketera-doble-0 evicted
+pod/monitoreo-grafana-5f8787d656-8ggqg evicted
+node/t23-worker-1.us-central1-a.c.ticketera-g23.internal drained

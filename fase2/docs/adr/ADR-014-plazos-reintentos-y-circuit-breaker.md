@@ -1,6 +1,6 @@
 # ADR-014: Plazos, reintentos y circuit breaker, con backpressure
 
-- **Estado:** propuesto por Aplicación el 2026-12-17, pendiente de revisión del equipo en el PR. **Ningún valor de las protecciones (plazos, reintentos, circuito, límites y consumidor) se midió con carga:** son valores iniciales. La única medición es el rendimiento de un pod de Pagos en local (ver Seguimiento).
+- **Estado:** aceptado (revisado por el equipo el 2026-12-19). Propuesto por Aplicación el 2026-12-17. **Los valores de las protecciones (plazos, reintentos, circuito, límites y consumidor) siguen siendo los iniciales:** la venta flash en GCP los puso a prueba (el bulkhead del monolito hacia Inventario rechazó órdenes y el circuito no se abrió), pero no se ajustaron con esa medición (ver Seguimiento).
 - **Fecha:** 2026-12-17
 - **Relacionado:** [ADR-003](ADR-003-saga-orquestada.md), [ADR-005](ADR-005-idempotencia-de-consumidores.md), [ADR-007](ADR-007-servicios-extraidos-y-lenguajes.md), [ADR-011](ADR-011-fachada-envoy-por-metodo.md), [saga.md](../contratos/saga.md) secciones 4, 6, 7 y 14, [inventario.md](../contratos/inventario.md) sección 13. Diagrama: [secuencia-saga-fallos.drawio](../diagramas/fase2/secuencia-saga-fallos.drawio) ([imagen](../diagramas/fase2/secuencia-saga-fallos.png)).
 
