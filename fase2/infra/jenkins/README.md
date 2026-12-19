@@ -24,7 +24,7 @@ Requisitos: la plataforma instalada (`infra/instalar.sh`), `kubectl` con permiso
 2. `infra/jenkins/instalar.sh`. Un Secret existente no se toca; para cambiar credenciales: `infra/jenkins/instalar.sh --rotar`.
 3. Entrar: `kubectl -n plataforma port-forward svc/jenkins 8080:8080` y abrir <http://localhost:8080>. El script dice cómo leer la contraseña.
 
-El trabajo `ticketera` ya existe: revisa el repositorio cada 5 minutos y corre cada rama que tenga `fase2/Jenkinsfile`. Para no esperar: *Scan Multibranch Pipeline Now*.
+El trabajo `ticketera` ya existe: revisa el repositorio cada 5 minutos y corre **solo `develop` y `main`**, que son las ramas que publican imágenes y despliegan (filtro `headWildcardFilter` en `valores.yaml`). Sin ese filtro, el primer escaneo encolaba todas las ramas con `fase2/Jenkinsfile`, las volvía a encolar en cada escaneo mientras no tuvieran un build, y `develop` esperaba horas por el único agente. Para no esperar: *Scan Multibranch Pipeline Now*.
 
 Si los paquetes de GHCR quedan privados, el clúster necesita el Secret `registro-imagenes` para descargarlos (`REGISTRO_USUARIO` y `REGISTRO_TOKEN` en `crear-secretos.sh`). También se pueden hacer públicos desde GitHub.
 
