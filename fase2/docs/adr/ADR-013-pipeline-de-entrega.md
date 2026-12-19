@@ -1,6 +1,6 @@
 # ADR-013: Pipeline de entrega con Jenkins en el clúster
 
-- **Estado:** propuesto por Operación (T12) el 2026-12-17, pendiente de revisión del equipo en el PR. T15 agregó el despliegue y el rollback el 2026-12-18; falta correrlo en el clúster.
+- **Estado:** propuesto por Operación (T12) el 2026-12-17, pendiente de revisión del equipo en el PR. T15 agregó el despliegue y el rollback el 2026-12-18. Se corrió en el clúster de GCP el 2026-12-19: el primer build de `develop` probó la vuelta atrás y el segundo desplegó completo ([documento técnico, sección 8](../README.md#8-entrega-continua-con-jenkins)).
 - **Fecha:** 2026-12-17
 - **Relacionado:** [ADR-010](ADR-010-topologia-del-cluster-y-servicios-con-estado.md), [`acuerdos-infra.md`](../acuerdos-infra.md) §4 y §12, [`infra/jenkins`](../../infra/jenkins/README.md), [`Jenkinsfile`](../../Jenkinsfile).
 

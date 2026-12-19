@@ -69,6 +69,17 @@ kubectl get pdb -A                                    # ALLOWED DISRUPTIONS = 0 
 
 **Corrección.** Cuando termine la prueba: `kubectl uncordon <worker>`. Los pods `Pending` se programan solos. Si un drain se queda esperando un PDB más de 2 minutos, ver qué pod no está listo (`kubectl get pods -A | grep -v Running`) en vez de forzar con `--disable-eviction`.
 
+**Después del `uncordon`, repartir de nuevo.** Kubernetes no regresa los pods al nodo que vuelve, y la antiafinidad de los charts es preferida: solo cuenta al crear un pod. Si no se reparten, el siguiente drain puede llevarse las dos réplicas de un servicio a la vez, que fue lo que pasó en el intento 2 de la prueba de drain del 2026-12-19. Un `rollout restart` no basta, porque durante el reemplazo las réplicas viejas desvían a las nuevas hacia el otro nodo y pueden terminar juntas. Lo que funciona es borrar una réplica de cada par que quedó junto, de una en una:
+
+```bash
+kubectl get pods -A -o custom-columns=POD:.metadata.name,NODO:.spec.nodeName --no-headers \
+  | grep -E "^(fachada|keycloak|schema-registry|monolito|inventario|pagos)-" | sed 's/\.us-central1.*//' | sort
+kubectl -n <ns> delete pod <una-de-las-dos-réplicas-del-mismo-nodo>
+kubectl -n <ns> rollout status deploy/<servicio>
+```
+
+El reemplazo prefiere el nodo donde no está la otra réplica. Si queda otra vez en el mismo nodo o en `Pending`, ese nodo no tiene CPU libre para reservar: revisar `kubectl describe node <worker> | grep -A5 "Allocated resources"`.
+
 **Validación.** `kubectl -n plataforma get kafka ticketera` en `Ready`; sin particiones subreplicadas:
 
 ```bash
@@ -76,7 +87,7 @@ kubectl -n plataforma exec ticketera-doble-0 -c kafka -- bin/kafka-topics.sh --b
   --describe --under-replicated-partitions
 ```
 
-Prueba repetible con evidencia: `pruebas/drain/drenar_worker.sh <worker>` (ver §8).
+Prueba repetible con evidencia: `pruebas/drain/drenar_worker.sh <worker>` (ver §8). Con la venta flash como carga, `ESPERA_DRAIN=60` hace que el drain empiece cerca de la apertura y no antes de la primera compra.
 
 ## 3. Secret roto
 

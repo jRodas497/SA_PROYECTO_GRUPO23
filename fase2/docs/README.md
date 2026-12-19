@@ -2,7 +2,7 @@
 
 Software Avanzado, USAC. Grupo 23. Variante de dominio: **estadio con asientos numerados**.
 
-> **Estado del documento** (2026-12-18). Las filas y secciones marcadas **Pendiente (Operación)** esperan las corridas oficiales en el clúster: el pipeline de Jenkins, la venta flash de 500 usuarios y el drain de un worker. Lo demás está hecho y tiene evidencia enlazada.
+> **Estado del documento** (2026-12-19). Todas las corridas en el clúster están hechas y enlazadas: el pipeline de Jenkins, la venta flash de 500 usuarios y el drain de un worker. La venta flash no cumple el objetivo de rendimiento del ADR-012 y se reporta así, con la causa medida (secciones 14 y 16).
 
 ## Índice
 
@@ -42,9 +42,9 @@ La Fase 2 aplica **Strangler Fig** sobre ese monolito. **Inventario** (Java) y *
 | HPA y PDB en todos los servicios, réplicas repartidas en los workers | Hecho | La misma verificación |
 | Resiliencia: plazos, reintentos, circuit breaker y bulkhead | Hecho | [ADR-014](adr/ADR-014-plazos-reintentos-y-circuit-breaker.md), corridas 4 a 6 de la [línea base](evidencias/venta-flash/linea-base/LEEME.md) |
 | Observabilidad: Prometheus, Grafana, dashboards de negocio y técnico | Hecho | [Capturas](#dashboards) de la sección 12 |
-| Pipeline de Jenkins: pruebas, imagen por commit, despliegue con Helm, humo y rollback | Escrito y con permisos aplicados en el clúster | [ADR-013](adr/ADR-013-pipeline-de-entrega.md), [`Jenkinsfile`](../Jenkinsfile). **Pendiente (Operación):** instalar Jenkins y una corrida completa con evidencia |
-| Venta flash de 500 usuarios contra 1,000 asientos | Línea base local hecha | **Pendiente (Operación):** corrida oficial en GCP contra el objetivo del [ADR-012](adr/ADR-012-objetivo-p95-reservar-asiento.md) |
-| Drain de un worker con carga | Script listo ([`drenar_worker.sh`](../pruebas/drain/drenar_worker.sh)) | **Pendiente (Operación):** corrida en GCP |
+| Pipeline de Jenkins: pruebas, imagen por commit, despliegue con Helm, humo y rollback | Hecho en GCP: un build con vuelta atrás automática y uno completo en verde | [ADR-013](adr/ADR-013-pipeline-de-entrega.md), sección 8 |
+| Venta flash de 500 usuarios contra 1,000 asientos | Hecha en GCP. Cero sobreventa; el objetivo de p95 del [ADR-012](adr/ADR-012-objetivo-p95-reservar-asiento.md) no se cumple | Sección 14 |
+| Drain de un worker con carga | Hecho en GCP, PASA en el tercer intento | Sección 14 |
 | Diagramas de la Fase 2 | Hecho: contenedores, despliegue, Strangler Fig, Saga con fallos y pipeline | [diagramas/fase2](diagramas/fase2/README.md) |
 | Runbook de fallas del clúster | Hecho | [runbook](runbook/README.md) |
 
@@ -162,9 +162,16 @@ Jenkins corre dentro del clúster ([ADR-013](adr/ADR-013-pipeline-de-entrega.md)
 4. En `develop`, despliega con Helm desde un pod sin privilegios de `plataforma`: Pagos, Inventario, el monolito y la fachada, conservando los valores de los cortes. Después hace una prueba de humo por la fachada.
 5. Si un release no queda listo o falla el humo, [`desplegar.sh volver`](../infra/jenkins/desplegar.sh) devuelve los cuatro a su revisión anterior.
 
-El RBAC del despliegue ya está aplicado en el clúster de GCP.
+El RBAC del despliegue está aplicado en el clúster de GCP. Jenkins solo descubre `develop` y `main`: con un único agente, las ramas de trabajo llenaban la cola sin desplegar nada.
 
-**Pendiente (Operación):** instalar Jenkins con [`infra/jenkins/instalar.sh`](../infra/jenkins/README.md) y guardar la evidencia de una corrida completa en `develop` y de una vuelta atrás.
+**Corridas en GCP** (2026-12-19, commit `29c56913b6d8`):
+
+| Build de `develop` | Resultado | Evidencia |
+|---|---|---|
+| 1 | Pruebas en verde, imágenes publicadas y los cuatro releases actualizados. La prueba de humo falló un segundo después del rollout con `upstream connect error ... connection timeout`, porque Envoy aún resolvía las direcciones de los pods viejos (refresca el DNS cada 5 s). `desplegar.sh volver` devolvió los cuatro releases a su revisión anterior | [consola](evidencias/jenkins/build-develop-1-humo-falla-y-vuelta-atras.txt) |
+| 2 | **Éxito**, después de que [`humo.sh`](../infra/jenkins/humo.sh) empezara a reintentar cada comprobación hasta 12 veces, cada 5 s. Pruebas de Java y Go con 0 fallas, imágenes `29c56913b6d8` publicadas, los cuatro releases en `Upgrade complete` y humo en verde (Órdenes al segundo intento). Unos 15 minutos de punta a punta | [consola](evidencias/jenkins/build-develop-2-exito.txt), [Stage View](evidencias/jenkins/stage-view.png) |
+
+El primer build sirvió como prueba real de la vuelta atrás: un despliegue que no pasa el humo no se queda en el clúster.
 
 ## 9. Arquitectura hexagonal
 
@@ -214,7 +221,13 @@ Los dashboards se cargan como ConfigMaps ([infra/observabilidad/dashboards](../i
 
 ![Dashboard técnico](evidencias/grafana/tecnico.png)
 
-**Pendiente (Operación):** capturas de los dos dashboards durante la venta flash oficial.
+**Durante la venta flash** con el disco final (corrida `flash-20261219T040837Z`, alrededor de las 22:08 hora local). El panel técnico muestra que el HPA pidió 6 réplicas de Inventario, 6 del monolito y 3 de Pagos, pero las listas casi no pasaron de 2. También muestra que los rechazos por saturación vinieron de la entrada de Inventario y del bulkhead del monolito hacia Inventario, y que el circuit breaker se mantuvo cerrado.
+
+![Dashboard técnico durante la venta flash](evidencias/grafana/venta-flash-2-tecnico.png)
+
+![Dashboard de negocio durante la venta flash](evidencias/grafana/venta-flash-2-negocio.png)
+
+Las capturas de la primera corrida, con el disco anterior, están en [`venta-flash-tecnico.png`](evidencias/grafana/venta-flash-tecnico.png) y [`venta-flash-negocio.png`](evidencias/grafana/venta-flash-negocio.png).
 
 ## 13. Decisiones de arquitectura (ADR)
 
@@ -246,9 +259,39 @@ Los que siguen en "Propuesto" pasan a "Aceptado" cuando el equipo los revisa, en
 | Verificación del clúster | `infra/kubeadm/verificar-cluster.sh` | **Pasa** (2026-12-18, [evidencia](evidencias/plataforma/cluster-20261218T022510Z.txt)) |
 | Verificación de la plataforma | `infra/verificar-plataforma.sh` | **Pasa** (2026-12-18, [evidencia](evidencias/plataforma/plataforma-20261218T035735Z.txt)) |
 | Compra completa por la fachada, después de los dos cortes | `GRPC_DIRECCION=<IP>:30090 pruebas/flujo/flujo_compra.py` | **Pasa**, con `PASA=10 FALLA=0`: salud, identidad, roles, correlación, reserva idempotente, compra con boleto y orden inexistente. "Sin duplicados" queda bloqueado en el script porque consulta Compose, pero se comprobó con SQL en el clúster: 1 boleto, 1 `BoletoEmitido`, 1 pago y 0 órdenes con más de un pago ([evidencia](evidencias/flujo/flujo-gcp-20261218T231434Z.txt)) |
-| Venta flash: 500 usuarios, 2 minutos, 1,000 asientos | `ENTORNO=cluster pruebas/venta-flash/ejecutar.sh` | **Pendiente (Operación).** Objetivo del [ADR-012](adr/ADR-012-objetivo-p95-reservar-asiento.md): p95 menor que 250 ms en las respuestas válidas y menor que 1 s en las reservas logradas, con errores y rechazos por saturación por debajo del 1 % |
-| Drain de un worker con carga | `CARGA_CMD=pruebas/venta-flash/ejecutar.sh pruebas/drain/drenar_worker.sh <worker>` | **Pendiente (Operación)** |
-| Pipeline completo y vuelta atrás | Build de `develop` en Jenkins | **Pendiente (Operación)** |
+| Venta flash: 500 usuarios, 2 minutos, 1,000 asientos | `ENTORNO=cluster pruebas/venta-flash/ejecutar.sh` | **Cero sobreventa en todas las corridas. El objetivo de p95 no se cumple.** Detalle abajo |
+| Drain de un worker con carga | `CARGA_CMD=... AUDITORIA_CMD=... ESPERA_DRAIN=60 pruebas/drain/drenar_worker.sh <worker>` | **Pasa** en el tercer intento. Detalle abajo |
+| Pipeline completo y vuelta atrás | Build de `develop` en Jenkins | **Pasa**: la vuelta atrás en el build 1 y el despliegue completo en el build 2 (sección 8) |
+
+#### Venta flash
+
+La carga sale del WSL de un integrante por internet, con 84 ms de conexión TCP hasta el clúster. El ADR-012 pide anotarlo; el objetivo no cambia. Las dos corridas usan el mismo commit, la misma mezcla y el mismo objetivo. Entre una y otra solo cambió el disco del nodo de datos, porque la primera mostró 23 muestras de `vmstat` con más del 20 % de espera de disco en ese nodo. Con el disco nuevo fueron 7.
+
+| | [`flash-20261219T031609Z`](evidencias/venta-flash/flash-20261219T031609Z/reporte.md), disco pd-standard | [`flash-20261219T040837Z`](evidencias/venta-flash/flash-20261219T040837Z/reporte.md), disco pd-balanced (configuración final) | Objetivo |
+|---|---|---|---|
+| p95 de respuestas válidas | 1,776 ms | 627 ms | menos de 250 ms |
+| p95 de reservas logradas | 2,266 ms | 1,015 ms | menos de 1 s |
+| Reservas sin respuesta válida (saturación y errores técnicos) | 7.55 % | 22.72 % | 1 % como máximo |
+| Respuestas válidas de `ReservarAsiento` por segundo | 117 | 271 | |
+| Vendidos, órdenes, cobros y boletos | 990 | 992 | iguales entre sí |
+| Asientos con dos dueños y filas en las auditorías | 0 | 0 | 0 |
+| Compras sin terminar (reservas sin orden) | 47 | 8 | |
+| Réplicas de Inventario listas (pedidas por el HPA) | 3 (6) | 2 (6) | |
+
+- **Corrección:** cumple en las dos. Los asientos vendidos, las órdenes completadas, los cobros y los boletos coinciden, ningún asiento tiene dos dueños y ninguna compra quedó a medio camino de la Saga. Las reservas sin orden expiran a los 10 minutos y el asiento vuelve a quedar libre.
+- **Rendimiento:** no cumple. El disco nuevo bajó el p95 de las válidas un 65 % y más que duplicó las respuestas por segundo, pero dejó al descubierto el siguiente límite: la CPU de los workers. El HPA pidió 6 réplicas de Inventario y las nuevas quedaron en `Pending` por `Insufficient cpu`, porque los dos workers de 2 vCPU ya tienen reservado entre el 67 % y el 71 % sin carga, y el monolito y Pagos escalan al mismo tiempo. Con solo dos réplicas, Inventario rechaza el exceso por diseño, y por eso suben los rechazos por saturación. La cuenta de prueba de GCP no permite más de 8 vCPU, así que no se pudo agregar capacidad.
+
+#### Drain de un worker
+
+| Intento | Worker | Carga durante el drain | Duración del drain | Mínimo de réplicas listas | Particiones bajo `min.insync.replicas` | Cero sobreventa | Resultado |
+|---|---|---|---|---|---|---|---|
+| [1](evidencias/drain/drain-20261219T042327Z/) | worker-1 | No arrancó: faltaban `ENTORNO` y `GRPC_DIRECCION` | 25 s | 1 en todos | 0 | sin verificar | Falla (sin carga) |
+| [2](evidencias/drain/drain-20261219T043212Z/) | worker-2 | [Venta flash](evidencias/venta-flash/flash-20261219T043220Z/reporte.md) | 243 s; el PDB de Keycloak frenó el desalojo hasta tener otra réplica lista | **fachada 0 en una muestra de 7 s**; el resto, 1 | 0 | Pasa (742 vendidos) | Falla |
+| [3](evidencias/drain/drain-20261219T045600Z/) | worker-1 | [Venta flash](evidencias/venta-flash/flash-20261219T045608Z/reporte.md); toda la venta corrió con un solo worker | 12 s | 1 en todos | 0 | Pasa (147 vendidos) | **Pasa** |
+
+- **Por qué falló el intento 2:** el intento 1 movió los pods de worker-1 a worker-2, y después del `uncordon` Kubernetes no los regresa. Las dos réplicas de la fachada, de Keycloak y del monolito quedaron en worker-2, y su drain se las llevó juntas. El PDB esperó a que la réplica nueva de la fachada estuviera lista, pero el único worker que quedaba estaba sin CPU: esa réplica falló dos veces su sonda `/ready` y salió de servicio unos segundos. Antes del intento 3 se repartió una réplica de cada servicio en cada worker ([runbook, sección 2](runbook/README.md#2-nodo-drenado)).
+- **Intento 3:** cada servicio mantuvo una réplica lista, Kafka siguió aceptando escrituras y no hubo sobreventa. Con la mitad de los workers, sin embargo, solo 147 de 982 reservas terminaron en boleto. Durante los primeros 80 s de la venta, `CrearOrden` no prosperó: el monolito respondía "Inventario no está disponible" o la fachada no lograba conectar con él. Aun así, ninguna orden quedó a medio camino. El sistema se degradó sin perder consistencia, pero un worker de 2 vCPU no basta para una venta flash. A los 60 s del `uncordon` quedaban 2 pods en `Pending`: un Keycloak y un node-exporter ([recuperación](evidencias/drain/drain-20261219T045600Z/4-recuperacion.txt)).
+- El reporte de la venta flash marca "Escalado de Inventario: PASA" en las dos corridas con drain, pero ahí cuenta la réplica que reemplazó a la desalojada. No es evidencia de escalado del HPA.
 
 ### Fase 2, antes del clúster
 
@@ -282,7 +325,11 @@ Los que siguen en "Propuesto" pasan a "Aceptado" cuando el equipo los revisa, en
 - Con una base y un rol por dueño, el aislamiento lo garantiza PostgreSQL y no la disciplina del código: la verificación comprueba que ningún rol entra a la base de otro.
 - Kafka con réplica 3 y mínimo 2 en sincronía, un broker por nodo, tolera perder un nodo sin dejar de escribir, y la Outbox retiene los eventos si se pierden dos.
 - Una verificación tiene que fallar cuando no puede medir. La comprobación del lag que siempre fallaba escondía que la consulta a Prometheus nunca se ejecutaba, y por la misma razón "ningún objetivo caído" no era un dato confiable. Por eso ahora se comprueba primero que Prometheus responda.
-- *Pendiente (Operación):* conclusiones de la venta flash oficial (p95 contra el ADR-012 y escalado del HPA), del drain de un worker y de la primera corrida del pipeline.
+- La corrección no depende de la carga. En cuatro ventas flash en el clúster, incluidas dos con un worker drenado, nunca hubo un asiento con dos dueños, cobros o boletos de más, ni compras a medio camino de la Saga. Las garantías viven en PostgreSQL y en la Saga, no en tener capacidad de sobra.
+- El objetivo de rendimiento no se cumplió, y medir mostró dónde está el límite. Primero fue el disco del nodo de datos: pasar a pd-balanced bajó el p95 de 1,776 a 627 ms. Luego fue la CPU de los workers: el HPA pidió réplicas que no cabían. El objetivo del ADR-012 se fijó antes de medir y no se tocó después. Con 8 vCPU en total, el paso siguiente sería pedir más capacidad, no cambiar el objetivo: workers más grandes y una máquina de carga en la misma red.
+- Un HPA no sirve si el clúster no tiene dónde poner las réplicas. Los pedidos de CPU de todos los servicios con HPA tienen que caber juntos en los workers que quedan, también durante un drain.
+- El PDB y las réplicas repartidas mantienen el servicio durante un drain, pero solo si las réplicas de verdad están en nodos distintos. Después de un `uncordon` hay que volver a repartirlas antes de otra intervención: el intento 2 falló justo por eso.
+- La vuelta atrás automática del pipeline se probó con un error real. Una prueba de humo justo después del rollout tiene que esperar a que la fachada vea los pods nuevos; si no, revierte un despliegue sano.
 
 **De la Fase 1** (siguen vigentes):
 
