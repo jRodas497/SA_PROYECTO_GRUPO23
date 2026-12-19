@@ -1,0 +1,49 @@
+Name:                                                  inventario
+Namespace:                                             aplicacion
+Labels:                                                app.kubernetes.io/component=inventario
+                                                       app.kubernetes.io/instance=inventario
+                                                       app.kubernetes.io/managed-by=Helm
+                                                       app.kubernetes.io/name=inventario
+                                                       app.kubernetes.io/part-of=ticketera
+                                                       app.kubernetes.io/version=29c56913b6d8
+                                                       helm.sh/chart=inventario-0.1.0
+                                                       ticketera.io/capa=aplicacion
+Annotations:                                           meta.helm.sh/release-name: inventario
+                                                       meta.helm.sh/release-namespace: aplicacion
+CreationTimestamp:                                     Thu, 17 Dec 2026 20:51:35 -0600
+Reference:                                             Deployment/inventario
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  40% (101m) / 60%
+Min replicas:                                          2
+Max replicas:                                          6
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Percent  Value: 100  Period: 15 seconds
+      - Type: Pods     Value: 2    Period: 15 seconds
+  Scale Down:
+    Stabilization Window: 180 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 1  Period: 60 seconds
+Deployment pods:    3 current / 3 desired
+Conditions:
+  Type            Status  Reason               Message
+  ----            ------  ------               -------
+  AbleToScale     True    ScaleDownStabilized  recent recommendations were higher than current one, applying the highest recent recommendation
+  ScalingActive   True    ValidMetricFound     the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  False   DesiredWithinRange   the desired count is within the acceptable range
+Events:
+  Type     Reason                        Age                  From                       Message
+  ----     ------                        ----                 ----                       -------
+  Normal   SuccessfulRescale             50m                  horizontal-pod-autoscaler  New size: 4; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             49m                  horizontal-pod-autoscaler  New size: 6; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             45m                  horizontal-pod-autoscaler  New size: 5; reason: All metrics below target
+  Normal   SuccessfulRescale             44m                  horizontal-pod-autoscaler  New size: 4; reason: All metrics below target
+  Normal   SuccessfulRescale             43m                  horizontal-pod-autoscaler  New size: 3; reason: All metrics below target
+  Normal   SuccessfulRescale             22m (x2 over 42m)    horizontal-pod-autoscaler  New size: 2; reason: All metrics below target
+  Warning  FailedGetResourceMetric       2m32s (x6 over 27m)  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: unable to fetch metrics from resource metrics API: the server is currently unable to handle the request (get pods.metrics.k8s.io)
+  Warning  FailedComputeMetricsReplicas  2m32s (x6 over 27m)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: unable to fetch metrics from resource metrics API: the server is currently unable to handle the request (get pods.metrics.k8s.io)
+  Normal   SuccessfulRescale             2m17s (x2 over 26m)  horizontal-pod-autoscaler  New size: 3; reason: cpu resource utilization (percentage of request) above target

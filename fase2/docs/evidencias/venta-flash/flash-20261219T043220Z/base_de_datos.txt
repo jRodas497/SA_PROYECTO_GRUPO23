@@ -1,0 +1,14 @@
+capacidad: 1000
+vendidos: 742
+reservados: 257
+disponibles: 1
+reservas_creadas: 999
+compradores_distintos: 50
+asientos_con_dos_duenos: 0
+ordenes_completadas: 742
+ordenes_en_curso: 0
+boletos: 742
+cobros_aprobados: 742
+auditoria_inventario: 0
+auditoria_ordenes: 0
+diferencias_inventario_ordenes: 0

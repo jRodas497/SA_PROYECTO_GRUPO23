@@ -1,0 +1,28 @@
+node/t23-worker-1.us-central1-a.c.ticketera-g23.internal cordoned
+Warning: ignoring DaemonSet-managed Pods: calico-system/calico-node-7mlqr, calico-system/csi-node-driver-4wtls, kube-system/kube-proxy-xjddm, observabilidad/monitoreo-prometheus-node-exporter-rqbl9
+evicting pod plataforma/ticketera-extra-metrics-54c9bdcfdb-xgk2z
+evicting pod aplicacion/pagos-7569577c5d-jntxx
+evicting pod aplicacion/inventario-7f7fb7dc76-wgcfb
+evicting pod plataforma/keycloak-5f86b5c99d-b5xjt
+evicting pod observabilidad/monitoreo-grafana-5f8787d656-mvl8p
+evicting pod aplicacion/monolito-6d4cf57db8-47ljf
+evicting pod plataforma/fachada-6b8cb56548-5rm9z
+evicting pod plataforma/ticketera-doble-0
+evicting pod calico-system/calico-typha-597865d757-6wqkk
+evicting pod plataforma/ticketera-entity-operator-54655885cc-8ktfs
+evicting pod plataforma/schema-registry-59bc8fbd8c-hw58d
+I1218 22:23:48.700949  337191 request.go:752] "Waited before sending request" delay="1.134191934s" reason="client-side throttling, not priority and fairness" verb="GET" URL="https://34.29.104.51:6443/api/v1/namespaces/plataforma/pods/schema-registry-59bc8fbd8c-hw58d"
+pod/ticketera-entity-operator-54655885cc-8ktfs evicted
+I1218 22:23:58.701163  337191 request.go:752] "Waited before sending request" delay="1.917934029s" reason="client-side throttling, not priority and fairness" verb="GET" URL="https://34.29.104.51:6443/api/v1/namespaces/plataforma/pods/ticketera-doble-0"
+pod/calico-typha-597865d757-6wqkk evicted
+pod/monolito-6d4cf57db8-47ljf evicted
+pod/keycloak-5f86b5c99d-b5xjt evicted
+pod/inventario-7f7fb7dc76-wgcfb evicted
+I1218 22:24:08.901247  337191 request.go:752] "Waited before sending request" delay="1.917695317s" reason="client-side throttling, not priority and fairness" verb="GET" URL="https://34.29.104.51:6443/api/v1/namespaces/plataforma/pods/ticketera-extra-metrics-54c9bdcfdb-xgk2z"
+pod/ticketera-extra-metrics-54c9bdcfdb-xgk2z evicted
+pod/schema-registry-59bc8fbd8c-hw58d evicted
+pod/pagos-7569577c5d-jntxx evicted
+pod/fachada-6b8cb56548-5rm9z evicted
+pod/ticketera-doble-0 evicted
+pod/monitoreo-grafana-5f8787d656-mvl8p evicted
+node/t23-worker-1.us-central1-a.c.ticketera-g23.internal drained

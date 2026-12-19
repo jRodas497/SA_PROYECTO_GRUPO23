@@ -1,0 +1,51 @@
+# 2026-12-19T04:27:01Z
+NAME                                                  STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION           CONTAINER-RUNTIME
+t23-control.us-central1-a.c.ticketera-g23.internal    Ready    control-plane   26h   v1.36.8   10.128.0.2    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-gcp (amd64)   containerd://2.2.1
+t23-worker-1.us-central1-a.c.ticketera-g23.internal   Ready    worker          26h   v1.36.8   10.128.0.4    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-gcp (amd64)   containerd://2.2.1
+t23-worker-2.us-central1-a.c.ticketera-g23.internal   Ready    worker          26h   v1.36.8   10.128.0.3    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-gcp (amd64)   containerd://2.2.1
+
+NAMESPACE            NAME                                                 READY   STATUS        RESTARTS       AGE     IP              NODE                                                  NOMINATED NODE   READINESS GATES
+aplicacion           inventario-7f7fb7dc76-btslv                          1/1     Running       0              122m    10.32.181.119   t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+aplicacion           inventario-7f7fb7dc76-w9zw8                          1/1     Running       0              3m16s   10.32.234.45    t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+aplicacion           monolito-6d4cf57db8-fqxzw                            1/1     Running       0              121m    10.32.181.121   t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+aplicacion           monolito-6d4cf57db8-h6f6m                            1/1     Running       0              3m16s   10.32.181.73    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+aplicacion           pagos-7569577c5d-5hqr2                               1/1     Running       0              123m    10.32.181.117   t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+aplicacion           pagos-7569577c5d-b8774                               1/1     Running       0              3m15s   10.32.234.44    t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+datos                postgres-0                                           1/1     Running       1 (29m ago)    26h     10.32.153.161   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+datos                redis-0                                              1/1     Running       1 (29m ago)    26h     10.32.153.166   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+observabilidad       monitoreo-grafana-5f8787d656-mmsfw                   3/3     Running       0              3m16s   10.32.181.78    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+observabilidad       monitoreo-kube-prometheus-operator-ff5cc494d-qnk2z   1/1     Running       0              26h     10.32.181.75    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+observabilidad       monitoreo-kube-state-metrics-55f85c9756-gkzlx        1/1     Running       10 (32m ago)   26h     10.32.181.74    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+observabilidad       monitoreo-prometheus-node-exporter-fl44m             1/1     Running       1 (29m ago)    26h     10.128.0.2      t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+observabilidad       monitoreo-prometheus-node-exporter-rqbl9             1/1     Running       0              26h     10.128.0.4      t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+observabilidad       monitoreo-prometheus-node-exporter-rr5j6             1/1     Running       0              26h     10.128.0.3      t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+observabilidad       prometheus-monitoreo-kube-prometheus-prometheus-0    2/2     Running       2 (29m ago)    26h     10.32.153.163   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+plataforma           fachada-6b8cb56548-rf62q                             1/1     Running       0              3m16s   10.32.181.76    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           fachada-6b8cb56548-sshlv                             1/1     Running       0              25h     10.32.181.89    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           jenkins-0                                            2/2     Running       2 (29m ago)    4h23m   10.32.153.165   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+plataforma           keycloak-5f86b5c99d-66fxr                            0/1     Running       0              3m16s   10.32.181.80    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           keycloak-5f86b5c99d-hh2db                            1/1     Running       0              26h     10.32.181.72    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           schema-registry-59bc8fbd8c-k97kb                     1/1     Running       0              26h     10.32.181.70    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           schema-registry-59bc8fbd8c-l9fm6                     1/1     Running       0              3m16s   10.32.234.43    t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           strimzi-cluster-operator-766678674b-l52hn            1/1     Running       1 (29m ago)    26h     10.32.153.169   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+plataforma           ticketera-doble-0                                    1/1     Running       0              2m52s   10.32.234.46    t23-worker-1.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           ticketera-doble-1                                    1/1     Running       0              26h     10.32.181.69    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+plataforma           ticketera-doble-2                                    1/1     Running       1 (29m ago)    26h     10.32.153.158   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+plataforma           ticketera-entity-operator-54655885cc-pvzrk           1/1     Running       0              3m16s   10.32.153.170   t23-control.us-central1-a.c.ticketera-g23.internal    <none>           <none>
+plataforma           ticketera-extra-metrics-54c9bdcfdb-d6rg4             1/1     Running       1 (104s ago)   3m16s   10.32.181.79    t23-worker-2.us-central1-a.c.ticketera-g23.internal   <none>           <none>
+
+NAMESPACE    NAME                                             REFERENCE               TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+aplicacion   horizontalpodautoscaler.autoscaling/inventario   Deployment/inventario   cpu: 3%/60%   2         6         2          25h
+aplicacion   horizontalpodautoscaler.autoscaling/monolito     Deployment/monolito     cpu: 7%/60%   2         6         2          25h
+aplicacion   horizontalpodautoscaler.autoscaling/pagos        Deployment/pagos        cpu: 4%/70%   2         4         2          25h
+plataforma   horizontalpodautoscaler.autoscaling/fachada      Deployment/fachada      cpu: 4%/70%   2         4         2          26h
+NAMESPACE       NAME                                                   MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+aplicacion      poddisruptionbudget.policy/inventario                  1               N/A               1                     25h
+aplicacion      poddisruptionbudget.policy/monolito                    1               N/A               1                     25h
+aplicacion      poddisruptionbudget.policy/pagos                       1               N/A               1                     25h
+plataforma      poddisruptionbudget.policy/fachada                     1               N/A               1                     26h
+plataforma      poddisruptionbudget.policy/keycloak                    1               N/A               0                     26h
+plataforma      poddisruptionbudget.policy/schema-registry             1               N/A               1                     26h
+plataforma      poddisruptionbudget.policy/ticketera-entity-operator   N/A             1                 1                     26h
+plataforma      poddisruptionbudget.policy/ticketera-extra-metrics     N/A             1                 1                     26h
+plataforma      poddisruptionbudget.policy/ticketera-kafka             2               N/A               1                     26h

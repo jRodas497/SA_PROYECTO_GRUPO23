@@ -1,0 +1,31 @@
+Prueba de drain drain-20261219T042327Z sobre t23-worker-1.us-central1-a.c.ticketera-g23.internal
+Commit: 29c56913b6d8
+
+== Antes
+  monolito: 2 réplicas listas
+  inventario: 2 réplicas listas
+  pagos: 2 réplicas listas
+  fachada: 2 réplicas listas
+  keycloak: 2 réplicas listas
+  schema-registry: 2 réplicas listas
+  pods en t23-worker-1.us-central1-a.c.ticketera-g23.internal: 15
+== Carga de compras: pruebas/venta-flash/ejecutar.sh
+== Drain de t23-worker-1.us-central1-a.c.ticketera-g23.internal
+  kubectl drain terminó con código 0 en 25 s
+== Observación (90 s)
+  particiones de Kafka por debajo de min.insync.replicas: 0
+  la carga de compras terminó con código 2 (salida en carga.txt)
+FALLA la carga de compras falló
+== Disponibilidad durante el drain
+  monolito: mínimo de réplicas listas observado = 1
+  inventario: mínimo de réplicas listas observado = 1
+  pagos: mínimo de réplicas listas observado = 1
+  fachada: mínimo de réplicas listas observado = 1
+  keycloak: mínimo de réplicas listas observado = 1
+  schema-registry: mínimo de réplicas listas observado = 1
+== Recuperación
+Nodo t23-worker-1.us-central1-a.c.ticketera-g23.internal devuelto al servicio (uncordon)
+  pods Pending tras el uncordon: 0
+
+NOTA: sin AUDITORIA_CMD esta corrida no verifica cero sobreventa
+RESULTADO: FALLA (1 comprobaciones)
