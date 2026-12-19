@@ -1,6 +1,6 @@
 # ADR-011: Fachada Strangler Fig con Envoy y ruteo por método
 
-- **Estado:** propuesto por Plataforma (T22) el 2026-12-15, pendiente de revisión del equipo en el PR.
+- **Estado:** aceptado (revisado por el equipo el 2026-12-19). Propuesto por Plataforma (T22) el 2026-12-15.
 - **Fecha:** 2026-12-15
 - **Relacionado:** ADR-004 (módulos a extraer), contrato de Pagos §2, [`acuerdos-infra.md`](../acuerdos-infra.md) §11.
 

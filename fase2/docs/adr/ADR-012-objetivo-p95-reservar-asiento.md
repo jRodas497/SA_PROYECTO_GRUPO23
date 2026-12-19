@@ -1,6 +1,6 @@
 # ADR-012: Objetivo de p95 para `ReservarAsiento` y cómo se mide
 
-- **Estado:** propuesto por Operación (T13) el 2026-12-16, pendiente de aprobación del equipo. Queda fijo antes de la corrida oficial.
+- **Estado:** aceptado (revisado por el equipo el 2026-12-19). Propuesto por Operación (T13) el 2026-12-16. El objetivo quedó fijo antes de la corrida oficial y no se cumplió (ver "Resultado oficial").
 - **Fecha:** 2026-12-16
 - **Relacionado:** [ADR-002](ADR-002-estrategia-contra-sobreventa.md), [ADR-011](ADR-011-fachada-envoy-por-metodo.md), [`acuerdos-infra.md`](../acuerdos-infra.md) §10, [`pruebas/venta-flash`](../../pruebas/venta-flash/README.md).
 

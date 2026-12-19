@@ -241,14 +241,14 @@ Las capturas de la primera corrida, con el disco anterior, están en [`venta-fla
 | [006](adr/ADR-006-publicacion-de-eventos-con-relay-unico.md) | Publicación de eventos con un publicador único sobre una Outbox por esquema | Plataforma | Aceptado |
 | [007](adr/ADR-007-servicios-extraidos-y-lenguajes.md) | Servicios que se extraen en la Fase 2 y sus lenguajes | Aplicación | Aceptado |
 | [008](adr/ADR-008-relay-del-outbox-compartido.md) | Relay del outbox compartido entre el monolito e Inventario | Aplicación | Aceptado |
-| [009](adr/ADR-009-base-de-datos-por-servicio-y-migracion.md) | Una base de datos por servicio y migración de los datos | Aplicación | Propuesto |
-| [010](adr/ADR-010-topologia-del-cluster-y-servicios-con-estado.md) | Topología del clúster y ubicación de los servicios con estado | Plataforma | Propuesto |
-| [011](adr/ADR-011-fachada-envoy-por-metodo.md) | Fachada Strangler Fig con Envoy y ruteo por método | Plataforma | Propuesto |
-| [012](adr/ADR-012-objetivo-p95-reservar-asiento.md) | Objetivo de p95 de `ReservarAsiento` en la venta flash | Operación | Propuesto |
-| [013](adr/ADR-013-pipeline-de-entrega.md) | Pipeline de entrega con Jenkins en el clúster | Operación | Propuesto |
-| [014](adr/ADR-014-plazos-reintentos-y-circuit-breaker.md) | Plazos, reintentos y circuit breaker, con backpressure | Aplicación | Propuesto |
+| [009](adr/ADR-009-base-de-datos-por-servicio-y-migracion.md) | Una base de datos por servicio y migración de los datos | Aplicación | Aceptado |
+| [010](adr/ADR-010-topologia-del-cluster-y-servicios-con-estado.md) | Topología del clúster y ubicación de los servicios con estado | Plataforma | Aceptado |
+| [011](adr/ADR-011-fachada-envoy-por-metodo.md) | Fachada Strangler Fig con Envoy y ruteo por método | Plataforma | Aceptado |
+| [012](adr/ADR-012-objetivo-p95-reservar-asiento.md) | Objetivo de p95 de `ReservarAsiento` en la venta flash | Operación | Aceptado |
+| [013](adr/ADR-013-pipeline-de-entrega.md) | Pipeline de entrega con Jenkins en el clúster | Operación | Aceptado |
+| [014](adr/ADR-014-plazos-reintentos-y-circuit-breaker.md) | Plazos, reintentos y circuit breaker, con backpressure | Aplicación | Aceptado |
 
-Los que siguen en "Propuesto" pasan a "Aceptado" cuando el equipo los revisa, en el ADR y en esta tabla.
+El equipo revisó y aceptó los ADR 009 a 014 el 2026-12-19.
 
 ## 14. Pruebas y evidencia
 
