@@ -1,0 +1,15 @@
+# Generado por Terraform (salida inventario_ansible). No se edita a mano ni se sube a Git.
+[control]
+%{ for n in control ~}
+${n.nombre} ansible_host=${ip_control} ip_interna=${n.ip_interna}
+%{ endfor ~}
+
+[workers]
+%{ for n in workers ~}
+${n.nombre} ansible_host=${n.ip_interna} ip_interna=${n.ip_interna}
+%{ endfor ~}
+
+[all:vars]
+ip_publica_control=${ip_control}
+ip_borde=${ip_borde}
+dominio=${dominio}
