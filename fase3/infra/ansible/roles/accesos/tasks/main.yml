@@ -1,0 +1,107 @@
+# Kubeconfig propio y permisos mínimos para cada función del equipo. Corre en el control, con admin.conf.
+- name: Revisar la lista de accesos
+  ansible.builtin.assert:
+    that:
+      - accesos_lista | rejectattr('alcance', 'in', ['administracion', 'equipo']) | list | length == 0
+      - accesos_lista | rejectattr('nombre', 'match', '^[a-z][a-z0-9-]*$') | list | length == 0
+      - accesos_lista | map(attribute='nombre') | unique | length == accesos_lista | length
+    fail_msg: "Cada acceso lleva un nombre único en minúsculas y alcance administracion o equipo"
+    quiet: true
+
+# create y no apply: si el namespace ya existe con sus etiquetas de Pod Security, no se toca
+- name: Namespaces donde se dan permisos
+  ansible.builtin.command: kubectl create namespace {{ item }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop: "{{ (accesos_namespaces_edicion + accesos_namespaces_tunel) | unique }}"
+  register: accesos_namespace
+  changed_when: accesos_namespace.rc == 0
+  failed_when: accesos_namespace.rc != 0 and 'AlreadyExists' not in accesos_namespace.stderr
+
+- name: Permisos de cada función
+  ansible.builtin.template:
+    src: rbac-accesos.yaml.j2
+    dest: /root/rbac-accesos.yaml
+    mode: "0600"
+
+- name: Aplicar los permisos
+  ansible.builtin.command: kubectl apply -f /root/rbac-accesos.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: accesos_rbac
+  changed_when: accesos_rbac.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+# apply no borra: sin esto, sacar un namespace de las listas dejaría el permiso puesto
+- name: Permisos por namespace que hay en el clúster
+  ansible.builtin.command: >-
+    kubectl get rolebindings -A -l ticketera.io/gestion=accesos
+    -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}'
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: accesos_actuales
+  changed_when: false
+
+- name: Quitar los permisos que ya no están en las listas
+  ansible.builtin.command: kubectl -n {{ item.split() | first }} delete rolebinding {{ item.split() | last }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop: "{{ accesos_actuales.stdout_lines | difference(accesos_esperados) }}"
+  vars:
+    accesos_esperados: >-
+      {{ (accesos_namespaces_edicion | map('regex_replace', '$', ' ticketera-edicion') | list)
+         + (accesos_namespaces_tunel | map('regex_replace', '$', ' ticketera-tunel') | list) }}
+  changed_when: true
+
+- name: Carpeta local de los kubeconfig
+  ansible.builtin.file:
+    path: "{{ accesos_dir_local }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Kubeconfig que ya se entregaron
+  ansible.builtin.stat:
+    path: "{{ accesos_dir_local }}/{{ item.nombre }}.yaml"
+    get_checksum: false
+  loop: "{{ accesos_lista }}"
+  delegate_to: localhost
+  become: false
+  register: accesos_archivos
+
+- name: Crear el certificado de quien todavía no tiene (vence en {{ accesos_vigencia }})
+  ansible.builtin.command: >-
+    kubeadm kubeconfig user --config /root/kubeadm-config.yaml
+    --client-name ticketera:{{ item.item.nombre }} --validity-period {{ accesos_vigencia }}
+  loop: "{{ accesos_archivos.results | rejectattr('stat.exists') }}"
+  loop_control:
+    label: "{{ item.item.nombre }}"
+  register: accesos_nuevos
+  changed_when: true
+  no_log: true
+
+# kubeadm escribe la dirección interna; desde fuera se entra por la IP pública, que está en el certificado del API
+- name: Guardar el kubeconfig en esta máquina
+  ansible.builtin.copy:
+    content: "{{ item.stdout | regex_replace('server: https://\\S+', 'server: https://' ~ ip_publica_control ~ ':6443') }}\n"
+    dest: "{{ accesos_dir_local }}/{{ item.item.item.nombre }}.yaml"
+    mode: "0600"
+  loop: "{{ accesos_nuevos.results }}"
+  loop_control:
+    label: "{{ item.item.item.nombre }}"
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Comprobar que el alcance equipo no llega a Secrets ajenos ni a los permisos
+  ansible.builtin.command: kubectl auth can-i {{ item.1 }} --as ticketera:{{ item.0.nombre }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop: >-
+    {{ accesos_lista | selectattr('alcance', 'eq', 'equipo')
+       | product(['list secrets -A', 'create clusterrolebindings', 'delete nodes']) }}
+  loop_control:
+    label: "{{ item.0.nombre }}: {{ item.1 }}"
+  register: accesos_prohibido
+  changed_when: false
+  failed_when: accesos_prohibido.stdout != 'no'

@@ -11,6 +11,13 @@ Las versiones son las de la Fase 2 ([`group_vars/all.yml`](group_vars/all.yml)):
 | Unir los workers | [`worker`](roles/worker/tasks/main.yml) | `kubeadm join` a mano | workers |
 | Verificar el clúster | (en [`sitio.yml`](sitio.yml)) | `verificar-cluster.sh` (parte) | control |
 
+Después de `sitio.yml` se ejecutan otros dos playbooks:
+
+| Playbook | Rol | Para qué |
+|---|---|---|
+| [`registro.yml`](registro.yml) | [`registro`](roles/registro/tasks/main.yml) | Los nodos descargan imágenes de Artifact Registry sin llaves (T12, [registro-iam-y-costos.md](../../docs/registro-iam-y-costos.md)) |
+| [`accesos.yml`](accesos.yml) | [`accesos`](roles/accesos/tasks/main.yml) | Kubeconfig propio y permisos para cada función del equipo |
+
 ## Requisitos
 
 - ansible-core 2.15 o más nuevo en la máquina que ejecuta (probado con 2.20.7). No usa colecciones externas.
@@ -32,6 +39,25 @@ ansible-playbook sitio.yml          # segunda ejecución: debe terminar con chan
 
 Ansible entra al control por su IP pública (`ip_publica_control`) y a los workers por su IP interna, saltando por el control (`group_vars/workers.yml`). El kubeconfig de administrador queda solo en el control, en `/etc/kubernetes/admin.conf` y en `~/.kube/config` de quien ejecutó. No se copia a ninguna otra máquina ni se sube a Git.
 
+## Accesos del equipo
+
+```bash
+ansible-playbook accesos.yml        # deja kubeconfig/<función>.yaml en esta carpeta (ignorada por Git)
+```
+
+Cada función recibe su propio kubeconfig, con un certificado que vence a los 14 días. El archivo solo dice quién es; lo que puede hacer está en el RBAC del clúster. Los nombres y alcances están en [`roles/accesos/defaults/main.yml`](roles/accesos/defaults/main.yml) y son una propuesta para H0:
+
+| Función | Alcance | Qué puede hacer |
+|---|---|---|
+| `plataforma`, `operacion` | `administracion` | Todo. Operación lo necesita para instalar charts con CRD y ClusterRole (observabilidad, Jenkins) |
+| `aplicacion` | `equipo` | Leer todo menos los Secrets, incluidos nodos, Kafka y certificados; editar en `aplicacion`; `port-forward` en `observabilidad` y `plataforma` |
+
+- **Entregar:** cada archivo lleva una llave privada. Se manda a su dueño por un canal privado, nunca por Git ni por el grupo. Se usa con `export KUBECONFIG=<ruta>` desde una IP de `cidrs_administracion`.
+- **Quitar o cambiar un acceso:** editar la lista y volver a ejecutar el playbook. Surte efecto con el archivo ya entregado. Un certificado de cliente no se puede revocar, así que sin su permiso queda inservible.
+- **Renovar un archivo:** borrarlo de `kubeconfig/` y ejecutar de nuevo. Si el clúster se reinstala, cambia su autoridad certificadora y hay que borrar los tres.
+- **`plataforma` queda en lectura para `equipo` a propósito.** Editar en un namespace incluye usar sus cuentas de servicio, y ahí están las de Jenkins y Strimzi, que alcanzan los Secrets de otros namespaces.
+- **Jenkins no recibe kubeconfig.** Corre dentro del clúster con su cuenta de servicio y el RBAC de [`rbac-jenkins.yaml`](../../../fase2/infra/k8s/rbac-jenkins.yaml), con un token que Kubernetes renueva solo.
+
 ## Decisiones
 
 - **Idempotencia.** `kubeadm init` y `kubeadm join` solo corren si el nodo no está inicializado: `creates` revisa `admin.conf` o `kubelet.conf`. Calico se aplica solo si su operador no existe. La configuración de containerd se genera una sola vez.
@@ -42,7 +68,7 @@ Ansible entra al control por su IP pública (`ip_publica_control`) y a los worke
 ## Pruebas
 
 ```bash
-infra/ansible/probar.sh   # sintaxis, inventario y ansible-lint (perfil production) si está instalado
+infra/ansible/probar.sh   # sintaxis de los tres playbooks, inventario y ansible-lint (perfil production) si está instalado
 ```
 
 **Ensayo local del rol `nodo` (20/12/2026).** Se corrió dos veces sobre un contenedor Ubuntu 24.04 con systemd (Podman sin privilegios), saltando las tareas del kernel (`--skip-tags nucleo`: swap, módulos y sysctl).
@@ -52,4 +78,9 @@ infra/ansible/probar.sh   # sintaxis, inventario y ansible-lint (perfil producti
 - Quedaron instalados kubeadm y kubelet v1.36.8 en `hold`, containerd 2.2.1 activo con `SystemdCgroup = true` y kubelet habilitado.
 - El ensayo encontró que faltaba `python3-debian`, ya corregido.
 
-No reemplaza la ejecución en las VMs de GCP: `kubeadm init`, Calico y el `join` solo se pueden probar ahí.
+**Ensayo local de `accesos` y `registro` (20/12/2026).** Se corrieron en un clúster temporal de kind, que usa kubeadm (Kubernetes v1.36.4).
+
+- `accesos`: primera ejecución `changed=6`, segunda `changed=0`. Con los kubeconfig entregados se revisaron 26 permisos, permitidos y prohibidos, y todos dieron lo esperado. Quitar a alguien, cambiar su alcance y sacar un namespace surtieron efecto sin repartir archivos nuevos.
+- `registro`: el kubelet ejecutó el plugin y un registro falso recibió el token del nodo. Antes del rol, la misma descarga llegaba sin credenciales.
+
+Los ensayos no reemplazan la ejecución en las VMs de GCP: `kubeadm init` con estas IP, Calico y el `join` solo se pueden probar ahí.
