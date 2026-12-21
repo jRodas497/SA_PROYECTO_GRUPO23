@@ -1,0 +1,8 @@
+# Estado, planes y variables con datos del proyecto: nunca a Git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+terraform.tfvars
+*.tfbackend
