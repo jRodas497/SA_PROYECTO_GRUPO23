@@ -1,0 +1,10 @@
+# Generado por Ansible (T12). Para cada registro, qué plugin da al kubelet el usuario y el token de descarga.
+apiVersion: kubelet.config.k8s.io/v1
+kind: CredentialProviderConfig
+providers:
+  - name: credenciales-gcp
+    apiVersion: credentialprovider.kubelet.k8s.io/v1
+    matchImages:
+      - "{{ registro_region }}-docker.pkg.dev"
+    # Solo si el plugin no dice cuánto guardar; normalmente dice "token menos 5 minutos"
+    defaultCacheDuration: "10m"
