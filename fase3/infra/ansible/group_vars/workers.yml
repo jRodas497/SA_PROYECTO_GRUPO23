@@ -1,0 +1,3 @@
+# Los workers no tienen IP pública: se entra por SSH saltando por el control
+ansible_ssh_common_args: >-
+  -o ProxyCommand="ssh -o StrictHostKeyChecking=accept-new -W %h:%p -q {{ ansible_user }}@{{ ip_publica_control }}"
