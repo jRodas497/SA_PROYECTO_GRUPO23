@@ -1,0 +1,78 @@
+# Equivale a fase2/infra/kubeadm/02-iniciar-control.sh: kubeadm init una sola vez y Calico.
+- name: Configuración de kubeadm
+  ansible.builtin.template:
+    src: kubeadm-config.yaml.j2
+    dest: /root/kubeadm-config.yaml
+    mode: "0600"
+
+- name: Descargar las imágenes del plano de control
+  ansible.builtin.command: kubeadm config images pull --config /root/kubeadm-config.yaml
+  args:
+    creates: /etc/kubernetes/admin.conf
+
+- name: Kubeadm init (solo si el nodo no está inicializado)
+  ansible.builtin.command: kubeadm init --config /root/kubeadm-config.yaml
+  args:
+    creates: /etc/kubernetes/admin.conf
+
+- name: Carpeta .kube de quien ejecuta
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0700"
+
+- name: Kubeconfig de administrador para quien ejecuta (solo en el nodo, nunca en Git)
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    remote_src: true
+    owner: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Saber si Calico ya está instalado
+  ansible.builtin.command: kubectl -n tigera-operator get deployment tigera-operator
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: control_operador_calico
+  changed_when: false
+  failed_when: false
+
+- name: CRD y operador de Calico {{ calico_version }}
+  ansible.builtin.command: >-
+    kubectl apply --server-side --force-conflicts
+    -f https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/{{ item }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop: [operator-crds.yaml, tigera-operator.yaml]
+  when: control_operador_calico.rc != 0
+  changed_when: true
+
+- name: Esperar al operador de Calico
+  ansible.builtin.command: kubectl -n tigera-operator rollout status deployment/tigera-operator --timeout=300s
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: false
+
+- name: Instalación de Calico (VXLAN, pods en {{ pod_cidr }})
+  ansible.builtin.template:
+    src: calico-instalacion.yaml.j2
+    dest: /root/calico-instalacion.yaml
+    mode: "0644"
+
+- name: Aplicar la instalación de Calico
+  ansible.builtin.command: kubectl apply -f /root/calico-instalacion.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: control_instalacion_calico
+  changed_when: control_instalacion_calico.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+- name: Esperar a que Calico quede disponible
+  ansible.builtin.command: kubectl wait --for=condition=Available tigerastatus/calico --timeout=60s
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: control_calico_disponible
+  until: control_calico_disponible.rc == 0
+  retries: 10
+  delay: 15
+  changed_when: false

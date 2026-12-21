@@ -1,0 +1,9 @@
+# Versiones de la Fase 2 (fase2/infra/kubeadm/versiones.env). Cambiarlas solo con aviso al equipo.
+k8s_version: "1.36.8"
+k8s_repo_menor: "v1.36"
+calico_version: "v3.33.1"
+pod_cidr: "10.32.0.0/16"
+service_cidr: "10.96.0.0/12"
+
+# Usuario de OS Login de quien ejecuta (por ejemplo nombre_dominio_com), por variable de entorno
+ansible_user: "{{ lookup('ansible.builtin.env', 'USUARIO_OS_LOGIN') }}"

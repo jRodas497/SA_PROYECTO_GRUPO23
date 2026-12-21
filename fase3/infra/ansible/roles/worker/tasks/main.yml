@@ -1,0 +1,20 @@
+# Une cada worker con un token de corta duración que se pide al control solo si hace falta.
+- name: Saber si el worker ya está unido
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: worker_kubelet_conf
+
+- name: Pedir al control un comando de unión (token de 30 minutos)
+  ansible.builtin.command: kubeadm token create --print-join-command --ttl 30m
+  delegate_to: "{{ groups['control'][0] }}"
+  register: worker_comando_union
+  when: not worker_kubelet_conf.stat.exists
+  changed_when: true
+  no_log: true
+
+- name: Kubeadm join
+  ansible.builtin.command: "{{ worker_comando_union.stdout }}"
+  args:
+    creates: /etc/kubernetes/kubelet.conf
+  when: not worker_kubelet_conf.stat.exists
+  no_log: true

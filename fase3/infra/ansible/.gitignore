@@ -1,0 +1,4 @@
+# Lo genera Terraform (salida inventario_ansible) y trae las IP del clúster
+inventario.ini
+# Kubeconfig traídos del clúster: credenciales
+kubeconfig/

@@ -1,0 +1,105 @@
+# Equivale a fase2/infra/kubeadm/01-preparar-nodo.sh, pero idempotente: la segunda ejecución no cambia nada.
+- name: Comprobar que el nodo es Ubuntu
+  ansible.builtin.assert:
+    that: ansible_facts['distribution'] == 'Ubuntu'
+    fail_msg: "Probado con Ubuntu 24.04; este nodo es {{ ansible_facts['distribution'] }}"
+
+- name: Apagar el swap si está activo (kubelet no arranca con swap)
+  tags: [nucleo]
+  ansible.builtin.command: swapoff -a
+  when: ansible_facts['swaptotal_mb'] | int > 0
+  changed_when: true
+
+- name: Comentar el swap en fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Cargar overlay y br_netfilter en cada arranque
+  ansible.builtin.copy:
+    src: modulos-kubernetes.conf
+    dest: /etc/modules-load.d/kubernetes.conf
+    mode: "0644"
+
+- name: Cargar los módulos ahora
+  tags: [nucleo]
+  ansible.builtin.command: modprobe {{ item }}
+  args:
+    creates: /sys/module/{{ item }}
+  loop: [overlay, br_netfilter]
+
+- name: Sysctl de red para Kubernetes
+  tags: [nucleo]
+  ansible.builtin.copy:
+    src: 99-kubernetes.conf
+    dest: /etc/sysctl.d/99-kubernetes.conf
+    mode: "0644"
+  notify: Aplicar sysctl
+
+- name: Paquetes base y containerd de Ubuntu
+  ansible.builtin.apt:
+    # python3-debian lo necesita deb822_repository en el nodo
+    name: [containerd, apt-transport-https, ca-certificates, curl, python3-debian]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Carpeta de configuración de containerd
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    mode: "0755"
+
+- name: Configuración por defecto de containerd (solo la primera vez)
+  ansible.builtin.shell: containerd config default > /etc/containerd/config.toml
+  args:
+    creates: /etc/containerd/config.toml
+  notify: Reiniciar containerd
+
+- name: Cgroup systemd en containerd, igual que el kubelet
+  ansible.builtin.replace:
+    path: /etc/containerd/config.toml
+    regexp: 'SystemdCgroup = false'
+    replace: 'SystemdCgroup = true'
+  notify: Reiniciar containerd
+
+- name: Confirmar SystemdCgroup = true
+  ansible.builtin.command: grep -q 'SystemdCgroup = true' /etc/containerd/config.toml
+  changed_when: false
+
+- name: Repositorio de Kubernetes {{ k8s_repo_menor }}
+  ansible.builtin.deb822_repository:
+    name: kubernetes
+    types: deb
+    uris: "https://pkgs.k8s.io/core:/stable:/{{ k8s_repo_menor }}/deb/"
+    suites: /
+    signed_by: "https://pkgs.k8s.io/core:/stable:/{{ k8s_repo_menor }}/deb/Release.key"
+  notify: Actualizar la lista de paquetes
+
+- name: Leer el repositorio nuevo antes de instalar
+  ansible.builtin.meta: flush_handlers
+
+- name: Kubelet, kubeadm y kubectl {{ k8s_version }}
+  ansible.builtin.apt:
+    name:
+      - "kubelet={{ k8s_version }}-*"
+      - "kubeadm={{ k8s_version }}-*"
+      - "kubectl={{ k8s_version }}-*"
+    state: present
+    allow_change_held_packages: true
+
+- name: Congelar la versión (una actualización automática no cambia el clúster)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [kubelet, kubeadm, kubectl]
+
+- name: Containerd y kubelet habilitados al arrancar
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+  loop: [containerd, kubelet]
+
+- name: Aplicar sysctl y reiniciar containerd antes de kubeadm
+  ansible.builtin.meta: flush_handlers
