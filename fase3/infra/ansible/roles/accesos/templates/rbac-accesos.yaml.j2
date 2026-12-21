@@ -1,0 +1,74 @@
+# Generado por Ansible (T11). Los permisos de cada función están aquí; su kubeconfig solo dice quién es.
+{% macro sujetos(alcances) %}
+subjects:
+{% for a in accesos_lista | selectattr('alcance', 'in', alcances) %}
+  - { kind: User, name: "ticketera:{{ a.nombre }}", apiGroup: rbac.authorization.k8s.io }
+{% else %}
+  []
+{% endfor %}
+{% endmacro %}
+{% macro permiso(tipo, nombre, rol, alcances, ns='') %}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: {{ tipo }}
+metadata:
+  name: {{ nombre }}
+{% if ns %}
+  namespace: {{ ns }}
+{% endif %}
+  labels:
+    ticketera.io/gestion: accesos
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ rol }}
+{{ sujetos(alcances) -}}
+---
+{% endmacro %}
+# Lo que el rol view de Kubernetes no incluye: nodos, volúmenes y los recursos de los operadores. Sin Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ticketera-lectura-cluster
+  labels:
+    ticketera.io/gestion: accesos
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "persistentvolumes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses", "volumeattachments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingressclasses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["cert-manager.io", "acme.cert-manager.io", "kafka.strimzi.io", "monitoring.coreos.com", "traefik.io"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
+---
+# kubectl port-forward a Grafana, Prometheus y Jaeger, que no se publican
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ticketera-tunel
+  labels:
+    ticketera.io/gestion: accesos
+rules:
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+---
+{{ permiso('ClusterRoleBinding', 'ticketera-administracion', 'cluster-admin', ['administracion']) }}
+{{ permiso('ClusterRoleBinding', 'ticketera-lectura', 'view', ['equipo']) }}
+{{ permiso('ClusterRoleBinding', 'ticketera-lectura-cluster', 'ticketera-lectura-cluster', ['equipo']) }}
+{% for ns in accesos_namespaces_edicion %}
+{{ permiso('RoleBinding', 'ticketera-edicion', 'edit', ['equipo'], ns) }}
+{% endfor %}
+{% for ns in accesos_namespaces_tunel %}
+{{ permiso('RoleBinding', 'ticketera-tunel', 'ticketera-tunel', ['equipo'], ns) }}
+{% endfor %}
