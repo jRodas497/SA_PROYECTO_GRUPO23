@@ -1,0 +1,61 @@
+#!/usr/bin/python3
+"""Plugin de credenciales del kubelet para Artifact Registry (T12).
+
+El kubelet lo ejecuta antes de descargar una imagen de <region>-docker.pkg.dev: le pasa un CredentialProviderRequest
+por la entrada estándar y espera un CredentialProviderResponse por la salida. El token es el de la cuenta de servicio
+de la VM (t23-nodos, solo lectura del repositorio), pedido al servidor de metadatos: dura una hora y se renueva solo.
+Sin llaves y sin imagePullSecrets en los namespaces.
+
+Lo instala el rol registro de Ansible; la configuración del kubelet está en roles/registro/templates.
+Solo usa la biblioteca estándar de Python 3 (Ubuntu 24.04 trae 3.12).
+"""
+
+import json
+import os
+import sys
+import urllib.request
+
+METADATOS = os.environ.get("CREDENCIALES_GCP_METADATA", "http://169.254.169.254")
+RUTA_TOKEN = "/computeMetadata/v1/instance/service-accounts/default/token"
+# El kubelet deja de usar el token 5 minutos antes de que venza
+MARGEN_SEGUNDOS = 300
+
+
+def token_del_nodo():
+    pedido = urllib.request.Request(METADATOS + RUTA_TOKEN, headers={"Metadata-Flavor": "Google"})
+    # Sin proxy: el servidor de metadatos solo se alcanza directo desde la VM
+    abridor = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with abridor.open(pedido, timeout=5) as respuesta:
+        return json.load(respuesta)
+
+
+def main():
+    pedido = json.load(sys.stdin)
+    if pedido.get("kind") != "CredentialProviderRequest" or "image" not in pedido:
+        print("credenciales-gcp: se esperaba un CredentialProviderRequest con image", file=sys.stderr)
+        return 1
+
+    servidor = pedido["image"].split("/", 1)[0]
+    token = token_del_nodo()
+    duracion = max(int(token["expires_in"]) - MARGEN_SEGUNDOS, 0)
+
+    json.dump(
+        {
+            "apiVersion": pedido.get("apiVersion", "credentialprovider.kubelet.k8s.io/v1"),
+            "kind": "CredentialProviderResponse",
+            "cacheKeyType": "Registry",
+            # 0s: el kubelet no lo guarda y vuelve a preguntar en la próxima descarga
+            "cacheDuration": f"{duracion}s",
+            "auth": {servidor: {"username": "oauth2accesstoken", "password": token["access_token"]}},
+        },
+        sys.stdout,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as error:  # el kubelet solo muestra stderr; nunca incluye el token
+        print(f"credenciales-gcp: {type(error).__name__}: {error}", file=sys.stderr)
+        sys.exit(1)

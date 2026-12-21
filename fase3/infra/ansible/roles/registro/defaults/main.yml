@@ -1,0 +1,6 @@
+# Región del repositorio de imágenes: la misma var.region de Terraform
+registro_region: us-central1
+registro_dir_plugins: /usr/local/lib/kubelet/credenciales
+registro_config: /etc/kubernetes/credenciales-registro.yaml
+# Solo el ensayo local lo cambia, para usar un servidor de metadatos falso
+registro_metadatos: http://169.254.169.254

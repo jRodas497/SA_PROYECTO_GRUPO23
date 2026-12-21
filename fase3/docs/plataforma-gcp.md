@@ -88,8 +88,8 @@ Se cierran los NodePorts públicos de la Fase 2 (30090 y 30180): Envoy y Keycloa
 | Plataforma, que ejecuta Terraform | Credenciales de su propia cuenta (`gcloud auth application-default login`) o Cloud Shell | Editor y administrador de IAM del proyecto, *por confirmar* con el dueño del proyecto |
 | Resto del equipo | OS Login para SSH; kubeconfig entregado fuera de Git | `roles/compute.osAdminLogin`, lector del proyecto y lector del bucket de estado (para `terraform plan`) |
 | Auxiliar | Su IP en `t23-admin`; acceso a la consola si lo pide | *Por confirmar* |
-| VMs | Cuenta de servicio `t23-nodos`: escribir logs y métricas y leer Artifact Registry (T12) | Nada de escritura. Cualquier pod puede pedir el token de la VM al servidor de metadatos |
-| Jenkins | Cuenta de servicio propia con escritura solo en el repositorio de imágenes (T12) y kubeconfig restringido (T11) | Fuera de Git |
+| VMs | Cuenta de servicio `t23-nodos`: solo lectura del repositorio de imágenes (T12), sin roles en el proyecto | Nada de escritura. Cualquier pod puede pedir el token de la VM al servidor de metadatos |
+| Jenkins | Cuenta de servicio `t23-jenkins` con escritura solo en el repositorio de imágenes, por tokens de 30 minutos sin llaves ([registro-iam-y-costos.md](registro-iam-y-costos.md)); kubeconfig restringido (T11) | Nada en Git ni en el estado |
 
 No se crean llaves de cuentas de servicio con Terraform: la llave privada quedaría guardada en el estado.
 
@@ -103,7 +103,8 @@ Estado remoto en un bucket de Cloud Storage con versionado y sin acceso público
 | `ip_control` | kubeconfig y SSH | Todo el equipo |
 | `nodos` | Nombre, IP interna y rol de cada nodo | Ansible (T11) |
 | `inventario_ansible` | Inventario listo para T11 | Plataforma |
-| `repositorio_imagenes` (T12) | `us-central1-docker.pkg.dev/<proyecto>/ticketera` | Operación (T02) |
+| `repositorio_imagenes` (T12) | `us-central1-docker.pkg.dev/<proyecto>/t23-imagenes` | Operación (T02) |
+| `cuenta_jenkins` y `audiencia_jenkins` (T12) | Token corto de Jenkins para publicar imágenes | Operación (T02) |
 
 Ninguna salida contiene secretos.
 
