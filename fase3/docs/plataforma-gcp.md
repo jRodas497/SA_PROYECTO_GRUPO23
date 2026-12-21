@@ -86,10 +86,10 @@ Se cierran los NodePorts públicos de la Fase 2 (30090 y 30180): Envoy y Keycloa
 | Quién | Cómo entra | Permisos |
 |---|---|---|
 | Plataforma, que ejecuta Terraform | Credenciales de su propia cuenta (`gcloud auth application-default login`) o Cloud Shell | Editor y administrador de IAM del proyecto, *por confirmar* con el dueño del proyecto |
-| Resto del equipo | OS Login para SSH; kubeconfig entregado fuera de Git | `roles/compute.osAdminLogin`, lector del proyecto y lector del bucket de estado (para `terraform plan`) |
+| Resto del equipo | OS Login para SSH; kubeconfig propio por función, con vencimiento y entregado fuera de Git ([accesos del equipo](../infra/ansible/README.md#accesos-del-equipo)) | `roles/compute.osAdminLogin`, lector del proyecto y lector del bucket de estado (para `terraform plan`) |
 | Auxiliar | Su IP en `t23-admin`; acceso a la consola si lo pide | *Por confirmar* |
 | VMs | Cuenta de servicio `t23-nodos`: solo lectura del repositorio de imágenes (T12), sin roles en el proyecto | Nada de escritura. Cualquier pod puede pedir el token de la VM al servidor de metadatos |
-| Jenkins | Cuenta de servicio `t23-jenkins` con escritura solo en el repositorio de imágenes, por tokens de 30 minutos sin llaves ([registro-iam-y-costos.md](registro-iam-y-costos.md)); kubeconfig restringido (T11) | Nada en Git ni en el estado |
+| Jenkins | Cuenta de servicio `t23-jenkins` con escritura solo en el repositorio de imágenes, por tokens de 30 minutos sin llaves ([registro-iam-y-costos.md](registro-iam-y-costos.md)). En el clúster, su cuenta de servicio con RBAC restringido, sin kubeconfig | Nada en Git ni en el estado |
 
 No se crean llaves de cuentas de servicio con Terraform: la llave privada quedaría guardada en el estado.
 
