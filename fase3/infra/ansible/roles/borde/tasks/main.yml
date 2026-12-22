@@ -1,0 +1,151 @@
+# Borde del clúster (T14). Corre en el control con admin.conf, después de sitio.yml.
+# Orden: Helm, namespaces, cert-manager, Traefik, emisores, certificado y rutas; al final espera el certificado.
+- name: Revisar inventario, emisor y rutas
+  ansible.builtin.assert:
+    that:
+      - dominio is defined and dominio is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
+      - ip_borde is defined and ip_borde is match('^\d{1,3}(\.\d{1,3}){3}$')
+      - borde_emisor in (borde_emisores | map(attribute='nombre'))
+      - borde_rutas | rejectattr('host', 'in', borde_hosts.keys() | list) | list | length == 0
+      - borde_rutas | map(attribute='nombre') | unique | length == borde_rutas | length
+      - borde_traefik_valores.tlsStore.default.defaultCertificate.secretName == borde_certificado
+    fail_msg: >-
+      Revise dominio e ip_borde en el inventario, que borde_emisor esté en borde_emisores, que cada ruta use un host de
+      borde_hosts con un nombre único y que traefik-valores.yaml (tlsStore) use el Secret {{ borde_certificado }}
+    quiet: true
+  vars:
+    borde_traefik_valores: "{{ lookup('ansible.builtin.file', borde_dir_valores ~ '/traefik-valores.yaml') | from_yaml }}"
+
+- name: Descargar Helm {{ borde_helm_version }}
+  ansible.builtin.get_url:
+    url: https://get.helm.sh/helm-{{ borde_helm_version }}-linux-amd64.tar.gz
+    dest: /root/helm-{{ borde_helm_version }}-linux-amd64.tar.gz
+    checksum: sha256:{{ borde_helm_sha256 }}
+    mode: "0644"
+
+- name: Carpeta de Helm {{ borde_helm_version }}
+  ansible.builtin.file:
+    path: /opt/helm-{{ borde_helm_version }}
+    state: directory
+    mode: "0755"
+
+- name: Extraer Helm
+  ansible.builtin.unarchive:
+    src: /root/helm-{{ borde_helm_version }}-linux-amd64.tar.gz
+    dest: /opt/helm-{{ borde_helm_version }}
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: /opt/helm-{{ borde_helm_version }}/helm
+
+- name: Helm en el PATH
+  ansible.builtin.file:
+    src: /opt/helm-{{ borde_helm_version }}/helm
+    dest: /usr/local/bin/helm
+    state: link
+
+- name: Carpeta de los manifiestos y valores
+  ansible.builtin.file:
+    path: /root/borde
+    state: directory
+    mode: "0700"
+
+- name: Namespaces del borde
+  ansible.builtin.template:
+    src: namespaces.yaml.j2
+    dest: /root/borde/namespaces.yaml
+    mode: "0644"
+
+- name: Aplicar los namespaces
+  ansible.builtin.command: kubectl apply -f /root/borde/namespaces.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_ns
+  changed_when: borde_ns.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+- name: Charts del borde
+  ansible.builtin.include_tasks: chart.yml
+  loop: "{{ borde_charts }}"
+  loop_control:
+    loop_var: borde_chart
+    label: "{{ borde_chart.nombre }} {{ borde_chart.version }}"
+
+# Los namespaces de las rutas los crean otras tareas (accesos.yml, T13): si falta uno, se avisa antes de aplicar
+- name: Namespaces de las rutas
+  ansible.builtin.command: kubectl get namespace {{ borde_rutas | map(attribute='namespace') | unique | join(' ') }} -o name
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_ns_rutas
+  changed_when: false
+  failed_when: false
+
+- name: Exigir los namespaces de las rutas
+  ansible.builtin.assert:
+    that: borde_ns_rutas.rc == 0
+    fail_msg: "Faltan namespaces para las rutas públicas (créelos antes, con accesos.yml o T13): {{ borde_ns_rutas.stderr }}"
+    quiet: true
+
+- name: Emisores, certificado y rutas
+  ansible.builtin.template:
+    src: borde.yaml.j2
+    dest: /root/borde/borde.yaml
+    mode: "0644"
+
+# Recién instalado, el webhook de cert-manager puede tardar unos segundos en aceptar ClusterIssuer y Certificate
+- name: Aplicar emisores, certificado y rutas
+  ansible.builtin.command: kubectl apply -f /root/borde/borde.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_recursos
+  changed_when: borde_recursos.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  retries: 6
+  delay: 10
+  until: borde_recursos.rc == 0
+
+# apply no borra: sin esto, una ruta quitada de borde_rutas seguiría publicada
+- name: Rutas que hay en el clúster
+  ansible.builtin.command: >-
+    kubectl get ingress -A -l ticketera.io/gestion=borde
+    -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}'
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_rutas_actuales
+  changed_when: false
+
+- name: Quitar las rutas que ya no están en borde_rutas
+  ansible.builtin.command: kubectl -n {{ item.split() | first }} delete ingress {{ item.split() | last }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop: "{{ borde_rutas_actuales.stdout_lines | difference(borde_rutas_esperadas) }}"
+  vars:
+    borde_rutas_esperadas: "{{ borde_rutas | map(attribute='namespace') | zip(borde_rutas | map(attribute='nombre')) | map('join', ' ') | list }}"
+  changed_when: true
+
+- name: Esperar el certificado (hasta {{ borde_espera_certificado }})
+  ansible.builtin.command: >-
+    kubectl -n borde wait certificate/{{ borde_certificado }} --for=condition=Ready --timeout={{ borde_espera_certificado }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_espera
+  changed_when: false
+  failed_when: false
+
+- name: Estado del reto ACME
+  ansible.builtin.command: kubectl -n borde get certificate,certificaterequest,order,challenge -o wide
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_estado_acme
+  changed_when: false
+  when: borde_espera.rc != 0
+
+- name: Exigir el certificado
+  ansible.builtin.assert:
+    that: borde_espera.rc == 0
+    fail_msg: |-
+      El certificado {{ borde_certificado }} no quedó listo. Siga la cadena Certificate -> CertificateRequest -> Order -> Challenge
+      con kubectl describe (fase3/infra/borde/README.md, "Diagnóstico"):
+      {{ borde_estado_acme.stdout | default('') }}
+    quiet: true
+
+- name: Cliente del navegador en Keycloak
+  ansible.builtin.include_tasks: keycloak.yml
+  when: borde_keycloak.habilitado | bool

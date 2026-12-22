@@ -1,0 +1,92 @@
+# Generado por el rol borde (T14): emisores de Let's Encrypt, certificado del sitio y rutas públicas.
+{% for emisor in borde_emisores %}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ emisor.nombre }}
+  labels:
+    ticketera.io/gestion: borde
+spec:
+  acme:
+    server: {{ emisor.servidor }}
+{% if emisor.omitir_verificacion_tls | default(false) %}
+    # Solo para el ensayo local con un servidor ACME de pruebas
+    skipTLSVerify: true
+{% endif %}
+    # Llave de la cuenta ACME. Sin correo: Let's Encrypt ya no avisa vencimientos por correo
+    privateKeySecretRef:
+      name: {{ emisor.nombre }}-cuenta
+    solvers:
+      # HTTP-01: Let's Encrypt pide http://<host>/.well-known/acme-challenge/<token> por el puerto 80.
+      # El Ingress temporal del reto va solo al entrypoint web, donde gana a la redirección a HTTPS (prioridad 1).
+      # DNS-01 no es posible: en sslip.io no se pueden crear registros TXT.
+      - http01:
+          ingress:
+            ingressClassName: traefik
+            ingressTemplate:
+              metadata:
+                annotations:
+                  traefik.ingress.kubernetes.io/router.entrypoints: web
+---
+{% endfor %}
+# Un certificado con los dos nombres. Traefik lo usa para todo el sitio (tlsStore default en traefik-valores.yaml).
+# Se renueva solo a los dos tercios de su vigencia. Si se borra el Secret, cert-manager pide otro.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ borde_certificado }}
+  namespace: borde
+  labels:
+    ticketera.io/gestion: borde
+spec:
+  secretName: {{ borde_certificado }}
+  secretTemplate:
+    labels:
+      ticketera.io/gestion: borde
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ borde_emisor }}
+  dnsNames:
+{% for host in borde_hosts.values() | sort %}
+    - {{ host }}
+{% endfor %}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  revisionHistoryLimit: 3
+---
+{% for ruta in borde_rutas %}
+# {{ ruta.nombre }}: https://{{ borde_hosts[ruta.host] }}{{ ruta.rutas | join(', ') }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ ruta.nombre }}
+  namespace: {{ ruta.namespace }}
+  labels:
+    ticketera.io/gestion: borde
+  annotations:
+    # Solo HTTPS. Por HTTP la petición cae en la redirección del entrypoint web
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  # Sin secretName: Traefik usa su certificado por defecto ({{ borde_certificado }}, en el namespace borde).
+  # La lista hace que kubectl get ingress muestre el 443
+  tls:
+    - hosts:
+        - {{ borde_hosts[ruta.host] }}
+  rules:
+    - host: {{ borde_hosts[ruta.host] }}
+      http:
+        paths:
+{% for prefijo in ruta.rutas %}
+          - path: {{ prefijo }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ ruta.servicio }}
+                port:
+                  number: {{ ruta.puerto }}
+{% endfor %}
+---
+{% endfor %}
