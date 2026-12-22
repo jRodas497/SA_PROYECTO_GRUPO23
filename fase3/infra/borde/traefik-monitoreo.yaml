@@ -1,0 +1,9 @@
+# Métricas de Traefik para el Prometheus de Operación. Se agrega solo con borde_monitoreo=true,
+# cuando ya existe el CRD ServiceMonitor (kube-prometheus-stack).
+# Peticiones por router y código (traefik_router_requests_total) y vencimiento de certificados (traefik_tls_certs_not_after)
+metrics:
+  prometheus:
+    service:
+      enabled: true
+    serviceMonitor:
+      enabled: true

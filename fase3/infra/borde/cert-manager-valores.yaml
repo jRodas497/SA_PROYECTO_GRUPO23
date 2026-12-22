@@ -1,0 +1,50 @@
+# cert-manager para los certificados de Let's Encrypt (T14). Chart cert-manager v1.21.4.
+# Lo instala el rol borde de Ansible (borde.yml) en el namespace cert-manager.
+#
+# Una réplica de cada componente: cert-manager no está en el camino de las peticiones. Si su nodo se apaga,
+# Traefik sigue sirviendo el certificado guardado en el Secret y el pod vuelve en otro nodo en unos minutos.
+
+crds:
+  enabled: true
+  # Al desinstalar el chart no se borran los CRD (ni, con ellos, los Certificate y sus Secret)
+  keep: true
+
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 192Mi
+
+webhook:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 96Mi
+
+cainjector:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 192Mi
+
+# Pod temporal que espera al webhook antes de dar el chart por instalado
+startupapicheck:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
