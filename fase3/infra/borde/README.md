@@ -24,7 +24,7 @@ El balanceador pregunta cada 5 s a cada worker por `http://<worker>:8080/ping`. 
 
 ## Instalación
 
-Va después de `sitio.yml` y `accesos.yml`. Las rutas apuntan a Services del namespace `plataforma` (Keycloak y la fachada, de T13). Si falta el namespace, el rol se detiene y lo dice. Si faltan los Services, el Ingress queda creado y Traefik responde 404 hasta que lleguen.
+Va después de `sitio.yml`, `accesos.yml` y `dependencias.yml`. Las rutas apuntan a Services del namespace `plataforma`: Keycloak ([dependencias](../dependencias/README.md), T13) y la fachada. Si falta el namespace, el rol se detiene y lo dice. Si faltan los Services, el Ingress queda creado y Traefik responde 404 hasta que lleguen.
 
 ```bash
 cd infra/ansible
@@ -40,14 +40,9 @@ KUBECONFIG=kubeconfig/plataforma.yaml ../borde/respaldo-tls.sh guardar   # 3. re
 
 Cada corrida deja el borde como dice el código. La segunda corrida termina sin cambios.
 
-Para que los tokens digan `https://auth.<dominio>` como emisor, Keycloak necesita su URL pública. En la Fase 2 la escribe [`direcciones.sh`](../../../fase2/infra/k8s/direcciones.sh), que ya acepta `https`:
+Para que los tokens digan `https://auth.<dominio>` como emisor, Keycloak necesita su URL pública. `dependencias.yml` (T13) la escribe en el ConfigMap `keycloak-publico` (`KC_HOSTNAME`) y en `plataforma-direcciones` (el emisor que validan los servicios), a partir del mismo `dominio`, para que nunca difieran.
 
-```bash
-URL_PUBLICA_KEYCLOAK=https://auth.<dominio> fase2/infra/k8s/direcciones.sh
-kubectl -n plataforma rollout restart deployment/keycloak
-```
-
-Detrás de Traefik, Keycloak también necesita `KC_PROXY_HEADERS=xforwarded`, para saber que el usuario entró por HTTPS. En el ensayo, sin esa variable ni `KC_HOSTNAME`, Keycloak publicó `http://auth.<dominio>/realms/ticketera` como emisor; con ella, `https://`. Se agrega en su manifiesto (T13).
+Detrás de Traefik, Keycloak también necesita `KC_PROXY_HEADERS=xforwarded`, para saber que el usuario entró por HTTPS. En el ensayo, sin esa variable ni `KC_HOSTNAME`, Keycloak publicó `http://auth.<dominio>/realms/ticketera` como emisor; con ella, `https://`. Va en su manifiesto (T13).
 
 ## Verificación
 
@@ -81,7 +76,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://auth.$D/admin/   # 404: la cons
 ## Límites de Let's Encrypt
 
 - **Mismo conjunto de nombres:** 5 certificados seguidos. Después se recupera 1 cada 34 horas. Cada vez que se borra el Secret, cert-manager pide uno nuevo y gasta uno.
-- **Dominio registrado:** sslip.io no está en la Public Suffix List, así que todos sus usuarios comparten un límite, que Let's Encrypt le subió a 250.000 certificados por semana. Si aun así se alcanza (`kubectl describe order` dice `rateLimited`), el plan B es nip.io con el mismo formato: `ansible-playbook borde.yml -e dominio=<ip-con-guiones>.nip.io`. Después hay que volver a correr `direcciones.sh` con la URL nueva.
+- **Dominio registrado:** sslip.io no está en la Public Suffix List, así que todos sus usuarios comparten un límite, que Let's Encrypt le subió a 250.000 certificados por semana. Si aun así se alcanza (`kubectl describe order` dice `rateLimited`), el plan B es nip.io con el mismo formato: `ansible-playbook borde.yml -e dominio=<ip-con-guiones>.nip.io`. Después se corre `ansible-playbook dependencias.yml --tags direcciones,keycloak` con el mismo dominio, que actualiza la URL y reinicia Keycloak.
 - **Vigencia:** 90 días hasta el 10 de febrero de 2027, cuando el valor por defecto pasa a 64 días. cert-manager renueva a los dos tercios, sin intervención.
 
 ## Diagnóstico
@@ -132,7 +127,6 @@ Si el error dice `accountDoesNotExist`, la cuenta ACME del emisor ya no existe: 
 
 - **Rutas del cliente web y la decisión gRPC-Web o JSON (Aplicación, E7).** Se agregan en `borde_rutas`, junto con las redirecciones exactas de `borde_keycloak`.
 - **Envoy.** Para el navegador, la fachada necesita el filtro `envoy.filters.http.grpc_web`. Su listener ya acepta HTTP/1.1 (`codec_type: AUTO`), que es como le habla Traefik.
-- **Keycloak (T13).** Necesita `KC_PROXY_HEADERS=xforwarded`, y quitar el NodePort 30180 de la Fase 2.
 - **Métricas (Operación).** `borde_monitoreo=true` cuando exista kube-prometheus-stack.
 - **Ensayo en GCP (T15).** Falta probar en GCP la emisión real, el borrado del Secret y el apagado de un worker.
 
