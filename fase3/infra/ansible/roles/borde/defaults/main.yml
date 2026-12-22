@@ -1,9 +1,5 @@
 # Borde del clúster (T14): Traefik, cert-manager, certificado de Let's Encrypt y rutas públicas.
-# dominio e ip_borde vienen del inventario que genera Terraform.
-
-# Helm en el control, con la versión de la Fase 2 y su suma publicada en get.helm.sh
-borde_helm_version: v4.3.3
-borde_helm_sha256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+# dominio e ip_borde vienen del inventario que genera Terraform. La versión de Helm está en el rol helm.
 
 borde_charts:
   - nombre: cert-manager

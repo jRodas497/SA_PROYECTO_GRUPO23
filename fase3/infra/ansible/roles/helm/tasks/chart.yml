@@ -1,0 +1,46 @@
+# Un chart de terceros. helm upgrade siempre crea una revisión nueva: solo se ejecuta si cambian la versión del chart
+# o los valores, para que la segunda corrida no cambie nada.
+- name: Valores en el control de {{ helm_chart.nombre }}
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ helm_dir_remoto }}/{{ item | basename }}"
+    mode: "0644"
+  loop: "{{ helm_valores }}"
+
+# Lo que depende del sitio (por ejemplo la IP del borde) no está en los archivos del repo
+- name: Valores del sitio de {{ helm_chart.nombre }}
+  ansible.builtin.copy:
+    content: "# Generado por Ansible\n{{ helm_sitio | to_nice_yaml }}"
+    dest: "{{ helm_dir_remoto }}/{{ helm_chart.nombre }}-sitio.yaml"
+    mode: "0644"
+
+- name: Valores instalados de {{ helm_chart.nombre }}
+  ansible.builtin.command: helm get values {{ helm_chart.nombre }} -n {{ helm_chart.namespace }} -o json
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: helm_valores_instalados
+  changed_when: false
+  failed_when: helm_valores_instalados.rc != 0 and 'not found' not in helm_valores_instalados.stderr
+
+- name: Versión instalada de {{ helm_chart.nombre }}
+  ansible.builtin.command: helm list -n {{ helm_chart.namespace }} --filter ^{{ helm_chart.nombre }}$ -o json
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: helm_release
+  changed_when: false
+
+- name: Instalar o actualizar {{ helm_chart.nombre ~ " " ~ helm_chart.version }}
+  ansible.builtin.command:
+    argv: >-
+      {{ helm_argv
+         + (['--repo=' ~ helm_chart.repo] if helm_chart.repo is defined else [])
+         + ((helm_valores | map('basename') | list) + [helm_chart.nombre ~ '-sitio.yaml'])
+           | map('regex_replace', '^', '--values=' ~ helm_dir_remoto ~ '/') | list }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: >-
+    helm_valores_instalados.rc != 0
+    or (helm_valores_instalados.stdout | from_json) != helm_esperado
+    or (helm_release.stdout | from_json | map(attribute='chart') | list) != [helm_chart_nombre ~ '-' ~ helm_chart.version]
+    or (helm_release.stdout | from_json | map(attribute='status') | list) != ['deployed']
+  changed_when: true

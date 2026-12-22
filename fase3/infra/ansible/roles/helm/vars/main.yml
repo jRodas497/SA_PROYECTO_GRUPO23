@@ -1,0 +1,19 @@
+# Derivadas de las entradas de chart.yml. No se cambian desde fuera.
+
+# Nombre del chart como lo muestra helm list (para oci://quay.io/x/nombre, "nombre")
+helm_chart_nombre: "{{ helm_chart.chart | basename }}"
+
+# Lo que debe devolver helm get values: los archivos y los valores del sitio mezclados en orden, como hace helm con -f
+helm_esperado: >-
+  {{ ((query('ansible.builtin.file', *helm_valores) | map('from_yaml') | list) + [helm_sitio]) | combine(recursive=True) }}
+
+helm_argv:
+  - helm
+  - upgrade
+  - --install
+  - "{{ helm_chart.nombre }}"
+  - "{{ helm_chart.chart }}"
+  - --version={{ helm_chart.version }}
+  - --namespace={{ helm_chart.namespace }}
+  - --wait
+  - --timeout={{ helm_espera }}

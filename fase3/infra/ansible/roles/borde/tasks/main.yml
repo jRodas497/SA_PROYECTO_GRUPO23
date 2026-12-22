@@ -16,32 +16,9 @@
   vars:
     borde_traefik_valores: "{{ lookup('ansible.builtin.file', borde_dir_valores ~ '/traefik-valores.yaml') | from_yaml }}"
 
-- name: Descargar Helm {{ borde_helm_version }}
-  ansible.builtin.get_url:
-    url: https://get.helm.sh/helm-{{ borde_helm_version }}-linux-amd64.tar.gz
-    dest: /root/helm-{{ borde_helm_version }}-linux-amd64.tar.gz
-    checksum: sha256:{{ borde_helm_sha256 }}
-    mode: "0644"
-
-- name: Carpeta de Helm {{ borde_helm_version }}
-  ansible.builtin.file:
-    path: /opt/helm-{{ borde_helm_version }}
-    state: directory
-    mode: "0755"
-
-- name: Extraer Helm
-  ansible.builtin.unarchive:
-    src: /root/helm-{{ borde_helm_version }}-linux-amd64.tar.gz
-    dest: /opt/helm-{{ borde_helm_version }}
-    remote_src: true
-    extra_opts: [--strip-components=1]
-    creates: /opt/helm-{{ borde_helm_version }}/helm
-
-- name: Helm en el PATH
-  ansible.builtin.file:
-    src: /opt/helm-{{ borde_helm_version }}/helm
-    dest: /usr/local/bin/helm
-    state: link
+- name: Helm
+  ansible.builtin.import_role:
+    name: helm
 
 - name: Carpeta de los manifiestos y valores
   ansible.builtin.file:
@@ -63,7 +40,14 @@
   changed_when: borde_ns.stdout_lines | reject('search', ' unchanged$') | list | length > 0
 
 - name: Charts del borde
-  ansible.builtin.include_tasks: chart.yml
+  ansible.builtin.include_role:
+    name: helm
+    tasks_from: chart
+  vars:
+    helm_chart: "{{ borde_chart }}"
+    helm_valores: "{{ borde_chart_archivos | map('regex_replace', '^', borde_dir_valores ~ '/') | list }}"
+    helm_sitio: "{{ borde_chart_sitio }}"
+    helm_dir_remoto: /root/borde
   loop: "{{ borde_charts }}"
   loop_control:
     loop_var: borde_chart
