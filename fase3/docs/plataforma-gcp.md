@@ -62,7 +62,7 @@ En Terraform la topología es un mapa en `terraform.tfvars`. Una validación rec
 
 | Tema | Propuesta |
 |---|---|
-| `t23-ip-borde` | IP estática regional en un **balanceador de red de paso** con los tres workers y un health check. Traefik corre en cada worker con `hostNetwork` (80 y 443). Si se apaga un worker, el balanceador deja de enviarle tráfico tras unos segundos y el celular sigue comprando |
+| `t23-ip-borde` | IP estática regional en un **balanceador de red de paso** con los tres workers y un health check. Traefik corre en cada worker y recibe el 80 y el 443 del nodo por `hostPort` ([borde, T14](../infra/borde/README.md)). Si se apaga un worker, el balanceador deja de enviarle tráfico tras unos segundos y el celular sigue comprando |
 | `t23-ip-control` | IP estática solo para SSH y el API (6443), abiertos a las IP del equipo. El certificado del API la incluye, así que el kubeconfig sigue sirviendo después de apagar y encender |
 | Dominio | sslip.io sobre la IP del borde: `ticketera.<ip-con-guiones>.sslip.io` para el cliente y Envoy, y `auth.<ip-con-guiones>.sslip.io` para Keycloak. Rutas y hosts exactos con Aplicación (T14 y T17), *por confirmar* |
 | TLS | cert-manager con Let's Encrypt y reto HTTP-01 a través de Traefik. Let's Encrypt emite como máximo **5 certificados por semana para el mismo conjunto de nombres**, así que los ensayos van contra el emisor de *staging* y se guarda un respaldo del Secret (T14 y T15) |
