@@ -1,0 +1,25 @@
+# Operador CloudNativePG 1.31.0 (chart cloudnative-pg 0.30.0, https://cloudnative-pg.github.io/charts) en cnpg-system.
+# Es quien promueve la réplica de PostgreSQL cuando cae el primario: si corriera una sola copia en el mismo worker
+# que el primario, apagar esa VM dejaría la base sin failover hasta que Kubernetes moviera el operador (5 minutos).
+# Por eso dos réplicas en workers distintos: una tiene el lease de líder y la otra lo toma en unos 15 s.
+replicaCount: 2
+
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: cloudnative-pg
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
