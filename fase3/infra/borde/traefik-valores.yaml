@@ -1,0 +1,101 @@
+# Traefik como controlador de Ingress del borde (T14). Chart traefik 43.3.1 (Traefik v3.8.2).
+# Lo instala el rol borde de Ansible (borde.yml). La IP del borde se agrega allí, desde el inventario.
+#
+# Un pod por worker (DaemonSet) con hostPort: el balanceador de GCP entrega el tráfico a cualquier worker
+# y el nodo lo pasa al pod de Traefik de ese mismo nodo. El control tiene taint y no recibe Traefik.
+#   nodo:80   -> pod:8000 (web)        reto ACME y redirección a HTTPS
+#   nodo:443  -> pod:8443 (websecure)  TLS del sitio
+#   nodo:8080 -> pod:8080 (traefik)    /ping para el health check del balanceador
+# Con hostPort Traefik corre sin root en puertos altos. Con hostNetwork tendría que abrir 80 y 443 en el nodo,
+# lo que exige root o capacidades en el binario, y compartiría el 9100 con node-exporter.
+
+deployment:
+  kind: DaemonSet
+  # En un drain o un cambio de versión, Traefik responde 503 en /ping mientras termina y el balanceador lo saca
+  # antes del corte. Una VM apagada de golpe no avisa: el health check la saca tras 2 fallas seguidas
+  terminationGracePeriodSeconds: 30
+
+# Dos pods no caben en un nodo porque piden los mismos hostPort: se cambia de a uno, sin pod extra
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 0
+
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+
+# Mitiga GHSA-g55h-rg46-x9c5: no usar opciones TLS por defecto si hay un conflicto entre Ingress
+core:
+  strictTLSOptions: true
+
+api:
+  dashboard: false
+
+providers:
+  kubernetesCRD:
+    enabled: true
+  kubernetesIngress:
+    enabled: true
+    # Sin Service LoadBalancer: la dirección que se publica en el estado de los Ingress es la IP del borde
+    publishedService:
+      enabled: false
+
+ports:
+  traefik:
+    port: 8080
+    hostPort: 8080
+  web:
+    port: 8000
+    hostPort: 80
+    http:
+      # Todo lo que llega por HTTP va a HTTPS, salvo lo que tenga un router propio en web.
+      # Con prioridad 1 gana cualquier router de web: el único es el del reto ACME de cert-manager
+      # (ver emisores.yaml.j2). Los Ingress del sitio van solo a websecure (anotación en ingress.yaml.j2).
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+          priority: 1
+  websecure:
+    port: 8443
+    hostPort: 443
+    http:
+      tls:
+        enabled: true
+  metrics:
+    # Sin hostPort: queda en la IP del pod y no choca con node-exporter
+    port: 9100
+
+# Certificado por defecto de todos los routers TLS: el que emite cert-manager (Certificate ticketera-tls).
+# Si el Secret no existe, Traefik usa su certificado autofirmado "TRAEFIK DEFAULT CERT" (síntoma del Secret borrado).
+tlsStore:
+  default:
+    defaultCertificate:
+      secretName: ticketera-tls
+
+# Service ClusterIP: no publica nada fuera. Sirve para llegar a Traefik desde dentro del clúster si hiciera falta
+service:
+  enabled: true
+  spec:
+    type: ClusterIP
+
+log:
+  level: INFO
+  format: json
+
+# Una línea por petición (código, router, duración) para Loki. Sin cabeceras: no guarda tokens
+accessLog:
+  enabled: true
+  format: json
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi

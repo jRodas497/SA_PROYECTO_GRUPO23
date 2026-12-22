@@ -1,0 +1,16 @@
+# Derivadas de borde_chart (el chart del ciclo en chart.yml). No se cambian desde fuera.
+borde_chart_archivos: "{{ borde_chart.valores + ([borde_chart.monitoreo] if borde_monitoreo | bool else []) }}"
+
+# Valores que dependen del sitio, por chart
+borde_sitio:
+  traefik:
+    providers:
+      kubernetesIngress:
+        ingressEndpoint:
+          ip: "{{ ip_borde }}"
+borde_chart_sitio: "{{ borde_sitio[borde_chart.nombre] | default({}) }}"
+
+# Lo que debe devolver helm get values: los archivos y los valores del sitio mezclados en orden, como hace helm con -f
+borde_chart_esperado: >-
+  {{ ((query('ansible.builtin.file', *(borde_chart_archivos | map('regex_replace', '^', borde_dir_valores ~ '/')))
+       | map('from_yaml') | list) + [borde_chart_sitio]) | combine(recursive=True) }}

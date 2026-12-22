@@ -1,0 +1,86 @@
+# Borde del clúster (T14): Traefik, cert-manager, certificado de Let's Encrypt y rutas públicas.
+# dominio e ip_borde vienen del inventario que genera Terraform.
+
+# Helm en el control, con la versión de la Fase 2 y su suma publicada en get.helm.sh
+borde_helm_version: v4.3.3
+borde_helm_sha256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+
+borde_charts:
+  - nombre: cert-manager
+    namespace: cert-manager
+    repo: https://charts.jetstack.io
+    chart: cert-manager
+    version: v1.21.4
+    valores: [cert-manager-valores.yaml]
+    monitoreo: cert-manager-monitoreo.yaml
+  - nombre: traefik
+    namespace: borde
+    repo: https://traefik.github.io/charts
+    chart: traefik
+    version: 43.3.1
+    valores: [traefik-valores.yaml]
+    monitoreo: traefik-monitoreo.yaml
+
+# Valores de los charts, en el repo (fase3/infra/borde)
+borde_dir_valores: "{{ playbook_dir }}/../borde"
+
+# ServiceMonitor para Prometheus: solo cuando Operación ya instaló kube-prometheus-stack (CRD monitoring.coreos.com)
+borde_monitoreo: false
+
+# Primero staging: sus certificados no son de confianza, pero los límites de emisión son mucho más altos.
+# Cuando el sitio responde con el de staging, se pasa a letsencrypt-produccion (cert-manager emite otro).
+borde_emisor: letsencrypt-staging
+borde_emisores:
+  - nombre: letsencrypt-staging
+    servidor: https://acme-staging-v02.api.letsencrypt.org/directory
+  - nombre: letsencrypt-produccion
+    servidor: https://acme-v02.api.letsencrypt.org/directory
+
+# Un solo certificado con los dos nombres. El mismo nombre está en traefik-valores.yaml (tlsStore)
+borde_certificado: ticketera-tls
+
+borde_hosts:
+  ticketera: "ticketera.{{ dominio }}"
+  auth: "auth.{{ dominio }}"
+
+# Rutas públicas. Todo lo demás queda dentro del clúster (Grafana, Jenkins, MLflow, bases, Kafka).
+# Keycloak: solo lo que usa el navegador para iniciar sesión; la consola /admin no se publica.
+# Fachada: una ruta por servicio gRPC (el navegador llama /paquete.Servicio/Metodo con gRPC-Web).
+# El cliente web de Aplicación se agrega aquí cuando estén su Service y su ruta (E7 del tablero).
+borde_rutas:
+  - nombre: keycloak
+    namespace: plataforma
+    host: auth
+    servicio: keycloak
+    puerto: 8080
+    rutas: [/realms, /resources]
+  - nombre: fachada
+    namespace: plataforma
+    host: ticketera
+    servicio: fachada
+    puerto: 8080
+    rutas:
+      - /ticketera.v1.CatalogoService
+      - /ticketera.v1.InventarioService
+      - /ticketera.v1.OrdenesService
+
+# Namespaces del borde. Traefik usa hostPort, que los niveles baseline y restricted no permiten
+borde_namespaces:
+  - { nombre: borde, nivel: privileged }
+  - { nombre: cert-manager, nivel: restricted }
+
+borde_espera_certificado: 300s
+
+# Cliente del navegador en Keycloak (Authorization Code con PKCE, del realm de la Fase 1). Cada corrida de borde.yml
+# devuelve sus redirecciones a estas (falla "redirect de Keycloak cambiado"). Rutas exactas por confirmar con
+# Aplicación (E7). Sin comodines: una dirección que no está en la lista no recibe el código de autorización.
+borde_keycloak:
+  habilitado: true
+  namespace: plataforma
+  deployment: keycloak
+  realm: ticketera
+  cliente: ticketera-web
+  redirecciones:
+    - "https://{{ borde_hosts.ticketera }}/"
+  origenes:
+    - "https://{{ borde_hosts.ticketera }}"

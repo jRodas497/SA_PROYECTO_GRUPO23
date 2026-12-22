@@ -1,0 +1,7 @@
+# Métricas de cert-manager para el Prometheus de Operación. Se agrega solo con borde_monitoreo=true,
+# cuando ya existe el CRD ServiceMonitor (kube-prometheus-stack).
+# certmanager_certificate_ready_status y certmanager_certificate_expiration_timestamp_seconds
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true

@@ -1,0 +1,54 @@
+# Un chart del borde. helm upgrade siempre crea una revisión nueva: solo se ejecuta si cambian la versión del chart
+# o los valores, para que la segunda corrida no cambie nada.
+- name: Valores en el control de {{ borde_chart.nombre }}
+  ansible.builtin.copy:
+    src: "{{ borde_dir_valores }}/{{ item }}"
+    dest: /root/borde/{{ item }}
+    mode: "0644"
+  loop: "{{ borde_chart_archivos }}"
+
+# Lo que depende del sitio (la IP del borde) no está en los archivos del repo
+- name: Valores del sitio de {{ borde_chart.nombre }}
+  ansible.builtin.copy:
+    content: "# Generado por el rol borde\n{{ borde_chart_sitio | to_nice_yaml }}"
+    dest: /root/borde/{{ borde_chart.nombre }}-sitio.yaml
+    mode: "0644"
+
+- name: Valores instalados de {{ borde_chart.nombre }}
+  ansible.builtin.command: helm get values {{ borde_chart.nombre }} -n {{ borde_chart.namespace }} -o json
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_valores_instalados
+  changed_when: false
+  failed_when: borde_valores_instalados.rc != 0 and 'not found' not in borde_valores_instalados.stderr
+
+- name: Versión instalada de {{ borde_chart.nombre }}
+  ansible.builtin.command: helm list -n {{ borde_chart.namespace }} --filter ^{{ borde_chart.nombre }}$ -o json
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_release
+  changed_when: false
+
+- name: Instalar o actualizar {{ borde_chart.nombre ~ " " ~ borde_chart.version }}
+  ansible.builtin.command:
+    argv: "{{ borde_helm_argv + (borde_chart_archivos + [borde_chart.nombre ~ '-sitio.yaml']) | map('regex_replace', '^', '--values=/root/borde/') | list }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  vars:
+    borde_helm_argv:
+      - helm
+      - upgrade
+      - --install
+      - "{{ borde_chart.nombre }}"
+      - "{{ borde_chart.chart }}"
+      - --repo={{ borde_chart.repo }}
+      - --version={{ borde_chart.version }}
+      - --namespace={{ borde_chart.namespace }}
+      - --wait
+      - --timeout=10m
+  when: >-
+    borde_valores_instalados.rc != 0
+    or (borde_valores_instalados.stdout | from_json) != borde_chart_esperado
+    or (borde_release.stdout | from_json | map(attribute='chart') | list) != [borde_chart.chart ~ '-' ~ borde_chart.version]
+    or (borde_release.stdout | from_json | map(attribute='status') | list) != ['deployed']
+  changed_when: true

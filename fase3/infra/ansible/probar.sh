@@ -5,7 +5,7 @@ set -euo pipefail
 
 DIR=$(cd "$(dirname "$0")" && pwd)
 cd "$DIR"
-PLAYBOOKS=(sitio.yml registro.yml accesos.yml)
+PLAYBOOKS=(sitio.yml registro.yml accesos.yml borde.yml)
 command -v ansible-playbook >/dev/null || { echo "Falta ansible-core (>= 2.15)" >&2; exit 2; }
 
 echo "== Sintaxis"

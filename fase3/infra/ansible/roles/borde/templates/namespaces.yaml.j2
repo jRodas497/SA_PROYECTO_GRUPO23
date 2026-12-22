@@ -1,0 +1,13 @@
+# Generado por el rol borde (T14)
+{% for ns in borde_namespaces %}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ ns.nombre }}
+  labels:
+    ticketera.io/capa: borde
+    ticketera.io/gestion: borde
+    pod-security.kubernetes.io/enforce: {{ ns.nivel }}
+    pod-security.kubernetes.io/warn: {{ ns.nivel }}
+---
+{% endfor %}

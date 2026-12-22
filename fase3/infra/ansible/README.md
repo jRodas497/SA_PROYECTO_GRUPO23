@@ -11,12 +11,13 @@ Las versiones son las de la Fase 2 ([`group_vars/all.yml`](group_vars/all.yml)):
 | Unir los workers | [`worker`](roles/worker/tasks/main.yml) | `kubeadm join` a mano | workers |
 | Verificar el clúster | (en [`sitio.yml`](sitio.yml)) | `verificar-cluster.sh` (parte) | control |
 
-Después de `sitio.yml` se ejecutan otros dos playbooks:
+Después de `sitio.yml` se ejecutan otros tres playbooks:
 
 | Playbook | Rol | Para qué |
 |---|---|---|
 | [`registro.yml`](registro.yml) | [`registro`](roles/registro/tasks/main.yml) | Los nodos descargan imágenes de Artifact Registry sin llaves (T12, [registro-iam-y-costos.md](../../docs/registro-iam-y-costos.md)) |
 | [`accesos.yml`](accesos.yml) | [`accesos`](roles/accesos/tasks/main.yml) | Kubeconfig propio y permisos para cada función del equipo |
+| [`borde.yml`](borde.yml) | [`borde`](roles/borde/tasks/main.yml) | Traefik, cert-manager, certificado de Let's Encrypt, rutas públicas y cliente de Keycloak (T14, [borde](../borde/README.md)) |
 
 ## Requisitos
 
@@ -68,7 +69,7 @@ Cada función recibe su propio kubeconfig, con un certificado que vence a los 14
 ## Pruebas
 
 ```bash
-infra/ansible/probar.sh   # sintaxis de los tres playbooks, inventario y ansible-lint (perfil production) si está instalado
+infra/ansible/probar.sh   # sintaxis de los cuatro playbooks, inventario y ansible-lint (perfil production) si está instalado
 ```
 
 **Ensayo local del rol `nodo` (20/12/2026).** Se corrió dos veces sobre un contenedor Ubuntu 24.04 con systemd (Podman sin privilegios), saltando las tareas del kernel (`--skip-tags nucleo`: swap, módulos y sysctl).

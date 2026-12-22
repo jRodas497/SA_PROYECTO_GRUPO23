@@ -1,5 +1,5 @@
 # IP pública del sitio y balanceador de red de paso (passthrough) con target pool.
-# Traefik escucha en 80 y 443 de cada worker (hostNetwork); si un worker se apaga,
+# Traefik recibe el 80 y el 443 de cada worker (hostPort, T14); si un worker se apaga,
 # el health check lo saca y el tráfico sigue por los otros.
 
 resource "google_compute_address" "borde" {
