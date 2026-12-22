@@ -1,0 +1,4 @@
+# Respaldo del Secret del certificado: lleva la llave privada
+respaldo/
+__pycache__/
+*.pyc
