@@ -1,0 +1,36 @@
+# Schema Registry y registro de los esquemas Avro (T13): los manifiestos de la Fase 2 (fase2/infra/plataforma) sin
+# cambios. Schema Registry no guarda nada propio: sus esquemas viven en el tópico _schemas de Kafka, replicado 3 veces.
+# Lo que antes hacía instalar.sh con kubectl create configmap, aquí lo hacen los generadores, desde los mismos archivos.
+# El Job no se borra al terminar, para que la segunda corrida de Ansible no lo repita. Si cambia un esquema o el
+# script, cambia el nombre del ConfigMap (lleva una suma) y el rol reemplaza el Job, que vuelve a registrar.
+# Si se agrega un .avsc en fase2/avro hay que listarlo aquí (la prueba test_job_de_registro_se_conserva lo exige).
+# Render: kubectl kustomize --load-restrictor LoadRestrictionsNone infra/dependencias/esquemas
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: plataforma
+resources:
+  - ../../../../fase2/infra/plataforma/schema-registry.yaml
+  - ../../../../fase2/infra/plataforma/registrar-esquemas.yaml
+configMapGenerator:
+  - name: registro-script
+    files:
+      - ../../../../fase2/infra/schema-registry/registrar_esquemas.py
+  - name: esquemas-avro
+    files:
+      - ../../../../fase2/avro/BoletoEmitido.avsc
+      - ../../../../fase2/avro/OrdenCreada.avsc
+      - ../../../../fase2/avro/PagoAprobado.avsc
+      - ../../../../fase2/avro/PagoRechazado.avsc
+      - ../../../../fase2/avro/ReservaCreada.avsc
+      - ../../../../fase2/avro/ReservaExpirada.avsc
+generatorOptions:
+  labels:
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+patches:
+  - target:
+      kind: Job
+      name: registrar-esquemas
+    patch: |-
+      - op: remove
+        path: /spec/ttlSecondsAfterFinished
