@@ -1,0 +1,8 @@
+# Dependencias del clúster (T13): local-path, metrics-server, Strimzi y Kafka, CloudNativePG y PostgreSQL con réplica,
+# Redis, Schema Registry, Keycloak y MLflow. Después de sitio.yml y accesos.yml; antes de borde.yml (que publica Keycloak).
+#   USUARIO_OS_LOGIN=<usuario> ansible-playbook dependencias.yml
+- name: Dependencias del clúster
+  hosts: control
+  gather_facts: false
+  roles:
+    - dependencias

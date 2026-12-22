@@ -11,13 +11,16 @@ Las versiones son las de la Fase 2 ([`group_vars/all.yml`](group_vars/all.yml)):
 | Unir los workers | [`worker`](roles/worker/tasks/main.yml) | `kubeadm join` a mano | workers |
 | Verificar el clúster | (en [`sitio.yml`](sitio.yml)) | `verificar-cluster.sh` (parte) | control |
 
-Después de `sitio.yml` se ejecutan otros tres playbooks:
+Después de `sitio.yml` se ejecutan otros cuatro playbooks, en este orden:
 
 | Playbook | Rol | Para qué |
 |---|---|---|
 | [`registro.yml`](registro.yml) | [`registro`](roles/registro/tasks/main.yml) | Los nodos descargan imágenes de Artifact Registry sin llaves (T12, [registro-iam-y-costos.md](../../docs/registro-iam-y-costos.md)) |
 | [`accesos.yml`](accesos.yml) | [`accesos`](roles/accesos/tasks/main.yml) | Kubeconfig propio y permisos para cada función del equipo |
+| [`dependencias.yml`](dependencias.yml) | [`dependencias`](roles/dependencias/tasks/main.yml) | local-path, metrics-server, Kafka, PostgreSQL con réplica, Redis, Schema Registry, Keycloak y MLflow (T13, [dependencias](../dependencias/README.md)) |
 | [`borde.yml`](borde.yml) | [`borde`](roles/borde/tasks/main.yml) | Traefik, cert-manager, certificado de Let's Encrypt, rutas públicas y cliente de Keycloak (T14, [borde](../borde/README.md)) |
+
+`borde` y `dependencias` instalan Helm con el rol [`helm`](roles/helm/tasks/main.yml), que también instala o actualiza cada chart solo cuando cambian su versión o sus valores.
 
 ## Requisitos
 
