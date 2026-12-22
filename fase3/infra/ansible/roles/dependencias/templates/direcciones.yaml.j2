@@ -1,0 +1,32 @@
+# Generado por el rol dependencias (T13). Mismas claves que fase2/infra/k8s/direcciones.sh, con la URL pública de
+# Keycloak por HTTPS (T14), PostgreSQL en el primario de CloudNativePG y la dirección interna de MLflow.
+# El emisor de los tokens y el KC_HOSTNAME de Keycloak salen del mismo valor, para que nunca difieran.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: plataforma-direcciones
+  namespace: aplicacion
+  labels:
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: aplicacion
+data:
+  POSTGRES_HOST: postgres-rw.datos.svc.cluster.local
+  POSTGRES_PUERTO: "5432"
+  REDIS_HOST: redis.datos.svc.cluster.local
+  REDIS_PUERTO: "6379"
+  TICKETERA_EVENTOS_SERVIDORES: ticketera-kafka-bootstrap.plataforma.svc.cluster.local:9092
+  TICKETERA_EVENTOS_REGISTRO_URL: http://schema-registry.plataforma.svc.cluster.local:8081
+  TICKETERA_SEGURIDAD_EMISOR: {{ dependencias_url_keycloak }}/realms/ticketera
+  TICKETERA_SEGURIDAD_JWKS_URI: http://keycloak.plataforma.svc.cluster.local:8080/realms/ticketera/protocol/openid-connect/certs
+  MLFLOW_TRACKING_URI: http://mlflow.plataforma.svc.cluster.local:5000
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-publico
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+data:
+  KC_HOSTNAME: {{ dependencias_url_keycloak }}

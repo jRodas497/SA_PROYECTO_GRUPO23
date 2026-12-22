@@ -1,0 +1,170 @@
+# MLflow (T13): registro de los parámetros, la calibración y la versión del modelo del detector Random Cut Forest
+# (T22, Aplicación). Solo dentro del clúster: http://mlflow.plataforma.svc.cluster.local:5000. Para la interfaz:
+#   kubectl -n plataforma port-forward svc/mlflow 5000:5000   y abrir http://localhost:5000
+# - Experimentos, ejecuciones y versiones del modelo: base mlflow del PostgreSQL con réplica (sobrevive a una VM apagada).
+# - Artefactos: volumen local-path de 5 GiB, servidos por el propio MLflow (los clientes no necesitan acceso al disco).
+#   El volumen queda en el worker donde se creó: si esa VM se apaga, MLflow vuelve cuando vuelve la VM.
+#   MLflow no está en la ruta de compra ni en la de alertas (el detector expone su puntaje a Prometheus).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mlflow-artefactos
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: mlflow
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlflow
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: mlflow
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  selector:
+    app.kubernetes.io/name: mlflow
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow
+  namespace: plataforma
+  labels:
+    app.kubernetes.io/name: mlflow
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: plataforma
+spec:
+  replicas: 1
+  # El volumen es ReadWriteOnce: el pod nuevo arranca cuando el viejo soltó el disco
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mlflow
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mlflow
+        app.kubernetes.io/part-of: ticketera
+        ticketera.io/capa: plataforma
+    spec:
+      automountServiceAccountToken: false
+      # Sin esto Kubernetes inyecta MLFLOW_PORT=tcp://... (por el Service mlflow) y MLflow lo toma como su puerto
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mlflow
+          # Variante -full: trae el driver de PostgreSQL (psycopg2). La imagen base no lo incluye
+          image: ghcr.io/mlflow/mlflow:v3.18.2-full
+          imagePullPolicy: IfNotPresent
+          command: ["mlflow", "server"]
+          args: ["--host", "0.0.0.0", "--port", "5000", "--workers", "2"]
+          env:
+            # La contraseña no va en la URI: psycopg2 la toma de PGPASSWORD
+            - name: MLFLOW_BACKEND_STORE_URI
+              value: postgresql+psycopg2://mlflow@postgres-rw.datos.svc.cluster.local:5432/mlflow
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: mlflow-bd, key: password }
+            - name: MLFLOW_ARTIFACTS_DESTINATION
+              value: /mlflow/artefactos
+            # MLflow rechaza un encabezado Host que no esté en la lista. Reemplaza la lista por defecto (localhost e
+            # IP privadas): por eso se repiten localhost y 127.0.0.1, que usa kubectl port-forward
+            - name: MLFLOW_SERVER_ALLOWED_HOSTS
+              value: >-
+                mlflow,mlflow:*,mlflow.plataforma,mlflow.plataforma:*,mlflow.plataforma.svc,mlflow.plataforma.svc:*,mlflow.plataforma.svc.cluster.local,mlflow.plataforma.svc.cluster.local:*,localhost,localhost:*,127.0.0.1,127.0.0.1:*
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 5000
+          # La primera vez crea las tablas en la base: hasta 5 minutos
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: artefactos
+              mountPath: /mlflow/artefactos
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: artefactos
+          persistentVolumeClaim:
+            claimName: mlflow-artefactos
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+---
+# Solo el detector y la calibración (aplicacion) y la propia capa plataforma llegan a MLflow.
+# kubectl port-forward entra por dentro del pod y no pasa por esta política
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mlflow
+  namespace: plataforma
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mlflow
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - port: 5000
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aplicacion
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: plataforma

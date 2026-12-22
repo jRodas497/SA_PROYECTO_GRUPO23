@@ -1,0 +1,6 @@
+# Monitores para el Prometheus de Operación (T13). Render:
+# kubectl kustomize --load-restrictor LoadRestrictionsNone infra/dependencias/monitoreo
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - podmonitor-postgres.yaml

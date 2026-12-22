@@ -1,0 +1,33 @@
+# Complementos del clúster (T13): almacenamiento local-path y metrics-server (fuente del HPA).
+# Son las versiones de la Fase 2 (fase2/infra/kubeadm/versiones.env), que allí se aplicaban desde internet con
+# 03-complementos.sh. Aquí los dos archivos son copias sin cambios de las publicaciones oficiales; lo propio va en
+# los parches, para que actualizar sea reemplazar el archivo y comparar la suma:
+#   local-path-storage.yaml  https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.39/deploy/local-path-storage.yaml
+#                            sha256 6e588dc255fea9799e13e5d34336fbd84fe1d9a9700acf61c6dd6138cc754103
+#   metrics-server.yaml      https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+#                            sha256 3c7f57cdbee0f57fb0259a150e8f6d6cb4f29d72d1aa5dce8803151dd6d4c2a1
+# A diferencia de la Fase 2, el pod auxiliar de local-path ya no tolera el nodo de control: en la Fase 3 no hay datos ahí.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - local-path-storage.yaml
+  - metrics-server.yaml
+patches:
+  # Clase por defecto: los PVC que no nombran una clase (por ejemplo los de Operación) también quedan en local-path
+  - target:
+      kind: StorageClass
+      name: local-path
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          storageclass.kubernetes.io/is-default-class: "true"
+  # kubeadm firma el certificado del kubelet consigo mismo y metrics-server no lo puede verificar.
+  # Mismo límite que en la Fase 2 (fase2/infra/kubeadm/README.md); solo afecta al tráfico metrics-server -> kubelet
+  - target:
+      kind: Deployment
+      name: metrics-server
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --kubelet-insecure-tls

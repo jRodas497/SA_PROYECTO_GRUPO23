@@ -34,7 +34,7 @@ Por qué:
 2. **Tres workers.** Es la solución que el propio ADR-010 deja escrita para el drain. Kafka mantiene un broker por nodo con replicación 3 y mínimo 2 sin poner un broker en el nodo de control.
 3. **El control no lleva carga.** Apagar un worker no toca el API. Apagar el control detiene `kubectl` y la reprogramación de pods, pero lo que ya corre sigue atendiendo si los datos no estaban en ese nodo.
 
-Dónde viven PostgreSQL y Redis, y cómo sobreviven a una VM apagada, se decide en **T13** con la respuesta del tutor sobre alta disponibilidad. Las opciones son una réplica con failover (operador) o discos de red de GCP que se vuelven a montar en otro nodo. Hasta probarlo no se afirma alta disponibilidad de datos.
+Datos (**T13**): PostgreSQL corre con CloudNativePG, con un primario y una réplica síncrona en workers distintos y failover automático. Redis y MLflow quedan sin réplica, en un worker: ninguno está en la ruta de compra. Se descartaron los discos de red de GCP que se vuelven a montar en otro nodo, por el driver, la cuenta de servicio y los minutos que tarda el disco en soltarse de la VM caída. Qué sobrevive a una VM apagada, componente por componente, está en [dependencias](../infra/dependencias/README.md#qué-pasa-si-se-apaga-una-vm). Hasta probarlo en GCP (T15) no se afirma alta disponibilidad de datos.
 
 | | A. Igual que la Fase 2 | **B. Propuesta** | C. 1 + 3, todo `e2-standard-2` |
 |---|---|---|---|

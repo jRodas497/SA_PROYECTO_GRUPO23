@@ -1,0 +1,26 @@
+# Métricas de PostgreSQL para el Prometheus de Operación: el exportador que CloudNativePG trae en cada instancia (puerto
+# metrics, 9187), con el rol de cada una (cnpg_pg_replication_*, cnpg_collector_up, cnpg_pg_database_size_bytes).
+# Mismo formato que fase2/infra/observabilidad/podmonitor-kafka.yaml. Se aplica solo con dependencias_monitoreo=true,
+# cuando ya existe el CRD PodMonitor (kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: postgres
+  namespace: observabilidad
+  labels:
+    app.kubernetes.io/part-of: ticketera
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+  namespaceSelector:
+    matchNames:
+      - datos
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_cnpg_io_instanceRole]
+          targetLabel: rol
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: nodo

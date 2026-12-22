@@ -1,0 +1,8 @@
+# Namespaces de la Fase 3 (T13): los cuatro por capa de la Fase 2 (fase2/infra/k8s/namespaces.yaml, con sus niveles de
+# Pod Security y la etiqueta ticketera.io/capa que usan las NetworkPolicy) y el del operador CloudNativePG.
+# accesos.yml ya pudo crear aplicacion, plataforma y observabilidad sin etiquetas: apply se las agrega.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../fase2/infra/k8s/namespaces.yaml
+  - cnpg-system.yaml

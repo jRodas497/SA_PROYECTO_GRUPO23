@@ -1,0 +1,190 @@
+# Dependencias del clúster (T13). Corre en el control con admin.conf, después de sitio.yml y accesos.yml.
+# Orden: namespaces, complementos, Secrets, operadores, PostgreSQL y Redis, Kafka, Schema Registry, Keycloak y MLflow.
+# Cada paso espera al anterior: el Job de bases necesita PostgreSQL, Schema Registry necesita Kafka, y Keycloak y
+# MLflow necesitan sus bases.
+# Etiquetas para repetir una sola parte (por ejemplo --tags keycloak): base, secretos, operadores, datos, kafka,
+# esquemas, direcciones, keycloak, mlflow y monitoreo. Las tareas de preparación (always) corren siempre.
+- name: Revisar inventario
+  ansible.builtin.assert:
+    that:
+      - dominio is defined and dominio is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
+    fail_msg: Revise dominio en el inventario (lo genera Terraform)
+    quiet: true
+  tags: [always]
+
+- name: Helm
+  ansible.builtin.import_role:
+    name: helm
+  tags: [always]
+
+- name: Carpetas en el control
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ dependencias_dir_remoto }}"
+    - "{{ dependencias_dir_remoto }}/repo/fase3/infra"
+  tags: [always]
+
+# Misma estructura que el repo: kustomize lee los archivos de la Fase 2 por ruta relativa
+- name: Archivos de la Fase 2
+  ansible.builtin.copy:
+    src: "{{ dependencias_repo }}/{{ item }}"
+    dest: "{{ dependencias_dir_remoto }}/repo/{{ item | dirname }}/"
+    mode: preserve
+    directory_mode: "0755"
+  loop: "{{ dependencias_fase2 }}"
+  tags: [always]
+
+- name: Archivos de la Fase 3
+  ansible.builtin.copy:
+    src: "{{ dependencias_repo }}/fase3/infra/dependencias"
+    dest: "{{ dependencias_dir_remoto }}/repo/fase3/infra/"
+    mode: preserve
+    directory_mode: "0755"
+  tags: [always]
+
+- name: Namespaces
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: namespaces
+  tags: [base]
+
+- name: Almacenamiento local-path y metrics-server
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: complementos
+  tags: [base]
+
+- name: Esperar local-path y metrics-server
+  ansible.builtin.command: kubectl -n {{ item }} --timeout=180s
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop:
+    - local-path-storage rollout status deployment/local-path-provisioner
+    - kube-system rollout status deployment/metrics-server
+  changed_when: false
+  tags: [base]
+
+# Crean solo lo que falta y nunca muestran un valor. Para fijar valores propios, crear-secretos.sh de la Fase 2 se
+# corre antes desde una máquina con kubectl y su secretos.env (fase2/infra/secretos/plantilla.env)
+- name: Secrets que falten
+  ansible.builtin.command: >-
+    bash {{ dependencias_dir_remoto }}/repo/fase3/infra/dependencias/secretos.sh
+    {{ dependencias_dir_remoto }}/repo/fase2/infra/secretos/crear-secretos.sh
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: dependencias_secretos
+  changed_when: "' aplicado' in dependencias_secretos.stdout"
+  tags: [secretos]
+
+- name: Operadores
+  ansible.builtin.include_role:
+    name: helm
+    tasks_from: chart
+    apply:
+      tags: [operadores]
+  vars:
+    helm_chart: "{{ dependencias_chart }}"
+    helm_valores: "{{ dependencias_chart.valores | map('regex_replace', '^', dependencias_repo ~ '/fase3/infra/dependencias/') | list }}"
+    helm_dir_remoto: "{{ dependencias_dir_remoto }}"
+  loop: "{{ dependencias_charts }}"
+  loop_control:
+    loop_var: dependencias_chart
+    label: "{{ dependencias_chart.nombre }} {{ dependencias_chart.version }}"
+  tags: [operadores]
+
+- name: PostgreSQL, Redis y sus políticas de red
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: datos
+  tags: [datos]
+
+- name: Esperar PostgreSQL (hasta {{ dependencias_espera_postgres }})
+  ansible.builtin.command: kubectl -n datos wait cluster/postgres --for=condition=Ready --timeout={{ dependencias_espera_postgres }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: false
+  tags: [datos]
+
+- name: Esperar el Job de bases y Redis
+  ansible.builtin.command: kubectl -n datos {{ item }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop:
+    - wait job/postgres-bases --for=condition=Complete --timeout=300s
+    - rollout status statefulset/redis --timeout=300s
+  changed_when: false
+  tags: [datos]
+
+- name: Kafka y sus tópicos
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: kafka
+  tags: [kafka]
+
+- name: Esperar Kafka y sus tópicos (la primera vez, hasta {{ dependencias_espera_kafka }})
+  ansible.builtin.command: kubectl -n plataforma {{ item }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop:
+    - wait kafka/ticketera --for=condition=Ready --timeout={{ dependencias_espera_kafka }}
+    - wait kafkatopic --all --for=condition=Ready --timeout=300s
+  changed_when: false
+  tags: [kafka]
+
+- name: Schema Registry y registro de esquemas
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: esquemas
+  tags: [esquemas]
+
+- name: Esperar Schema Registry y el registro
+  ansible.builtin.command: kubectl -n plataforma {{ item }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop:
+    - rollout status deployment/schema-registry --timeout={{ dependencias_espera_despliegue }}
+    - wait job/registrar-esquemas --for=condition=Complete --timeout=300s
+  changed_when: false
+  tags: [esquemas]
+
+- name: Direcciones para los servicios y URL pública de Keycloak
+  ansible.builtin.template:
+    src: direcciones.yaml.j2
+    dest: "{{ dependencias_dir_remoto }}/direcciones.yaml"
+    mode: "0644"
+  tags: [direcciones, keycloak]
+
+- name: Aplicar las direcciones
+  ansible.builtin.command: kubectl apply -f {{ dependencias_dir_remoto }}/direcciones.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: dependencias_direcciones
+  changed_when: dependencias_direcciones.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  tags: [direcciones, keycloak]
+
+- name: Keycloak
+  ansible.builtin.import_tasks: keycloak.yml
+  tags: [keycloak]
+
+- name: MLflow
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: mlflow
+  tags: [mlflow]
+
+- name: Esperar MLflow
+  ansible.builtin.command: kubectl -n plataforma rollout status deployment/mlflow --timeout={{ dependencias_espera_despliegue }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: false
+  tags: [mlflow]
+
+- name: Monitores para Prometheus
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: monitoreo
+  when: dependencias_monitoreo | bool
+  tags: [monitoreo]

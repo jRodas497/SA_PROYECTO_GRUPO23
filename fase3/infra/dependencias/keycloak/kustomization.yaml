@@ -1,0 +1,47 @@
+# Keycloak de la Fase 3 (T13): el de la Fase 2 (fase2/infra/plataforma/keycloak.yaml) con el realm de siempre y tres
+# cambios para quedar detrás de Traefik (T14):
+# - sin el Service NodePort 30180: el navegador entra por https://auth.<dominio> (Ingress del rol borde);
+# - KC_PROXY_HEADERS=xforwarded: Keycloak cree el X-Forwarded-Proto de Traefik. Sin ella publica su emisor con http://
+#   y los tokens no coinciden con la URL pública (visto en el ensayo de T14);
+# - la base es el primario de CloudNativePG (postgres-rw), que sigue al primario después de un failover.
+# KC_HOSTNAME llega del ConfigMap keycloak-publico, que arma el rol dependencias con el dominio del inventario.
+# Render: kubectl kustomize --load-restrictor LoadRestrictionsNone infra/dependencias/keycloak
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: plataforma
+resources:
+  - ../../../../fase2/infra/plataforma/keycloak.yaml
+# Sin suma en el nombre: el realm solo se importa la primera vez, y cambiarlo no debe reiniciar Keycloak
+configMapGenerator:
+  - name: keycloak-realm
+    files:
+      - ../../../../fase2/keycloak/import/ticketera-realm.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        app.kubernetes.io/part-of: ticketera
+        ticketera.io/capa: plataforma
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: keycloak-publico
+        namespace: plataforma
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: keycloak
+        namespace: plataforma
+      spec:
+        template:
+          spec:
+            containers:
+              - name: keycloak
+                env:
+                  - name: KC_DB_URL
+                    value: jdbc:postgresql://postgres-rw.datos.svc.cluster.local:5432/keycloak
+                  - name: KC_PROXY_HEADERS
+                    value: xforwarded
