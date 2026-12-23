@@ -1,6 +1,6 @@
 # Plataforma en Google Cloud (Fase 3)
 
-**T09, propuesta de Plataforma para H0.** Lo marcado *por confirmar* se decide en H0 o con el tutor. Terraform (T10) y Ansible (T11) leen estos valores como variables: cambiar una decisión no obliga a reescribir el código.
+**T09, propuesta de Plataforma para H0.** Lo marcado *por confirmar* se decide en H0 o con el tutor. El recorrido completo, de un proyecto vacío a la URL pública, está en [plataforma-iac.md](plataforma-iac.md) (T16). Terraform (T10) y Ansible (T11) leen estos valores como variables: cambiar una decisión no obliga a reescribir el código.
 
 ## 1. Punto de partida: Fase 2
 
@@ -66,11 +66,11 @@ En Terraform la topología es un mapa en `terraform.tfvars`. Una validación rec
 | `t23-ip-control` | IP estática solo para SSH y el API (6443), abiertos a las IP del equipo. El certificado del API la incluye, así que el kubeconfig sigue sirviendo después de apagar y encender |
 | Dominio | sslip.io sobre la IP del borde: `ticketera.<ip-con-guiones>.sslip.io` para el cliente y Envoy, y `auth.<ip-con-guiones>.sslip.io` para Keycloak. Rutas y hosts exactos con Aplicación (T14 y T17), *por confirmar* |
 | TLS | cert-manager con Let's Encrypt y reto HTTP-01 a través de Traefik. Let's Encrypt emite como máximo **5 certificados por semana para el mismo conjunto de nombres**, así que los ensayos van contra el emisor de *staging* y se guarda un respaldo del Secret (T14 y T15) |
-| Controlador de Ingress | Traefik. Ingress NGINX de la comunidad se retiró en marzo de 2026 y ya no recibe parches de seguridad. Decisión final y ADR en T14/T16 |
+| Controlador de Ingress | Traefik. Ingress NGINX de la comunidad se retiró en marzo de 2026 y ya no recibe parches de seguridad ([ADR-016](adr/ADR-016-borde-traefik-y-balanceador.md)) |
 
 ## 6. Firewall
 
-Todas las reglas viven en Terraform; lo que no aparece aquí se niega. Un cambio a mano aparece como diferencia en `terraform plan` y se revierte con `terraform apply`.
+Todas las reglas viven en Terraform; lo que no aparece aquí se niega. Un cambio a mano en estas reglas aparece como diferencia en `terraform plan` y se revierte con `terraform apply`. Una regla nueva creada a mano no está en el estado de Terraform y no aparece en el plan: se busca con `gcloud compute firewall-rules list`.
 
 | Regla | Origen | Destino (etiqueta) | Puertos | Para qué |
 |---|---|---|---|---|
@@ -131,4 +131,4 @@ El bucket de estado cabe en la capa gratuita (5 GB en `us-central1`). Las VMs se
 6. Tutor: ¿qué alta disponibilidad espera?, ¿se debe sobrevivir al apagado del nodo de control?
 7. Aplicación: hosts y rutas públicas, gRPC-Web o JSON, y redirect URIs del cliente.
 8. Operación: memoria de Loki, Jaeger, Collector y Jenkins, para cerrar el dimensionamiento.
-9. Numeración de ADR. La Fase 2 llegó a 014. Propuesta: 015–017 Plataforma (dominio y TLS, topología), 018–020 Operación (SLOs y alertas), 021–023 Aplicación (puente gRPC, umbral del detector).
+9. Numeración de ADR. La Fase 2 llegó a 014. Propuesta: 015–017 Plataforma (dominio y TLS, topología), 018–020 Operación (SLOs y alertas), 021–023 Aplicación (puente gRPC, umbral del detector). Plataforma escribió [ADR-015](adr/ADR-015-dominio-y-tls.md), [ADR-016](adr/ADR-016-borde-traefik-y-balanceador.md) y [ADR-017](adr/ADR-017-topologia-y-alta-disponibilidad.md); Aplicación, ADR-021 y ADR-022.
