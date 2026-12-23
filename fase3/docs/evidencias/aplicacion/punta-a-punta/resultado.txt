@@ -1,0 +1,24 @@
+Punta a punta local, 2026-12-23T00:44:43Z. No es evidencia de GCP.
+PASA   inicio de sesión con Authorization Code y PKCE: redirect_uri=http://localhost:3000/
+PASA   la dirección queda limpia después de entrar
+PASA   un comprador no ve la pestaña Entrada
+PASA   compra completa: reserva, orden, pago y boleto con QR: Fila 1, asiento 1
+PASA   la reserva y la orden llevan el mismo id de correlación y la misma traza
+PASA   el boleto sigue en Mis boletos
+PASA   validar un boleto como comprador: PERMISSION_DENIED
+PASA   validar un boleto sin sesión: UNAUTHENTICATED
+PASA   la cámara lee el QR y el boleto entra: Puede entrar, Palco, fila 1, asiento 1
+PASA   el segundo escaneo se rechaza
+PASA   al salir no queda ningún token en la pestaña
+PASA   ningún token viaja en una URL
+PASA   la página no llama a terceros
+PASA   sin errores en la consola del navegador (incluye la política de contenido)
+ Container t23-integracion-monolito-1 Recreate 
+ Container t23-integracion-monolito-1 Recreated 
+ Container t23-integracion-monolito-1 Starting 
+ Container t23-integracion-monolito-1 Started 
+ Container t23-integracion-monolito-1 Waiting 
+ Container t23-integracion-monolito-1 Healthy 
+PASA   con el pago rechazado se explica qué pasó y no hay boleto: Fila 1, asiento 2
+PASA   la Saga compensó: el asiento volvió a quedar libre: Fila 1, asiento 2
+Códigos QR en los registros: 0
