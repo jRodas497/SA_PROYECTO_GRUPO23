@@ -42,7 +42,7 @@ borde_hosts:
 # Rutas públicas. Todo lo demás queda dentro del clúster (Grafana, Jenkins, MLflow, bases, Kafka).
 # Keycloak: solo lo que usa el navegador para iniciar sesión; la consola /admin no se publica.
 # Fachada: una ruta por servicio gRPC (el navegador llama /paquete.Servicio/Metodo con gRPC-Web).
-# El cliente web de Aplicación se agrega aquí cuando estén su Service y su ruta (E7 del tablero).
+# Cliente web: el resto del host. Traefik da prioridad a la ruta más larga, así que no tapa a la fachada (E7).
 borde_rutas:
   - nombre: keycloak
     namespace: plataforma
@@ -59,6 +59,13 @@ borde_rutas:
       - /ticketera.v1.CatalogoService
       - /ticketera.v1.InventarioService
       - /ticketera.v1.OrdenesService
+      - /ticketera.v1.BoletosService
+  - nombre: cliente-web
+    namespace: aplicacion
+    host: ticketera
+    servicio: cliente-web
+    puerto: 8080
+    rutas: [/]
 
 # Namespaces del borde. Traefik usa hostPort, que los niveles baseline y restricted no permiten
 borde_namespaces:
@@ -68,8 +75,8 @@ borde_namespaces:
 borde_espera_certificado: 300s
 
 # Cliente del navegador en Keycloak (Authorization Code con PKCE, del realm de la Fase 1). Cada corrida de borde.yml
-# devuelve sus redirecciones a estas (falla "redirect de Keycloak cambiado"). Rutas exactas por confirmar con
-# Aplicación (E7). Sin comodines: una dirección que no está en la lista no recibe el código de autorización.
+# devuelve sus redirecciones a estas (falla "redirect de Keycloak cambiado"). Confirmadas con Aplicación (E7): el
+# cliente vuelve siempre a la raíz. Sin comodines: una dirección fuera de la lista no recibe el código de autorización.
 borde_keycloak:
   habilitado: true
   namespace: plataforma
