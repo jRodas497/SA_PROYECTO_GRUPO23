@@ -1,0 +1,39 @@
+# Valores del detector de anomalías (T21). Se instala en el namespace aplicacion
+nombre: detector
+componente: detector
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-detector
+  tag: ""
+  politica: IfNotPresent
+  secretosDescarga:
+    - registro-imagenes
+
+puertos:
+  metricas: 8081
+
+# De aquí sale MLFLOW_TRACKING_URI. Sin MLflow, el detector usa el modelo que trae la imagen
+direcciones: plataforma-direcciones
+
+entorno:
+  DETECTOR_PROMETHEUS: http://monitoreo-kube-prometheus-prometheus.observabilidad.svc.cluster.local:9090
+  DETECTOR_SERVICIOS: monolito,inventario,pagos
+  DETECTOR_INTERVALO: 5s
+  DETECTOR_ALIAS: produccion
+
+recursos:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    cpu: 500m
+    memory: 320Mi
+
+# Las claves que usa la librería para el ServiceMonitor
+metricas:
+  habilitadas: true
+  serviceMonitor: true
+  ruta: /metrics
+  intervalo: 15s

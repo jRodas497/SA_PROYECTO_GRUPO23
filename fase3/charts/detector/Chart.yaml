@@ -1,0 +1,12 @@
+# Chart del release detector. Toma de ticketera-lib las etiquetas, la imagen, la cuenta y el ServiceMonitor. El
+# Deployment y el Service son propios: el detector no tiene puerto gRPC
+apiVersion: v2
+name: detector
+description: Detector de anomalías con Random Cut Forest sobre las métricas de Prometheus
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: ticketera-lib
+    version: 0.2.1
+    repository: file://../../../fase2/charts/ticketera-lib
