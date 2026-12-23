@@ -53,7 +53,7 @@ ports:
     http:
       # Todo lo que llega por HTTP va a HTTPS, salvo lo que tenga un router propio en web.
       # Con prioridad 1 gana cualquier router de web: el único es el del reto ACME de cert-manager
-      # (ver emisores.yaml.j2). Los Ingress del sitio van solo a websecure (anotación en ingress.yaml.j2).
+      # (ver borde.yaml.j2). Los Ingress del sitio van solo a websecure (anotación en el mismo archivo).
       redirections:
         entryPoint:
           to: websecure

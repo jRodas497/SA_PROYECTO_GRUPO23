@@ -99,6 +99,8 @@ Solo por Services. Ninguno sale de la VPC; las NetworkPolicy de cada capa limita
 | `redis` | `datos` | 6379 | Servicios |
 | `cliente-web` | `aplicacion` | 8080 | Traefik |
 
+**Desde fuera, a la fachada solo llega gRPC-Web** ([ADR-021](adr/ADR-021-puente-grpc-web.md)). Traefik le habla por HTTP/1.1, porque su proveedor de Ingress no lee el `appProtocol: kubernetes.io/h2c` del Service; solo el de Gateway API lo hace. Al navegador no le afecta: gRPC-Web manda el resultado de cada llamada en el cuerpo. Un cliente gRPC nativo (grpcurl, k6) se quedaría sin `grpc-status`, que viaja en los trailers, y Envoy descarta los trailers en HTTP/1.1. Esto último no se probó. Por eso las pruebas con gRPC nativo corren dentro del clúster. Si hiciera falta desde fuera, se agrega al Service `fachada` la anotación `traefik.ingress.kubernetes.io/service.serversscheme: h2c`.
+
 Grafana, Prometheus, Jaeger, MLflow, Jenkins y la consola de Keycloak se usan con `kubectl port-forward`.
 
 ## 4. Límites de la alta disponibilidad
