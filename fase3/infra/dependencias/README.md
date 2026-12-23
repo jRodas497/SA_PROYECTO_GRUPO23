@@ -83,9 +83,9 @@ Requests de lo que queda corriendo (los Job terminan y liberan lo suyo). Los wor
 | Operador Strimzi y operador de tópicos | 1 + 1 | 150m | 640 MiB |
 | Operador CloudNativePG | 2 | 100m | 256 MiB |
 | Redis | 1 | 100m | 128 MiB |
-| MLflow | 1 | 100m | 384 MiB |
+| MLflow | 1 | 100m | 512 MiB |
 | metrics-server | 1 | 100m | 200 MiB |
-| **Total T13** | | **2,2 CPU** | **8,1 GiB** |
+| **Total T13** | | **2,2 CPU** | **8,2 GiB** |
 
 Con el borde (T14, 0,2 CPU) y los servicios de la Fase 2 (1,3 CPU) quedan unas 1,7 CPU para la observabilidad, Jenkins, el detector y el cliente web (0,2 menos si CoreDNS corre en los workers). La memoria sobra. Si falta CPU, lo primero que se puede bajar son las segundas réplicas de Keycloak y Schema Registry. PostgreSQL y Kafka no se tocan: de sus copias depende sobrevivir a una VM.
 
@@ -101,6 +101,7 @@ kubectl -n datos get job postgres-bases                      # Complete
 kubectl -n plataforma get kafka,kafkanodepool,kafkatopic     # Ready; un broker por worker
 kubectl -n plataforma get deploy schema-registry keycloak mlflow
 kubectl -n plataforma port-forward svc/mlflow 5000:5000      # interfaz de MLflow en http://localhost:5000
+kubectl -n plataforma top pod -l app.kubernetes.io/name=mlflow   # memoria por debajo de 1 GiB
 ```
 
 Réplica síncrona, desde el primario:
@@ -156,7 +157,7 @@ kubectl -n plataforma rollout restart deployment/mlflow
 | Métricas de PostgreSQL | Puerto `metrics` (9187) de cada instancia. PodMonitor con `dependencias_monitoreo=true` (rol primary o replica en la etiqueta `rol`) |
 | Métricas de Kafka | `fase2/infra/observabilidad/podmonitor-kafka.yaml`, sin cambios |
 
-El detector no debería depender de MLflow para atender: si su VM se apaga, MLflow no está hasta que vuelve.
+El detector no depende de MLflow para atender: lo consulta al arrancar y, si no responde, usa el modelo que trae su imagen. Si la VM de MLflow se apaga, MLflow no está hasta que vuelve.
 
 ## Decisiones
 
@@ -170,6 +171,7 @@ El detector no debería depender de MLflow para atender: si su VM se apaga, MLfl
 | Overlays de kustomize sobre `fase2/infra` | Un solo manifiesto por componente; las pruebas muestran qué cambia | Copiar los manifiestos a la Fase 3 |
 | MLflow con la imagen `-full` | Es la que trae el driver de PostgreSQL | La imagen base, que solo sirve con SQLite |
 | MLflow 3.18.2 | Último parche de la serie anterior. La 3.19.0 salió el 21/12 y todavía no tiene correcciones | 3.19.0 |
+| MLflow con un proceso y sin ejecutor de trabajos | El ejecutor, activo por defecto, solo sirve a funciones de GenAI (evaluación con LLM, scorers, prompts). Levanta un proceso por tipo de trabajo, y con él MLflow pasó de 1,1 GiB en la prueba de Aplicación. Sin él y con un proceso usó unos 410 MiB. Un proceso alcanza para un detector que consulta al arrancar | Los 4 procesos por defecto con el ejecutor activo, que obligan a reservar más de 1 GiB para algo que no se usa |
 
 ## Límites
 
@@ -181,10 +183,10 @@ El detector no debería depender de MLflow para atender: si su VM se apaga, MLfl
 ## Pruebas
 
 ```bash
-infra/dependencias/probar.sh   # 40 pruebas sin clúster, shellcheck y render de los dos charts si hay helm
+infra/dependencias/probar.sh   # 43 pruebas sin clúster, shellcheck y render de los dos charts si hay helm
 infra/ansible/probar.sh        # sintaxis y ansible-lint de los playbooks
 ```
 
-Las pruebas renderizan cada carpeta con `kubectl kustomize` y revisan lo que la Fase 3 cambia: las dos instancias en workers distintos, la réplica síncrona, la versión y los parámetros de la Fase 2, los brokers solo en workers, el realm y los esquemas de la Fase 2, que MLflow no lleve la contraseña en la URI, Pod Security `restricted` y que no haya Secrets en el repositorio. `secretos.sh` se prueba con un kubectl falso: no pasa la contraseña por la línea de comandos y no toca un Secret existente.
+Las pruebas renderizan cada carpeta con `kubectl kustomize` y revisan lo que la Fase 3 cambia: las dos instancias en workers distintos, la réplica síncrona, la versión y los parámetros de la Fase 2, los brokers solo en workers, el realm y los esquemas de la Fase 2, que MLflow no lleve la contraseña en la URI y corra con un proceso, sin el ejecutor de trabajos y con más memoria reservada que la que usa, Pod Security `restricted` y que no haya Secrets en el repositorio. `secretos.sh` se prueba con un kubectl falso: no pasa la contraseña por la línea de comandos y no toca un Secret existente.
 
 Falta el ensayo con un clúster: la instalación completa, la segunda corrida sin cambios y las pruebas de recuperación. Se hacen en GCP (T15).

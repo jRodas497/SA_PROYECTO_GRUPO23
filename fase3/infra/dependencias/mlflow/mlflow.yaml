@@ -79,8 +79,15 @@ spec:
           image: ghcr.io/mlflow/mlflow:v3.18.2-full
           imagePullPolicy: IfNotPresent
           command: ["mlflow", "server"]
-          args: ["--host", "0.0.0.0", "--port", "5000", "--workers", "2"]
+          # Un proceso basta: el detector consulta al arrancar y la calibración escribe una vez. Por defecto son 4,
+          # y cada uno es un Python con MLflow cargado
+          args: ["--host", "0.0.0.0", "--port", "5000", "--workers", "1"]
           env:
+            # El ejecutor de trabajos (activo por defecto) solo sirve a funciones de GenAI: evaluación con LLM,
+            # scorers, optimización de prompts. Levanta un proceso por tipo de trabajo y su cola en /dev/shm, y con él
+            # MLflow pasó de 1,1 GiB en una prueba. El detector usa solo parámetros, métricas y el registro de modelos
+            - name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION
+              value: "false"
             # La contraseña no va en la URI: psycopg2 la toma de PGPASSWORD
             - name: MLFLOW_BACKEND_STORE_URI
               value: postgresql+psycopg2://mlflow@postgres-rw.datos.svc.cluster.local:5432/mlflow
@@ -120,10 +127,12 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 2
+          # Con un proceso y sin ejecutor usa unos 410 MiB (medición de Aplicación): se reserva algo más que eso
+          # y el límite deja el doble de margen
           resources:
             requests:
               cpu: 100m
-              memory: 384Mi
+              memory: 512Mi
             limits:
               cpu: "1"
               memory: 1Gi
