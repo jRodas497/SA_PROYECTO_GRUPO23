@@ -114,16 +114,16 @@ kubectl -n datos exec "$P" -c postgres -- psql -Atc "select application_name, sy
 
 ## Pruebas de recuperación
 
-Se hacen en GCP (T15) y se registran con hora y resultado, con el guion de [`plataforma-ensayo.md`](../../docs/plataforma-ensayo.md) y su script de evidencia.
+Se hacen en GCP (T15) y se registran con hora y resultado, con el guion de [`plataforma-ensayo.md`](../../docs/plataforma-ensayo.md) y su script de evidencia. Entre paréntesis, el escenario del guion que la cubre. `evidencia.sh datos`, antes y después, guarda lo que se compara: reservas, auditoría de sobreventa, réplicas, Kafka, Redis y MLflow.
 
-1. **Failover de PostgreSQL.** Con la venta en uso, se apaga la VM del primario. Se mide el tiempo hasta que `currentPrimary` cambia y la venta vuelve a escribir, y se cuenta que no falte ninguna reserva confirmada.
+1. **Failover de PostgreSQL.** Con la venta en uso, se apaga la VM del primario. Se mide el tiempo hasta que `currentPrimary` cambia y la venta vuelve a escribir, y se cuenta que no falte ninguna reserva confirmada (3.4; la 3.2 lo prueba borrando solo el pod).
    ```bash
    kubectl -n datos get pod "$P" -o jsonpath='{.spec.nodeName}'   # worker del primario
    kubectl -n datos get cluster postgres -w                      # en otra terminal
    ```
-2. **Vuelta de la VM.** La instancia vieja vuelve como réplica: `kubectl -n datos get pods -L cnpg.io/instanceRole`.
-3. **Kafka con un worker apagado.** La venta sigue publicando: el lag de los consumidores no crece sin límite y los tópicos siguen con 2 réplicas en sincronía (`kubectl -n plataforma get kafkatopic`).
-4. **Persistencia.** Se borran los pods de Redis y MLflow, y los de PostgreSQL de a uno. Al volver conservan sus datos: las reservas, el experimento de MLflow y sus artefactos.
+2. **Vuelta de la VM.** La instancia vieja vuelve como réplica: `kubectl -n datos get pods -L cnpg.io/instanceRole` (3.4).
+3. **Kafka con un worker apagado.** La venta sigue publicando: el lag de los consumidores no crece sin límite y los tópicos siguen con 2 réplicas en sincronía (`kubectl -n plataforma get kafkatopic`). En la 3.4, `datos vm-caida durante` guarda las particiones atrasadas y el lag.
+4. **Persistencia.** Se borran los pods de Redis y MLflow, y los de PostgreSQL de a uno. Al volver conservan sus datos: las reservas, el experimento de MLflow y sus artefactos (3.7 y 3.2).
 
 ## Operación
 

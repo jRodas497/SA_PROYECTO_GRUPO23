@@ -13,6 +13,7 @@ import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "evidencia.sh"
+AUDITORIA = SCRIPT.parents[3] / "fase2/servicios/inventario/auditoria/auditoria_sobreventa.sql"
 
 PROYECTO = "proyecto-prueba-123"
 IP_BORDE = "203.0.113.30"
@@ -40,8 +41,17 @@ if prog == "kubectl":
     if os.environ.get("FALSO_API_CAIDA"):
         print("The connection to the server 10.10.0.10:6443 was refused", file=sys.stderr)
         sys.exit(1)
+    if "-i" in args:
+        with open(os.environ["FALSO_REGISTRO"], "a") as f:
+            f.write(json.dumps({"prog": "kubectl-entrada", "args": [sys.stdin.read()]}) + "\n")
     if args[:3] == ["get", "nodes", "--no-headers"]:
         print("t23-cp Ready\nt23-w1 Ready\nt23-w2 NotReady")
+    elif any(a.startswith("jsonpath={range") for a in args):
+        # nombre y nodo de cada pod del selector; t23-w2 es el nodo caído
+        print({"cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary": "postgres-2 t23-w1",
+               "strimzi.io/cluster=ticketera,strimzi.io/broker-role=true": "ticketera-doble-2 t23-w2\nticketera-doble-1 t23-w1",
+               "app.kubernetes.io/name=redis": "redis-0 " + os.environ.get("FALSO_NODO_REDIS", "t23-w1"),
+               "app.kubernetes.io/name=mlflow": "mlflow-7d9f-abcde t23-cp"}[args[args.index("-l") + 1]])
     else:
         print(open(os.environ["FALSO_SALIDA"]).read())
 elif prog == "terraform":
@@ -151,6 +161,11 @@ class Evidencia(unittest.TestCase):
     def llamadas(self):
         return [json.loads(l) for l in self.registro.read_text().splitlines() if l]
 
+    def dentro_de_los_pods(self):
+        """Lo que el script corre con kubectl exec: lo que va después de '--'."""
+        return [c["args"][c["args"].index("--") + 1:] for c in self.llamadas()
+                if c["prog"] == "kubectl" and "exec" in c["args"]]
+
     # abrir y marcar
 
     def test_abrir_crea_la_carpeta_y_anota_el_inicio(self):
@@ -212,11 +227,12 @@ class Evidencia(unittest.TestCase):
         self.assertIn("falló con código 1", texto)
         self.assertIn("$ kubectl get events", texto)
 
-    def test_foto_sin_proyecto_no_guarda_nada(self):
+    def test_foto_y_datos_sin_proyecto_no_guardan_nada(self):
         self.correr("abrir", "vm-caida")
-        r = self.correr("foto", "vm-caida", "antes", PROYECTO=None)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("Falta PROYECTO", r.stderr)
+        for accion in ("foto", "datos"):
+            r = self.correr(accion, "vm-caida", "antes", PROYECTO=None)
+            self.assertNotEqual(r.returncode, 0, accion)
+            self.assertIn("Falta PROYECTO", r.stderr)
         self.assertTrue(self.carpeta("vm-caida").is_dir())
         self.assertFalse((self.carpeta("vm-caida") / "antes.txt").exists())
 
@@ -282,6 +298,78 @@ class Evidencia(unittest.TestCase):
             self.assertNotIn(no_debe, texto)
         filtros = [a for c in self.llamadas() if c["prog"] == "gcloud" for a in c["args"] if a.startswith("--filter")]
         self.assertTrue(any("t23-red" in f for f in filtros), filtros)
+
+    # datos: lo que debe sobrevivir a la falla, leído dentro de los pods
+
+    def test_datos_guarda_postgres_redis_kafka_y_mlflow_sin_datos_sensibles(self):
+        self.correr("abrir", "vm-caida")
+        r = self.correr("datos", "vm-caida", "antes")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texto = (self.carpeta("vm-caida") / "antes.txt").read_text()
+        for debe in ("FROM inventario.reservas", "FROM ordenes.ordenes", "pg_stat_replication", "auditoria_sobreventa.sql",
+                     "redis-cli DBSIZE", "redis-cli INFO persistence", "get kafkatopic", "--under-replicated-partitions",
+                     "kafka-consumer-groups.sh", "exec -i mlflow-7d9f-abcde"):
+            self.assertIn(debe, texto)
+        for no_debe in (PROYECTO, "198.51.100.7", "alguien@example.com", "eyJhbGciOi"):
+            self.assertNotIn(no_debe, texto)
+
+    def test_datos_consulta_el_primario_de_postgres_en_solo_lectura(self):
+        self.correr("abrir", "vm-caida")
+        self.correr("datos", "vm-caida", "antes")
+        psql = [c for c in self.dentro_de_los_pods() if c[0] == "psql"]
+        self.assertEqual(len(psql), 4, psql)  # reservas, órdenes, auditoría y replicación
+        for c in psql:
+            self.assertTrue(any("default_transaction_read_only=on" in a for a in c), c)
+        pods = {c["args"][c["args"].index("--") - 3] for c in self.llamadas()
+                if c["prog"] == "kubectl" and "exec" in c["args"] and "psql" in c["args"]}
+        self.assertEqual(pods, {"postgres-2"})
+        entradas = [c["args"][0] for c in self.llamadas() if c["prog"] == "kubectl-entrada"]
+        self.assertIn(AUDITORIA.read_text(), entradas)
+
+    def test_datos_dentro_de_los_pods_solo_lee(self):
+        self.correr("abrir", "vm-caida")
+        self.correr("datos", "vm-caida", "antes")
+        programas = set()
+        for c in self.dentro_de_los_pods():
+            poca_memoria = c[:2] == ["env", "KAFKA_HEAP_OPTS=-Xmx64m"]
+            if poca_memoria:
+                c = c[2:]
+            p = pathlib.Path(c[0]).name
+            programas.add(p)
+            if p == "redis-cli":
+                self.assertIn(c[1:], (["DBSIZE"], ["INFO", "persistence"]))
+            elif p.startswith("kafka-"):
+                # La herramienta corre junto al broker, que tiene límite de memoria
+                self.assertTrue(poca_memoria, c)
+                self.assertIn("--describe", c)
+                self.assertFalse({"--delete", "--alter", "--create", "--reset-offsets", "--execute"} & set(c), c)
+        self.assertEqual(programas, {"psql", "redis-cli", "kafka-topics.sh", "kafka-consumer-groups.sh", "python"})
+        mlflow = [c["args"][0] for c in self.llamadas() if c["prog"] == "kubectl-entrada" and "urlopen" in c["args"][0]]
+        self.assertEqual(len(mlflow), 1)
+        for no_debe in ("data=", "method", "Request("):
+            self.assertNotIn(no_debe, mlflow[0])
+        verbos = {verbo("kubectl", c["args"]) for c in self.llamadas() if c["prog"] == "kubectl"}
+        self.assertEqual(verbos, {"get", "exec"})
+
+    def test_datos_sin_api_lo_anota_y_sigue(self):
+        self.correr("abrir", "control-apagado")
+        r = self.correr("datos", "control-apagado", "durante", FALSO_API_CAIDA="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texto = (self.carpeta("control-apagado") / "durante.txt").read_text()
+        for falta in ("sin primario de PostgreSQL", "sin Redis", "sin broker de Kafka", "sin MLflow"):
+            self.assertIn(falta, texto)
+        self.assertIn("falló con código 1", texto)  # kubectl get kafkatopic
+        self.assertEqual(self.dentro_de_los_pods(), [])
+
+    def test_datos_no_entra_a_pods_de_un_nodo_caido(self):
+        # Con la VM apagada sus pods siguen "Running" unos minutos, y un exec a ellos espera hasta vencerse
+        self.correr("abrir", "vm-caida")
+        r = self.correr("datos", "vm-caida", "durante", FALSO_NODO_REDIS="t23-w2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pods = {c["args"][c["args"].index("--") - 3] for c in self.llamadas()
+                if c["prog"] == "kubectl" and "exec" in c["args"]}
+        self.assertEqual(pods, {"postgres-2", "ticketera-doble-1", "mlflow-7d9f-abcde"})
+        self.assertIn("sin Redis", (self.carpeta("vm-caida") / "durante.txt").read_text())
 
     # sonda y resumen
 
