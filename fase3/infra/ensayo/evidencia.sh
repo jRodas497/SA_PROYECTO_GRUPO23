@@ -6,6 +6,8 @@
 #   evidencia.sh abrir       <escenario>                    crea la carpeta del escenario y anota "inicio"
 #   evidencia.sh marcar      <escenario> <evento> [nota]    anota la hora UTC de un evento: falla, deteccion, diagnostico, recuperacion
 #   evidencia.sh foto        <escenario> <etiqueta>         nodos, pods, PostgreSQL, Kafka, certificados, Ingress y eventos
+#   evidencia.sh datos       <escenario> <etiqueta>         lo que debe sobrevivir: reservas, órdenes, auditoría de sobreventa,
+#                                                           réplicas, claves de Redis, Kafka y lo guardado en MLflow
 #   evidencia.sh certificado <escenario> <etiqueta> <host>  certificado que sirve el sitio y su estado en cert-manager
 #   evidencia.sh plan        <escenario> <etiqueta>         terraform plan de produccion y si hay diferencias
 #   evidencia.sh gcp         <escenario> <etiqueta>         estado de las VMs y reglas de firewall según GCP (gcloud list)
@@ -14,7 +16,7 @@
 #                                                           (gRPC-Web, sin token) y anota también el grpc-status
 #   evidencia.sh resumen     <escenario>                    tiempos desde la falla y racha más larga de fallas de la sonda
 # Carpeta: EVIDENCIAS/<AAAAMMDD>-<escenario>. EVIDENCIAS por defecto: docs/evidencias/plataforma.
-# foto, certificado, plan y gcp tapan PROYECTO (obligatorio), los correos, los tokens y las IP públicas, salvo IP_BORDE.
+# foto, datos, certificado, plan y gcp tapan PROYECTO (obligatorio), los correos, los tokens y las IP públicas, salvo IP_BORDE.
 # Variables: TF_DIR (infra/terraform/produccion), PREFIJO (t23), FECHA (hoy).
 # Necesita python3, kubectl, terraform, gcloud, curl y openssl.
 set -euo pipefail
@@ -22,11 +24,12 @@ set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 EVIDENCIAS=${EVIDENCIAS:-$DIR/../../docs/evidencias/plataforma}
 TF_DIR=${TF_DIR:-$DIR/../terraform/produccion}
+AUDITORIA=$DIR/../../../fase2/servicios/inventario/auditoria/auditoria_sobreventa.sql
 PREFIJO=${PREFIJO:-t23}
 NOMBRE='^[a-z0-9][a-z0-9-]{0,40}$'
 
 uso() {
-    sed -n '5,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -132,6 +135,113 @@ foto() {
         correr kubectl get certificate -A
         correr kubectl get ingress -A
         correr kubectl get events -A --sort-by=.lastTimestamp
+    } | sanear > "$f"
+    echo "$f"
+}
+
+# sql corre psql en una instancia con la transacción en solo lectura: PostgreSQL rechaza cualquier escritura.
+# Con "-f -" la consulta llega por la entrada estándar (kubectl exec -i)
+sql() {
+    local pod=$1 base=$2 i=()
+    shift 2
+    [ "$*" != "-f -" ] || i=(-i)
+    correr kubectl -n datos exec "${i[@]}" "$pod" -c postgres -- \
+        psql -X "dbname=$base options='-c default_transaction_read_only=on'" "$@"
+}
+
+# en_nodo_listo devuelve el primer pod del selector que corre en un nodo Ready. Con una VM apagada, sus pods siguen
+# "Running" unos minutos, y un kubectl exec a ellos espera hasta vencerse
+en_nodo_listo() {
+    local listos pod nodo
+    listos=$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 ~ /^Ready/ {print $1}' || true)
+    while read -r pod nodo; do
+        if [ -n "$pod" ] && grep -qxF -- "$nodo" <<<"$listos"; then
+            printf '%s\n' "$pod"
+            return 0
+        fi
+    done < <(kubectl -n "$1" get pods -l "$2" --field-selector=status.phase=Running \
+        -o jsonpath='{range .items[*]}{.metadata.name} {.spec.nodeName}{"\n"}{end}' 2>/dev/null || true)
+}
+
+sin_pod() {
+    echo "(sin $1 en un nodo Ready: el API no respondió o su nodo está caído)"
+    echo
+}
+
+# datos guarda lo que una falla no debe perder, para compararlo antes y después. Todo se lee dentro de los pods:
+# PostgreSQL en solo lectura, Redis con DBSIZE e INFO, Kafka con --describe y MLflow con GET
+datos() {
+    nombre escenario "${1:-}"
+    nombre etiqueta "${2:-}"
+    exigir_proyecto
+    local f primario redis broker mlflow
+    f=$(nuevo_archivo "$1" "$2")
+    primario=$(en_nodo_listo datos cnpg.io/cluster=postgres,cnpg.io/instanceRole=primary)
+    redis=$(en_nodo_listo datos app.kubernetes.io/name=redis)
+    broker=$(en_nodo_listo plataforma strimzi.io/cluster=ticketera,strimzi.io/broker-role=true)
+    mlflow=$(en_nodo_listo plataforma app.kubernetes.io/name=mlflow)
+    {
+        echo "# Datos '$2' del escenario '$1', $(hora)"
+        echo
+        echo "## PostgreSQL (primario: ${primario:-ninguno})"
+        echo
+        if [ -n "$primario" ]; then
+            sql "$primario" inventario -c "SELECT estado, count(*) FROM inventario.reservas GROUP BY estado ORDER BY estado"
+            sql "$primario" ticketera -c "SELECT estado, count(*) FROM ordenes.ordenes GROUP BY estado ORDER BY estado"
+            echo "Auditoría de sobreventa de la Fase 2 (auditoria_sobreventa.sql): sin filas, no hay sobreventa"
+            sql "$primario" inventario -f - < "$AUDITORIA"
+            sql "$primario" postgres -c "SELECT application_name, state, sync_state, replay_lag FROM pg_stat_replication ORDER BY 1"
+        else
+            sin_pod "primario de PostgreSQL"
+        fi
+        echo "## Redis"
+        echo
+        if [ -n "$redis" ]; then
+            correr kubectl -n datos exec "$redis" -c redis -- redis-cli DBSIZE
+            correr kubectl -n datos exec "$redis" -c redis -- redis-cli INFO persistence
+        else
+            sin_pod Redis
+        fi
+        echo "## Kafka (broker: ${broker:-ninguno})"
+        echo
+        correr kubectl -n plataforma get kafkatopic
+        if [ -n "$broker" ]; then
+            # La herramienta corre junto al broker, que tiene límite de memoria: se le da poca
+            correr kubectl -n plataforma exec "$broker" -c kafka -- env KAFKA_HEAP_OPTS=-Xmx64m \
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --under-replicated-partitions
+            correr kubectl -n plataforma exec "$broker" -c kafka -- env KAFKA_HEAP_OPTS=-Xmx64m \
+                /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --all-groups
+        else
+            sin_pod "broker de Kafka"
+        fi
+        echo "## MLflow"
+        echo
+        if [ -z "$mlflow" ]; then
+            sin_pod MLflow
+        else
+            correr kubectl -n plataforma exec -i "$mlflow" -c mlflow -- python - <<'PY'
+import json, os, urllib.request
+def leer(ruta):
+    with urllib.request.urlopen("http://localhost:5000/api/2.0/mlflow/" + ruta, timeout=10) as r:
+        return json.load(r)
+experimentos = leer("experiments/search?max_results=1000").get("experiments", [])
+print(f"experimentos: {len(experimentos)}")
+for e in experimentos:
+    print(f"  {e['experiment_id']} {e['name']} ({e.get('lifecycle_stage', '')})")
+modelos = leer("registered-models/search?max_results=100").get("registered_models", [])
+print(f"modelos registrados: {len(modelos)}")
+for m in modelos:
+    versiones = ", ".join(f"v{v['version']} {v.get('status', '')}" for v in m.get("latest_versions", []))
+    alias = ", ".join(f"{a['alias']}=v{a['version']}" for a in m.get("aliases", []))
+    print(f"  {m['name']}: {versiones}" + (f" (alias: {alias})" if alias else ""))
+archivos = total = 0
+for raiz, _, nombres in os.walk("/mlflow/artefactos"):
+    for n in nombres:
+        archivos += 1
+        total += os.path.getsize(os.path.join(raiz, n))
+print(f"artefactos: {archivos} archivos, {total} bytes")
+PY
+        fi
     } | sanear > "$f"
     echo "$f"
 }
@@ -299,6 +409,6 @@ FIN
 accion=$1
 shift
 case $accion in
-    abrir | marcar | foto | certificado | plan | gcp | sonda | resumen) "$accion" "$@" ;;
+    abrir | marcar | foto | datos | certificado | plan | gcp | sonda | resumen) "$accion" "$@" ;;
     *) uso ;;
 esac
