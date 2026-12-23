@@ -122,6 +122,19 @@ llamar() {
     echo "$(cat "$TRABAJO/codigo") ${backend:--} ${grpc:--}"
 }
 
+# llamar_web hace la misma llamada como un navegador: gRPC-Web por HTTP/1.1, con un mensaje vacío de 5 bytes.
+# Devuelve además el content-type, que debe volver como gRPC-Web para que el cliente lo entienda
+llamar_web() {
+    printf '\0\0\0\0\0' | curl -s --http1.1 -X POST -H 'content-type: application/grpc-web+proto' -H 'x-grpc-web: 1' \
+        --data-binary @- -D "$TRABAJO/cabeceras" -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PUERTO$1" \
+        > "$TRABAJO/codigo" || true
+    local backend grpc tipo
+    backend=$(grep -i '^x-backend:' "$TRABAJO/cabeceras" | awk '{print $2}' | tr -d '\r')
+    grpc=$(grep -i '^grpc-status:' "$TRABAJO/cabeceras" | awk '{print $2}' | tr -d '\r')
+    tipo=$(grep -i '^content-type:' "$TRABAJO/cabeceras" | awk '{print $2}' | tr -d '\r')
+    echo "$(cat "$TRABAJO/codigo") ${backend:--} ${grpc:--} ${tipo:--}"
+}
+
 esperar() {
     local descripcion=$1 obtenido=$2 esperado=$3
     if [ "$obtenido" = "$esperado" ]; then
@@ -207,9 +220,21 @@ esperar "Toda llamada termina aceptada o rechazada" "$((aceptadas + rechazadas))
 esperar "El desborde aparece en las métricas" "$([ "${desbordes:-0}" -ge 1 ] && echo si || echo no)" "si"
 
 echo
+echo "== 6. gRPC-Web: el navegador llega a los mismos métodos, con las mismas reglas"
+renderizar --set rutas.reservarAsiento.destino=inventario --set rutas.crearOrden.destino=rechazar
+arrancar_fachada
+WEB=application/grpc-web+proto
+esperar "ListarEventos por gRPC-Web va al monolito" "$(llamar_web /ticketera.v1.CatalogoService/ListarEventos)" "200 monolito 0 $WEB"
+esperar "ReservarAsiento por gRPC-Web va a inventario" "$(llamar_web /ticketera.v1.InventarioService/ReservarAsiento)" "200 inventario 0 $WEB"
+esperar "ValidarBoleto por gRPC-Web va al monolito" "$(llamar_web /ticketera.v1.BoletosService/ValidarBoleto)" "200 monolito 0 $WEB"
+esperar "Un método en pausa responde UNAVAILABLE al navegador" "$(llamar_web /ticketera.v1.OrdenesService/CrearOrden)" "200 - 14 $WEB"
+esperar "PagosService tampoco se publica por gRPC-Web" "$(llamar_web /ticketera.v1.PagosService/CobrarOrden)" "404 - - $WEB"
+esperar "La misma ruta sigue aceptando gRPC normal" "$(llamar /ticketera.v1.InventarioService/ReservarAsiento)" "200 inventario 0"
+
+echo
 if [ "$FALLAS" -eq 0 ]; then
     echo "RESULTADO: PASA"
-    echo "Evidencia: ${EVIDENCIA#"$FASE"/}"
+    echo "Evidencia: ${EVIDENCIA#"${FASE%/*}"/}"
     exit 0
 fi
 echo "RESULTADO: FALLA ($FALLAS comprobaciones)"

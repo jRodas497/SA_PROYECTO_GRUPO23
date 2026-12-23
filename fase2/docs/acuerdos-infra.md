@@ -198,8 +198,11 @@ Envoy decide **por método** a dónde va cada llamada. Los clientes siguen usand
 | `ticketera.v1.InventarioService/ReservarAsiento` | monolito | inventario (T03) |
 | `ticketera.v1.OrdenesService/CrearOrden` | monolito | monolito |
 | `ticketera.v1.OrdenesService/ConsultarOrden` | monolito | monolito |
+| `ticketera.v1.BoletosService/ValidarBoleto` (Fase 3) | monolito | monolito |
 | `grpc.health.v1.Health/Check` | monolito | monolito |
 | Cualquier otro (incluido `PagosService`) | sin ruta: `UNIMPLEMENTED` | sin ruta |
+
+Desde la Fase 3 la fachada también acepta **gRPC-Web** en el mismo puerto y con las mismas rutas, para el cliente web ([ADR-021](../../fase3/docs/adr/ADR-021-puente-grpc-web.md)).
 
 Además de `monolito` e `inventario`, una ruta acepta el destino reservado **`rechazar`**: Envoy responde `UNAVAILABLE` sin llamar a ningún servicio. Lo usa el corte de Inventario para pausar `ReservarAsiento` mientras se copian los datos (`--set rutas.reservarAsiento.destino=rechazar`). Como la configuración de Envoy es estática, el cambio reinicia los pods de la fachada uno por uno; con `--wait`, el comando termina cuando la pausa ya está en todos.
 
