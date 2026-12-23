@@ -10,6 +10,7 @@ import (
 
 	"ticketera/pagos/internal/correlacion"
 	"ticketera/pagos/internal/relay"
+	"ticketera/pagos/internal/trazas"
 )
 
 // cabeceraDelEvento repite el eventId para que el consumidor descarte repetidos sin leer el valor.
@@ -77,15 +78,24 @@ func (p *Productor) Publicar(ctx context.Context, evento relay.Evento) (relay.Co
 		Topic: evento.Topico,
 		Key:   []byte(evento.Clave),
 		Value: valor,
-		Headers: []kgo.RecordHeader{
+		Headers: append([]kgo.RecordHeader{
 			{Key: correlacion.Clave, Value: []byte(evento.Correlacion)},
 			{Key: cabeceraDelEvento, Value: []byte(evento.ID.String())},
-		},
+		}, cabeceraDeTraza(ctx)...),
 	}).First()
 	if err != nil {
 		return relay.Confirmacion{}, fmt.Errorf("Kafka no confirmó el evento: %w", err)
 	}
 	return relay.Confirmacion{Particion: mensaje.Partition, Offset: mensaje.Offset}, nil
+}
+
+// cabeceraDeTraza lleva el traceparent del envío. Sin traza no hay header: uno vacío no es válido para el estándar.
+func cabeceraDeTraza(ctx context.Context) []kgo.RecordHeader {
+	traceparent := trazas.De(ctx)
+	if traceparent == "" {
+		return nil
+	}
+	return []kgo.RecordHeader{{Key: trazas.Clave, Value: []byte(traceparent)}}
 }
 
 // Cerrar suelta las conexiones. Publicar espera cada confirmación, así que no queda nada por enviar.

@@ -122,7 +122,7 @@ destinos:
 pausa:
   mensaje: pausado-por-corte-de-datos-reintente-en-unos-segundos
 
-# Una entrada por método público de la Fase 1. PagosService no aparece: no se publica (contrato de Pagos §2)
+# Una entrada por método público. PagosService no aparece: no se publica (contrato de Pagos §2)
 rutas:
   listarEventos:
     metodo: /ticketera.v1.CatalogoService/ListarEventos
@@ -142,6 +142,11 @@ rutas:
     plazo: 5s
   consultarOrden:
     metodo: /ticketera.v1.OrdenesService/ConsultarOrden
+    destino: monolito
+    plazo: 5s
+  # Entrada del evento (fase 3): el rol organizador-staff lo exige el monolito
+  validarBoleto:
+    metodo: /ticketera.v1.BoletosService/ValidarBoleto
     destino: monolito
     plazo: 5s
   salud:

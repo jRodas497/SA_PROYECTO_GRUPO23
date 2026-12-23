@@ -1,0 +1,30 @@
+# Valores del cliente web (T18). Se instala en el namespace aplicacion; Traefik lo publica en ticketera.<dominio>
+nombre: cliente-web
+componente: cliente-web
+capa: aplicacion
+
+imagen:
+  registro: ghcr.io/isaacloarca
+  repositorio: ticketera-cliente-web
+  tag: ""
+  politica: IfNotPresent
+  secretosDescarga:
+    - registro-imagenes
+
+replicas: 2
+puerto: 8080
+
+# TICKETERA_SEGURIDAD_EMISOR sale de aquí: el navegador usa el mismo emisor que validan los servicios
+direcciones: plataforma-direcciones
+
+recursos:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 200m
+    memory: 64Mi
+
+pdb:
+  habilitado: true
+  minDisponibles: 1

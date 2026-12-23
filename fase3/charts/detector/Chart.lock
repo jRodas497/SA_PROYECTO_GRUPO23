@@ -1,0 +1,6 @@
+dependencies:
+- name: ticketera-lib
+  repository: file://../../../fase2/charts/ticketera-lib
+  version: 0.2.1
+digest: sha256:5779a717397864851e5387bd9a22571a44fd520f8177ec107e1bdb7beedf0816
+generated: "2026-12-22T17:13:38.472914646-06:00"

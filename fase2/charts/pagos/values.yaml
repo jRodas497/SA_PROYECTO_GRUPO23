@@ -78,6 +78,8 @@ entorno:
   PAGOS_LATENCIA: 0s
   PAGOS_FALLAS_PORCENTAJE: "0"
   PAGOS_MAX_CONCURRENCIA: "64"
+  # Collector de Operación por OTLP/gRPC, por ejemplo http://<servicio>.observabilidad:4317. Vacía, no se exportan trazas
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
 
 secretos:
   - variable: POSTGRES_USUARIO

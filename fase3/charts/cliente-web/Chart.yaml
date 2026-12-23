@@ -1,0 +1,12 @@
+# Chart del release cliente-web. Toma de ticketera-lib las etiquetas, la imagen, la cuenta y el PDB. El Deployment y el
+# Service son propios: la librería supone un puerto gRPC (h2c) y aquí se sirve HTTP/1.1
+apiVersion: v2
+name: cliente-web
+description: Cliente web móvil de la ticketera (archivos estáticos servidos por nginx sin root)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: ticketera-lib
+    version: 0.2.1
+    repository: file://../../../fase2/charts/ticketera-lib

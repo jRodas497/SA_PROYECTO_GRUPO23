@@ -77,7 +77,7 @@ static_resources:
                         # servicio, con UNAVAILABLE en una respuesta gRPC de solo cabeceras; el cliente puede reintentar
                         - match:
                             path: {{ $r.metodo | quote }}
-                            grpc: {}
+                            {{- include "fachada.soloGrpc" . | nindent 28 }}
                           direct_response:
                             status: 200
                           response_headers_to_add:
@@ -92,7 +92,7 @@ static_resources:
                         {{- else }}
                         - match:
                             path: {{ $r.metodo | quote }}
-                            grpc: {}
+                            {{- include "fachada.soloGrpc" . | nindent 28 }}
                           route:
                             cluster: {{ $r.destino }}
                             timeout: {{ $r.plazo }}
@@ -106,6 +106,11 @@ static_resources:
                         {{- end }}
                       # Un método sin ruta (por ejemplo PagosService) no llega a ningún servicio: el cliente recibe UNIMPLEMENTED
                 http_filters:
+                  # El navegador no puede leer los trailers de HTTP/2: habla gRPC-Web y este filtro lo traduce a gRPC hacia
+                  # los servicios (fase 3, ADR-021). Una llamada gRPC normal pasa sin cambios
+                  - name: envoy.filters.http.grpc_web
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
@@ -196,4 +201,14 @@ static_resources:
             service_name: {{ $d.servicioSalud | quote }}
       {{- end }}
     {{- end }}
+{{- end -}}
+
+{{/*
+Condición de ruta para llamadas gRPC (application/grpc) y gRPC-Web (application/grpc-web+proto). No se usa "grpc: {}"
+porque Envoy elige la ruta antes de que el filtro grpc_web traduzca la petición, y esa condición no acepta gRPC-Web
+*/}}
+{{- define "fachada.soloGrpc" -}}
+headers:
+  - name: content-type
+    string_match: { prefix: application/grpc }
 {{- end -}}

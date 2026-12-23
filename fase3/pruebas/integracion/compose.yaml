@@ -1,0 +1,45 @@
+# Se suma a fase2/docker-compose.yml: agrega la fachada, el cliente web y un borde que reparte las rutas como Traefik en
+# el clúster (borde_rutas, T14). Lo usa ejecutar.sh; ${TRABAJO} es su carpeta temporal.
+# Si al equipo le falta memoria, que Linux cierre la prueba y no los programas de quien la corre (oom_score_adj).
+services:
+  kafka: { oom_score_adj: 900 }
+  schema-registry: { oom_score_adj: 900 }
+  keycloak: { oom_score_adj: 900 }
+
+  monolito:
+    oom_score_adj: 900
+    networks:
+      default:
+        aliases: [monolito-pods.aplicacion.svc.cluster.local, inventario-pods.aplicacion.svc.cluster.local]
+
+  fachada:
+    image: envoyproxy/envoy:distroless-v1.40.2
+    user: 65532:65532
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 128m
+    command: [--config-path, /etc/envoy/envoy.yaml, --log-level, warn]
+    volumes:
+      - ${TRABAJO}/envoy.yaml:/etc/envoy/envoy.yaml:ro
+
+  cliente-web:
+    image: ${IMAGEN_CLIENTE:-ticketera/cliente-web:local}
+    build: ../../cliente-web
+    read_only: true
+    tmpfs: ["/tmp:uid=101", "/etc/nginx/conf.d:uid=101"]
+    mem_limit: 64m
+    environment:
+      TICKETERA_SEGURIDAD_EMISOR: http://localhost:${KEYCLOAK_PUERTO:-18180}/realms/ticketera
+
+  borde:
+    image: traefik:v3.8.2
+    mem_limit: 128m
+    command:
+      - --entrypoints.web.address=:3000
+      - --providers.file.filename=/rutas.yaml
+      - --log.level=WARN
+    ports:
+      # La dirección de regreso registrada en el realm de desarrollo es http://localhost:3000/
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ${TRABAJO}/rutas.yaml:/rutas.yaml:ro

@@ -1,0 +1,48 @@
+// Sintaxis de las definiciones
+syntax = "proto3";
+
+// Paquete compartido por todos los servicios
+package ticketera.v1;
+
+// Dependencia de fecha
+import "google/protobuf/timestamp.proto";
+
+// Se genera una clase Java por cada mensaje y servicio
+option java_multiple_files = true;
+
+// BoletosService valida en la entrada del evento los boletos que emitió la Saga; solo lo usa el personal del organizador
+service BoletosService {
+  // ValidarBoleto marca el boleto como usado una sola vez; un segundo escaneo del mismo boleto se rechaza
+  rpc ValidarBoleto(ValidarBoletoRequest) returns (ValidarBoletoResponse);
+}
+
+// ResultadoValidacion enumera las respuestas de un escaneo; solo ACEPTADO permite entrar. Los rechazos son respuestas
+// normales de negocio y no errores gRPC, para que no cuenten como fallas del servicio
+enum ResultadoValidacion {
+  RESULTADO_VALIDACION_NO_ESPECIFICADO = 0;
+  // El boleto quedó usado por este escaneo
+  RESULTADO_VALIDACION_ACEPTADO = 1;
+  // Otro escaneo ya usó el boleto; usado_en dice cuándo
+  RESULTADO_VALIDACION_YA_USADO = 2;
+  // El boleto existe pero es de otro evento; no se marca como usado
+  RESULTADO_VALIDACION_OTRO_EVENTO = 3;
+  // El código no corresponde a ningún boleto emitido, o no tiene el formato de un boleto
+  RESULTADO_VALIDACION_NO_RECONOCIDO = 4;
+}
+
+// ValidarBoletoRequest lleva el contenido del QR y el evento que se atiende en la puerta. escaneo_id es un UUID que el
+// cliente crea por cada lectura de la cámara: reintentar la misma lectura por una falla de red devuelve el mismo resultado
+message ValidarBoletoRequest {
+  string codigo_qr = 1;
+  string evento_id = 2;
+  string escaneo_id = 3;
+}
+
+// ValidarBoletoResponse dice si la persona puede entrar. boleto_id, asiento_id y usado_en solo vienen con ACEPTADO y
+// YA_USADO; la respuesta nunca repite el código QR ni identifica al comprador
+message ValidarBoletoResponse {
+  ResultadoValidacion resultado = 1;
+  string boleto_id = 2;
+  string asiento_id = 3;
+  google.protobuf.Timestamp usado_en = 4;
+}

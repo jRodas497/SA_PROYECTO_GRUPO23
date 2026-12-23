@@ -17,14 +17,15 @@ celular ──DNS──> sslip.io responde la IP del borde (ticketera.34-10-20-3
 celular ──443──> balanceador de red de GCP (t23-ip-borde, paso directo: no abre el TLS)
              ──> un worker sano, puerto 443 ──hostPort──> pod de Traefik de ese worker, puerto 8443
 Traefik: abre el TLS con el certificado ticketera-tls, elige el Ingress por host y ruta
-             ──> Service fachada (Envoy, gRPC-Web)  o  Service keycloak (/realms, /resources)
+             ──> Service fachada (Envoy, gRPC-Web: /ticketera.v1.*Service)  o  Service cliente-web (el resto)
+             ──> Service keycloak (auth.<dominio>: /realms, /resources)
 ```
 
 El balanceador pregunta cada 5 s a cada worker por `http://<worker>:8080/ping`. Un worker que falla 2 veces seguidas deja de recibir tráfico.
 
 ## Instalación
 
-Va después de `sitio.yml`, `accesos.yml` y `dependencias.yml`. Las rutas apuntan a Services del namespace `plataforma`: Keycloak ([dependencias](../dependencias/README.md), T13) y la fachada. Si falta el namespace, el rol se detiene y lo dice. Si faltan los Services, el Ingress queda creado y Traefik responde 404 hasta que lleguen.
+Va después de `sitio.yml`, `accesos.yml` y `dependencias.yml`. Las rutas apuntan a Services de `plataforma` (Keycloak, de [dependencias](../dependencias/README.md), T13, y la fachada) y de `aplicacion` (cliente web). Si falta el namespace, el rol se detiene y lo dice. Si faltan los Services, el Ingress queda creado y Traefik responde 404 hasta que lleguen.
 
 ```bash
 cd infra/ansible
@@ -125,8 +126,6 @@ Si el error dice `accountDoesNotExist`, la cuenta ACME del emisor ya no existe: 
 
 ## Lo que falta y de quién depende
 
-- **Rutas del cliente web y la decisión gRPC-Web o JSON (Aplicación, E7).** Se agregan en `borde_rutas`, junto con las redirecciones exactas de `borde_keycloak`.
-- **Envoy.** Para el navegador, la fachada necesita el filtro `envoy.filters.http.grpc_web`. Su listener ya acepta HTTP/1.1 (`codec_type: AUTO`), que es como le habla Traefik.
 - **Métricas (Operación).** `borde_monitoreo=true` cuando exista kube-prometheus-stack.
 - **Ensayo en GCP (T15).** Falta probar en GCP la emisión real, el borrado del Secret y el apagado de un worker.
 

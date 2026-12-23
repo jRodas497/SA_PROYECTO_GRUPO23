@@ -1,0 +1,47 @@
+# Cliente web de la ticketera. nginx reemplaza TICKETERA_SEGURIDAD_EMISOR al arrancar (NGINX_ENVSUBST_FILTER deja
+# intactas las variables propias de nginx). La fachada gRPC-Web no pasa por aquí: Traefik la enruta por su cuenta.
+map $uri $guardar {
+    ~^/assets/  "public, max-age=31536000, immutable";
+    default     "no-cache";
+}
+
+log_format sin_parametros escape=json
+    '{"tiempo":"$time_iso8601","metodo":"$request_method","ruta":"$uri","estado":$status,"bytes":$body_bytes_sent}';
+
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    # Solo se ejecuta código de este sitio y solo se llama a este origen y al realm de Keycloak. Es la defensa de los
+    # tokens que guarda la pestaña: un script inyectado no se ejecuta ni tiene a dónde enviarlos
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; media-src 'self' blob:; connect-src 'self' ${TICKETERA_SEGURIDAD_EMISOR}/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    # Una versión nueva se ve al recargar. Los archivos con hash en el nombre sí se guardan (expires, abajo)
+    add_header Cache-Control $guardar always;
+
+    gzip on;
+    gzip_types text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml;
+
+    location = /config.json {
+        default_type application/json;
+        return 200 '{"emisor":"${TICKETERA_SEGURIDAD_EMISOR}","cliente":"ticketera-web"}';
+    }
+
+    location = /salud {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Las rutas de la aplicación van en el fragmento (#/evento/...), así que aquí solo existen archivos
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # La dirección de regreso de Keycloak trae el código de autorización: no se escribe en el registro
+    access_log /dev/stdout sin_parametros;
+}

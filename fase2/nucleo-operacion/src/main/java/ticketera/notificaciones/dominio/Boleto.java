@@ -31,7 +31,7 @@ public record Boleto(
         ErrorNotificaciones.requerido(compradorId, "compradorId");
         ErrorNotificaciones.requerido(codigoQr, "codigoQr");
         ErrorNotificaciones.requerido(emitidoEn, "emitidoEn");
-        if (!FORMATO_QR.matcher(codigoQr).matches()) {
+        if (!tieneFormatoDeCodigo(codigoQr)) {
             throw new ErrorNotificaciones(ErrorNotificaciones.Motivo.ARGUMENTO_INVALIDO, "codigoQr con formato inválido");
         }
     }
@@ -39,6 +39,11 @@ public record Boleto(
     /** codigoPara arma el contenido del QR de un boleto con su secreto aleatorio */
     public static String codigoPara(UUID boletoId, String secreto) {
         return "TKT1." + boletoId + "." + secreto;
+    }
+
+    /** tieneFormatoDeCodigo indica si un texto leído de un QR podría ser un boleto; no dice si existe */
+    public static boolean tieneFormatoDeCodigo(String texto) {
+        return FORMATO_QR.matcher(texto).matches();
     }
 
     /** esDeLaMismaCompra indica si otro pedido de emisión describe exactamente la compra de este boleto */

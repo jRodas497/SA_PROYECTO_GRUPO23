@@ -13,10 +13,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/propagation"
 
 	"ticketera/pagos/internal/aplicacion"
 	"ticketera/pagos/internal/correlacion"
 	"ticketera/pagos/internal/dominio"
+	"ticketera/pagos/internal/relay"
 )
 
 // Pruebas de equivalencia con PagosJdbcTest de la Fase 1, más la lectura en UTC y el rollback de la Outbox.
@@ -227,6 +229,29 @@ func TestSinCorrelacionLaOutboxGeneraUna(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT correlation_id FROM pagos.outbox").Scan(&generada); err != nil ||
 		!correlacion.Valido(generada) {
 		t.Fatalf("correlation_id %q (%v)", generada, err)
+	}
+}
+
+func TestLaTrazaDelCobroViajaConElEventoYSeBorraAlPublicarlo(t *testing.T) {
+	almacen, pool := almacenNuevo(t)
+	const origen = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+	ctx := propagation.TraceContext{}.Extract(t.Context(), propagation.MapCarrier{"traceparent": origen})
+	pago := pagoNuevo(t, dominio.Aprobar)
+	if err := almacen.Transaccion(ctx, func(u aplicacion.Unidad) error {
+		return u.Registrar(ctx, dominio.AprobadoDe(pago, ahora))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	enLote(t, NuevaOutbox(pool), func(l relay.Lote) error {
+		eventos, err := l.Bloquear(t.Context(), 1, maximoIntentos)
+		if err != nil || len(eventos) != 1 || eventos[0].Traza != origen {
+			t.Fatalf("eventos %+v, %v", eventos, err)
+		}
+		return l.Publicado(t.Context(), eventos[0].ID)
+	})
+	var quedan int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM pagos.outbox_trazas").Scan(&quedan); err != nil || quedan != 0 {
+		t.Fatalf("quedan %d trazas (%v)", quedan, err)
 	}
 }
 

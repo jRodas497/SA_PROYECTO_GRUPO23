@@ -1,0 +1,97 @@
+{{ include "ticketera-lib.serviceaccount" . }}
+{{ include "ticketera-lib.configmap" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ticketera-lib.nombre" . }}
+  labels:
+    {{- include "ticketera-lib.etiquetas" . | nindent 4 }}
+spec:
+  # Una sola réplica: dos bosques aprenderían historias distintas y publicarían dos puntajes para el mismo servicio.
+  # Recreate por lo mismo. Si su nodo se apaga, Kubernetes lo mueve; no está en la ruta de compra
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "ticketera-lib.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ticketera-lib.etiquetas" . | nindent 8 }}
+      annotations:
+        ticketera.io/configuracion: {{ toJson .Values | sha256sum | trunc 16 }}
+    spec:
+      serviceAccountName: {{ include "ticketera-lib.nombre" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagen.secretosDescarga }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: detector
+          image: {{ include "ticketera-lib.imagen" . }}
+          imagePullPolicy: {{ .Values.imagen.politica }}
+          ports:
+            - name: metricas
+              containerPort: {{ .Values.puertos.metricas }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "ticketera-lib.nombre" . }}-entorno
+          env:
+            - name: MLFLOW_TRACKING_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Values.direcciones }}
+                  key: MLFLOW_TRACKING_URI
+                  optional: true
+          startupProbe:
+            httpGet: { path: /health/liveness, port: metricas }
+            periodSeconds: 5
+            failureThreshold: 24
+          # Ninguna sonda depende de Prometheus ni de MLflow: reiniciar el detector no los arregla
+          livenessProbe:
+            httpGet: { path: /health/liveness, port: metricas }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health/readiness, port: metricas }
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.recursos | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ticketera-lib.nombre" . }}
+  labels:
+    {{- include "ticketera-lib.etiquetas" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "ticketera-lib.selector" . | nindent 4 }}
+  ports:
+    - name: metricas
+      port: {{ .Values.puertos.metricas }}
+      targetPort: metricas
+---
+{{ include "ticketera-lib.servicemonitor" . }}
