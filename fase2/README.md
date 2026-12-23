@@ -307,10 +307,11 @@ Cada rechazo queda en los registros, sin el token:
 | `ticketera.v1.InventarioService/ReservarAsiento` | Sí | No | No |
 | `ticketera.v1.OrdenesService/CrearOrden` | Sí | No | No |
 | `ticketera.v1.OrdenesService/ConsultarOrden` | Sí | Sí | Sí |
+| `ticketera.v1.BoletosService/ValidarBoleto` | No | Sí | No |
 
 Un método que no está en la matriz se rechaza aunque el token sea válido; eso incluye la reflexión de gRPC. En `ConsultarOrden`, que cada persona vea solo sus órdenes lo tiene que aplicar el servicio.
 
-La matriz está en un solo lugar, la clase `MatrizDePermisos`. Al agregar un `rpc` hay que darle una entrada; una prueba falla si a alguno de los métodos de Catálogo, Inventario u Órdenes le falta.
+La matriz está en un solo lugar, la clase `MatrizDePermisos`. Al agregar un `rpc` hay que darle una entrada; una prueba falla si a alguno de los métodos de Catálogo, Inventario, Órdenes o Boletos le falta.
 
 ### Cómo ve un servicio al usuario
 

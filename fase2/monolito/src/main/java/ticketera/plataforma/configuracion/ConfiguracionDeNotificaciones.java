@@ -1,16 +1,19 @@
 package ticketera.plataforma.configuracion;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import ticketera.notificaciones.adaptador.grpc.ServicioDeBoletos;
 import ticketera.notificaciones.adaptador.persistencia.BoletosJdbc;
 import ticketera.notificaciones.adaptador.persistencia.OutboxJdbc;
 import ticketera.notificaciones.adaptador.persistencia.TransaccionesJdbc;
 import ticketera.notificaciones.adaptador.qr.GeneradorQrZxing;
 import ticketera.notificaciones.aplicacion.ConsultarBoleto;
 import ticketera.notificaciones.aplicacion.EmitirBoleto;
+import ticketera.notificaciones.aplicacion.ValidarBoleto;
 import ticketera.notificaciones.aplicacion.puertos.RepositorioBoletos;
 import ticketera.plataforma.observabilidad.Correlacion;
 
@@ -33,5 +36,17 @@ public class ConfiguracionDeNotificaciones {
     @Bean
     ConsultarBoleto consultarBoleto(RepositorioBoletos boletos) {
         return new ConsultarBoleto(boletos);
+    }
+
+    /** validarBoleto es el caso de uso de la entrada del evento */
+    @Bean
+    ValidarBoleto validarBoleto(JdbcClient jdbc) {
+        return new ValidarBoleto(new BoletosJdbc(jdbc), Clock.systemUTC());
+    }
+
+    /** servicioDeBoletos crea el servicio gRPC de la entrada, que el servidor publica por ser un bean */
+    @Bean
+    ServicioDeBoletos servicioDeBoletos(ValidarBoleto validarBoleto, MeterRegistry registro) {
+        return new ServicioDeBoletos(validarBoleto, registro);
     }
 }
