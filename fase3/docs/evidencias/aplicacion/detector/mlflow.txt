@@ -1,0 +1,23 @@
+Registro y carga del modelo con MLflow 3.18.2 real, en un contenedor local. No es el MLflow del clúster.
+
+$ calibrar --datos=datos/local.json --mlflow=... --alias=produccion
+MLflow: experimento 1, ejecución 0bbe9f8fae52482d8945fa11059dc456, ticketera-detector-rcf versión 1 con alias produccion
+
+== Versión y alias en el registro
+{'name': 'ticketera-detector-rcf', 'version': '1', 'aliases': ['produccion'], 'description': 'Calibrado con datos de origen local', 'status': 'READY'}
+
+== Ejecuciones guardadas
+61 ejecuciones
+elegido-a100-m128-v8-x1.5
+{'arboles': '100', 'margen': '1.5', 'muestra': '128', 'semilla': '23', 'ventana': '8', 'umbral.pagos': '2.99'}
+{'falsas_alarmas': 0.0, 'prueba.falsas_alarmas': 0.0, 'normal_sobre_umbral': 0.0, 'horas_normales': 0.2736, 'calibracion.fallas': 3.0, 'calibracion.omitidas': 0.0, 'calibracion.demora_media_s': 67.6667, 'prueba.fallas': 3.0, 'prueba.omitidas': 0.0, 'prueba.demora_media_s': 61.0}
+
+== El detector arranca con la versión del alias
+INFO Modelo ticketera-detector-rcf versión 1 cargado de MLflow
+ticketera_anomalia_modelo{arboles="100",muestra="128",origen="local",ventana="8",version="1"} 1.0
+readiness: 200
+
+== MLflow caído: arranca con el modelo empaquetado
+WARN Se usa el modelo empaquetado: no se pudo cargar ticketera-detector-rcf@produccion de MLflow. No se pudo hablar con MLflow (GET /api/2.0/mlflow/registered-models/alias): java.net.ConnectException
+ticketera_anomalia_modelo{arboles="100",muestra="128",origen="local",ventana="8",version="empaquetado"} 1.0
+readiness: 200
