@@ -1,0 +1,17 @@
+# Genera los tipos y descriptores de TypeScript de los contratos que usa el navegador: npm run generar
+# Los .proto se leen de fase2/proto, sin copiarlos. inventario_interno y pagos quedan fuera a propósito: no se publican.
+version: v2
+inputs:
+  - directory: ../../fase2/proto
+    paths:
+      - ../../fase2/proto/catalogo.proto
+      - ../../fase2/proto/comun.proto
+      - ../../fase2/proto/inventario.proto
+      - ../../fase2/proto/ordenes.proto
+      - ../../fase2/proto/boletos.proto
+  - directory: proto
+plugins:
+  - local: protoc-gen-es
+    out: src/gen
+    opt: target=ts
+clean: true

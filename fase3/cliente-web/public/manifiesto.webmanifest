@@ -1,0 +1,10 @@
+{
+  "name": "Ticketera",
+  "short_name": "Ticketera",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f5f5",
+  "theme_color": "#0d4f4c",
+  "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
