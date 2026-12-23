@@ -40,6 +40,13 @@ El script [`infra/ensayo/evidencia.sh`](../infra/ensayo/evidencia.sh) guarda tod
   - **con la página** (`https://ticketera.<dominio>/`) mide Traefik y el cliente web;
   - **con un método** (`/ticketera.v1.CatalogoService/ListarEventos`) hace la misma llamada gRPC-Web que el navegador, sin token, y mide Traefik, Envoy y el servicio. Cuenta como respuesta que el servicio conteste, aunque sea `UNAUTHENTICATED` (16). `UNAVAILABLE` (14) significa que Envoy no tiene a quién mandar la llamada;
   - **no toca la base:** que la venta escribe se comprueba con compras desde el navegador durante la falla, anotando la hora y el resultado de cada una.
+- **Los datos** se guardan con `datos` antes y después de cada falla que podría perderlos. Todo se lee dentro de los pods y sin escribir (PostgreSQL en una transacción de solo lectura):
+  - reservas y órdenes por estado, y la auditoría de sobreventa de la Fase 2, que debe salir sin filas;
+  - la replicación de PostgreSQL, las claves de Redis y el estado de su archivo de persistencia;
+  - en Kafka, las particiones que no tienen todas sus réplicas en sincronía y el lag de cada grupo de consumidores;
+  - en MLflow, los experimentos, los modelos registrados con sus alias y los archivos de artefactos.
+
+  Si después hay menos reservas confirmadas que antes, o la auditoría devuelve filas, se perdieron datos. Los pods de un nodo que no está `Ready` se saltan y se anotan: un `kubectl exec` a ellos espera hasta vencerse.
 
 ## 2. Antes de empezar
 
@@ -59,6 +66,7 @@ infra/borde/respaldo-tls.sh guardar  # antes de tocar el certificado
 $E abrir base                        # punto de partida
 $E plan base plan                    # debe decir "sin cambios"
 $E foto base estado                  # 4 nodos Ready, PostgreSQL con primario y réplica en workers distintos
+$E datos base datos                  # auditoría sin filas, Kafka sin particiones atrasadas
 $E gcp base gcp
 $E certificado base certificado "$SITIO"
 ```
@@ -74,7 +82,7 @@ $E sonda <escenario> "$API"
 
 ## 3. Escenarios
 
-Distinguen los tres niveles que pide el enunciado: **pod** (3.1 y 3.2), **almacenamiento** (3.3) y **nodo** (3.4 y 3.7). Después vienen el certificado (3.5) y el drift (3.6). Lo que se espera de cada falla está en [ADR-017](adr/ADR-017-topologia-y-alta-disponibilidad.md) y en la [tabla de dependencias](../infra/dependencias/README.md#qué-pasa-si-se-apaga-una-vm).
+Distinguen los tres niveles que pide el enunciado: **pod** (3.1, 3.2 y 3.7), **almacenamiento** (3.3) y **nodo** (3.4 y 3.8). Después vienen el certificado (3.5) y el drift (3.6). Entre la 3.2, la 3.3, la 3.4 y la 3.7 se cubren las [pruebas de recuperación de T13](../infra/dependencias/README.md#pruebas-de-recuperación). Lo que se espera de cada falla está en [ADR-017](adr/ADR-017-topologia-y-alta-disponibilidad.md) y en la [tabla de dependencias](../infra/dependencias/README.md#qué-pasa-si-se-apaga-una-vm).
 
 ### 3.1 Pod: se borra un pod de la fachada
 
@@ -96,11 +104,13 @@ Se espera: el operador promueve la réplica. Mientras tanto, las escrituras fall
 
 ```bash
 $E abrir pod-postgres
+$E datos pod-postgres antes
 P=$(kubectl -n datos get cluster postgres -o jsonpath='{.status.currentPrimary}')
 $E marcar pod-postgres falla "primario $P borrado"; kubectl -n datos delete pod "$P"
 kubectl -n datos get cluster postgres -w     # currentPrimary cambia
 $E marcar pod-postgres recuperacion "primario nuevo; una compra desde el navegador escribe"
 $E foto pod-postgres despues                 # el pod viejo, como réplica
+$E datos pod-postgres despues                # ninguna reserva confirmada menos; auditoría sin filas
 $E resumen pod-postgres
 ```
 
@@ -117,6 +127,7 @@ kubectl -n datos delete pvc/"$R" pod/"$R"
 kubectl -n datos get pods -L cnpg.io/instanceRole -w    # aparece otra instancia, con otro número
 $E marcar disco-postgres recuperacion "instancia nueva lista como réplica"
 $E foto disco-postgres despues
+$E datos disco-postgres despues              # la instancia nueva aparece en pg_stat_replication
 $E resumen disco-postgres
 ```
 
@@ -132,6 +143,7 @@ Este escenario es la "máquina caída" del enunciado y prueba también la restau
 ```bash
 $E abrir vm-caida                    # y las dos sondas en la otra terminal
 $E foto vm-caida antes
+$E datos vm-caida antes
 P=$(kubectl -n datos get cluster postgres -o jsonpath='{.status.currentPrimary}')
 W=$(kubectl -n datos get pod "$P" -o jsonpath='{.spec.nodeName}')
 $E marcar vm-caida falla "stop de $W, worker del primario $P"
@@ -141,7 +153,7 @@ $E gcp vm-caida durante-gcp          # Google la muestra TERMINATED
 kubectl get nodes -w                 # NotReady
 $E marcar vm-caida deteccion "<primera señal: sonda, NotReady o alerta>"
 $E foto vm-caida durante
-kubectl -n plataforma get kafkatopic # siguen con 2 réplicas en sincronía
+$E datos vm-caida durante            # Kafka: particiones con 2 de 3 réplicas en sincronía, y el lag
 $E marcar vm-caida diagnostico "<qué se vio: primario nuevo, brokers, pods pendientes>"
 # Compras desde el celular mientras tanto: $E marcar vm-caida compra "<hora y resultado>"
 $E marcar vm-caida recuperacion "<la venta escribe otra vez>"
@@ -152,6 +164,7 @@ terraform -chdir=infra/terraform/produccion apply   # una persona revisa el plan
 kubectl get nodes -w                 # Ready
 $E marcar vm-caida restauracion "VM encendida por terraform apply, nodo Ready"
 $E foto vm-caida despues             # la instancia vieja vuelve como réplica
+$E datos vm-caida despues            # reservas y auditoría como antes; Kafka sin particiones atrasadas
 $E plan vm-caida plan-despues        # sin cambios
 $E resumen vm-caida
 ```
@@ -202,7 +215,29 @@ $E gcp firewall reglas-despues
 $E resumen firewall
 ```
 
-### 3.7 Opcional: se apaga el control
+### 3.7 Pod: se borran Redis, MLflow y una réplica de PostgreSQL
+
+Prueba la persistencia que pide T13: los tres guardan en un volumen y al volver deben tener lo mismo que antes. Se espera:
+
+- **Redis** vuelve con las claves de su archivo de persistencia (AOF), menos las que vencieron mientras tanto. Guarda las marcas de idempotencia de los consumidores, que también se cuidan en PostgreSQL: un Redis vacío no duplica efectos, pero sería una pérdida de datos.
+- **MLflow** vuelve con los mismos experimentos, modelos, alias y artefactos. Arrancar le toma hasta unos minutos. Mientras tanto, el detector no lo necesita, porque consulta MLflow solo al arrancar.
+- **La réplica de PostgreSQL** vuelve con su volumen y se pone al día con el primario. El primario sigue escribiendo.
+
+```bash
+$E abrir persistencia
+$E datos persistencia antes
+R=$(kubectl -n datos get pods -l cnpg.io/cluster=postgres,cnpg.io/instanceRole=replica -o jsonpath='{.items[0].metadata.name}')
+$E marcar persistencia falla "pods redis-0, mlflow y la réplica $R borrados"
+kubectl -n datos delete pod redis-0 "$R"
+kubectl -n plataforma delete pod -l app.kubernetes.io/name=mlflow
+kubectl -n datos get pods -w                                        # redis-0 y la réplica, listos otra vez
+kubectl -n plataforma get pods -l app.kubernetes.io/name=mlflow -w  # 1/1
+$E marcar persistencia recuperacion "Redis, MLflow y la réplica listos"
+$E datos persistencia despues        # mismos experimentos, modelos y artefactos; réplica en streaming
+$E resumen persistencia
+```
+
+### 3.8 Opcional: se apaga el control
 
 Solo si sobra tiempo y el equipo está de acuerdo. Se espera:
 
@@ -224,7 +259,7 @@ $E resumen control-apagado
 
 ## 4. Resultados
 
-Cada fila sale de `resumen.md` en la carpeta del escenario. Los segundos se cuentan desde la falla.
+Cada fila sale de `resumen.md` en la carpeta del escenario. Los segundos se cuentan desde la falla. Donde hay `datos`, la columna de evidencia también dice si se perdió algo comparando el archivo de antes con el de después.
 
 | Escenario | Detección | Recuperación | Restauración | Fallas de la sonda (página / API) | Compras durante la falla | Evidencia |
 |---|---|---|---|---|---|---|
@@ -234,7 +269,8 @@ Cada fila sale de `resumen.md` en la carpeta del escenario. Los segundos se cuen
 | 3.4 VM del primario | | | | | | |
 | 3.5 Secret del certificado | | | — | | — | |
 | 3.6 Firewall | — | — | | — | — | |
-| 3.7 Control apagado | | — | | | | |
+| 3.7 Redis, MLflow y réplica | | | — | | — | |
+| 3.8 Control apagado | | — | | | | |
 
 ## 5. Después del ensayo
 

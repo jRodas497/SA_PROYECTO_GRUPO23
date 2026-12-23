@@ -110,6 +110,7 @@ El detalle, componente por componente, está en [dependencias](../infra/dependen
 | Falla | Qué se espera | Probado |
 |---|---|---|
 | Se apaga un worker | La venta sigue. El balanceador deja de mandarle tráfico en unos 10 s. Si ahí estaba el primario de PostgreSQL, alrededor de un minuto sin escrituras (estimado) | *Pendiente (T15)* |
+| Se borra un pod con volumen (PostgreSQL, Redis, MLflow) | Vuelve en el mismo nodo con sus datos. Si era el primario de PostgreSQL, el operador promueve la réplica | *Pendiente (T15)* |
 | Se apaga el control | Lo que corre sigue atendiendo. Sin `kubectl`, sin reprogramar pods y sin failover de PostgreSQL hasta que vuelve | *Pendiente (T15)* |
 | Se borra el Secret del certificado | Traefik sirve su certificado por defecto unos segundos y cert-manager pide otro. Plan B: el respaldo | En el ensayo local; GCP *pendiente (T15)* |
 | Se cambia el firewall en la consola | Si cambió una regla `t23-*`, `terraform plan` muestra la diferencia y `terraform apply` la revierte. Una regla nueva creada a mano no aparece en el plan: se busca con `gcloud compute firewall-rules list` y se borra | *Pendiente (T15)* |
