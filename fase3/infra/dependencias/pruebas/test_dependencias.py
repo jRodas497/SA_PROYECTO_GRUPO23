@@ -47,6 +47,12 @@ def entorno(contenedor):
     return {e["name"]: e for e in contenedor.get("env", [])}
 
 
+def mib(cantidad):
+    """Memoria de Kubernetes (Mi o Gi) en MiB."""
+    numero, unidad = re.fullmatch(r"(\d+)(Mi|Gi)", cantidad).groups()
+    return int(numero) * (1024 if unidad == "Gi" else 1)
+
+
 class Namespaces(unittest.TestCase):
 
     def test_niveles_de_pod_security(self):
@@ -260,6 +266,21 @@ class Mlflow(unittest.TestCase):
         c = self.pod["containers"][0]["securityContext"]
         self.assertTrue(c["readOnlyRootFilesystem"])
         self.assertEqual(c["capabilities"]["drop"], ["ALL"])
+
+    def test_sin_ejecutor_de_trabajos(self):
+        # Activo por defecto: levanta un proceso por tipo de trabajo de GenAI y pasa de 1 GiB
+        self.assertEqual(self.env["MLFLOW_SERVER_ENABLE_JOB_EXECUTION"]["value"], "false")
+
+    def test_un_solo_proceso_de_uvicorn(self):
+        args = self.pod["containers"][0]["args"]
+        self.assertEqual(args[args.index("--workers") + 1], "1")
+
+    def test_memoria_reservada_cubre_el_consumo(self):
+        recursos = self.pod["containers"][0]["resources"]
+        reservada, limite = mib(recursos["requests"]["memory"]), mib(recursos["limits"]["memory"])
+        # Consumo medido por Aplicación con un proceso y sin ejecutor: unos 410 MiB
+        self.assertGreaterEqual(reservada, 410)
+        self.assertGreaterEqual(limite, 2 * reservada)
 
 
 class Monitoreo(unittest.TestCase):
