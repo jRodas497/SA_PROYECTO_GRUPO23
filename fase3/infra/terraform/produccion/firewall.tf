@@ -1,5 +1,6 @@
 # Todo lo que entra a la VPC. La red es de modo personalizado: lo que no está aquí se niega.
-# Un cambio hecho a mano en la consola aparece en terraform plan y terraform apply lo revierte.
+# Un cambio hecho a mano a una de estas reglas aparece en terraform plan y terraform apply lo revierte. Una regla
+# nueva creada a mano no está en el estado y no aparece en el plan: se busca con gcloud compute firewall-rules list.
 
 locals {
   # Rangos de los health checks de Google para balanceadores con target pool

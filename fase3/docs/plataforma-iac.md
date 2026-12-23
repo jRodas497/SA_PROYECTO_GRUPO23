@@ -105,7 +105,7 @@ Grafana, Prometheus, Jaeger, MLflow, Jenkins y la consola de Keycloak se usan co
 
 ## 4. Límites de la alta disponibilidad
 
-El detalle, componente por componente, está en [dependencias](../infra/dependencias/README.md#qué-pasa-si-se-apaga-una-vm) y en [ADR-017](adr/ADR-017-topologia-y-alta-disponibilidad.md). Ninguna fila está probada en GCP todavía.
+El detalle, componente por componente, está en [dependencias](../infra/dependencias/README.md#qué-pasa-si-se-apaga-una-vm) y en [ADR-017](adr/ADR-017-topologia-y-alta-disponibilidad.md). Ninguna fila está probada en GCP todavía. El guion del ensayo que las prueba (T15) está en [plataforma-ensayo.md](plataforma-ensayo.md).
 
 | Falla | Qué se espera | Probado |
 |---|---|---|
@@ -266,6 +266,6 @@ El enunciado pide una captura del consumo al momento de la entrega, sin datos se
 
 - **H0:** proyecto y créditos (E1, E10), VMs de la Fase 2 (E2), IP del equipo (E3), costo (E4), topología (E5), numeración de los ADR (E9) y alcance de los accesos (E12).
 - **Tutor (E6):** qué alta disponibilidad espera.
-- **GCP:** los valores reales de la sección 2, los tiempos de las secciones 5 y 8, y las pruebas de la sección 4 (T15).
+- **GCP:** los valores reales de la sección 2, los tiempos de las secciones 5 y 8, y las pruebas de la sección 4 (T15, con el guion de [plataforma-ensayo.md](plataforma-ensayo.md)).
 - **Captura de créditos** (sección 10).
 - **Revisión del equipo** de ADR-015, ADR-016 y ADR-017.

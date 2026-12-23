@@ -114,7 +114,7 @@ kubectl -n datos exec "$P" -c postgres -- psql -Atc "select application_name, sy
 
 ## Pruebas de recuperación
 
-Se hacen en GCP (T15) y se registran con hora y resultado.
+Se hacen en GCP (T15) y se registran con hora y resultado, con el guion de [`plataforma-ensayo.md`](../../docs/plataforma-ensayo.md) y su script de evidencia.
 
 1. **Failover de PostgreSQL.** Con la venta en uso, se apaga la VM del primario. Se mide el tiempo hasta que `currentPrimary` cambia y la venta vuelve a escribir, y se cuenta que no falte ninguna reserva confirmada.
    ```bash
