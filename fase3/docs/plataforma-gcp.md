@@ -2,6 +2,19 @@
 
 **T09, propuesta de Plataforma para H0.** Lo marcado *por confirmar* se decide en H0 o con el tutor. El recorrido completo, de un proyecto vacío a la URL pública, está en [plataforma-iac.md](plataforma-iac.md) (T16). Terraform (T10) y Ansible (T11) leen estos valores como variables: cambiar una decisión no obliga a reescribir el código.
 
+## Índice
+
+1. [Punto de partida: Fase 2](#1-punto-de-partida-fase-2)
+2. [Restricciones](#2-restricciones)
+3. [Topología propuesta](#3-topología-propuesta)
+4. [Red](#4-red)
+5. [IP públicas, dominio y TLS](#5-ip-públicas-dominio-y-tls)
+6. [Firewall](#6-firewall)
+7. [Acceso e identidades](#7-acceso-e-identidades)
+8. [Contrato de Terraform](#8-contrato-de-terraform)
+9. [Costo aproximado](#9-costo-aproximado)
+10. [Lo que Plataforma necesita en H0](#10-lo-que-plataforma-necesita-en-h0)
+
 ## 1. Punto de partida: Fase 2
 
 - Tres VMs **creadas a mano** en `us-central1-a`: control `e2-standard-4` y dos workers `e2-standard-2`, Ubuntu 24.04, red `default` y la regla `t23-k8s-externo` (22, 6443, 30090 y 30180 abiertos a las IP del equipo). Kubernetes v1.36.8 con kubeadm, Calico v3.33.1 en VXLAN, `local-path` y metrics-server ([`fase2/infra/kubeadm/README.md`](../../fase2/infra/kubeadm/README.md)).
