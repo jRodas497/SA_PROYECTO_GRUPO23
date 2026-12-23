@@ -21,6 +21,7 @@ import (
 	"ticketera/pagos/internal/postgres"
 	"ticketera/pagos/internal/relay"
 	"ticketera/pagos/internal/servidor"
+	"ticketera/pagos/internal/trazas"
 )
 
 const (
@@ -34,6 +35,8 @@ const (
 	// plazoDeLlamadas es lo que tienen las llamadas en curso al apagar. El chart da 30 s en total: 5 de preStop, estos
 	// 10 y lo que tarde el relay en terminar su evento (TICKETERA_EVENTOS_TIEMPO_ENVIO, 5 s).
 	plazoDeLlamadas = 10 * time.Second
+	// plazoDeTrazas es lo que se espera al Collector para entregar los últimos spans antes de salir.
+	plazoDeTrazas = 3 * time.Second
 )
 
 // Escuchas son los puertos ya abiertos. Los abre quien llama, para que un puerto ocupado falle antes que nada.
@@ -47,6 +50,15 @@ type Escuchas struct {
 // Los puertos atienden desde el principio, pero la readiness espera a la base y a sus migraciones. Kafka no cuenta
 // para la readiness: si se cae, Pagos sigue cobrando y los eventos esperan en la Outbox.
 func Ejecutar(ctx context.Context, c configuracion.Configuracion, escuchas Escuchas, registro *slog.Logger) error {
+	cerrarTrazas, err := trazas.Iniciar(ctx, registro)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		limite, cancelar := context.WithTimeout(context.WithoutCancel(ctx), plazoDeTrazas)
+		defer cancelar()
+		_ = cerrarTrazas(limite)
+	}()
 	pool, err := pgxpool.New(ctx, c.Base.URL())
 	if err != nil {
 		// El error de pgx puede citar la URL, que lleva la contraseña

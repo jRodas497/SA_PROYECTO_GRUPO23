@@ -15,6 +15,7 @@ import (
 	"ticketera/pagos/internal/aplicacion"
 	"ticketera/pagos/internal/correlacion"
 	"ticketera/pagos/internal/dominio"
+	"ticketera/pagos/internal/trazas"
 )
 
 // Tópicos de la Fase 1 (fase1/infra/kafka/topicos.txt).
@@ -129,6 +130,12 @@ func (u unidad) Registrar(ctx context.Context, evento dominio.Evento) error {
 	_, err = u.db.Exec(ctx, `INSERT INTO pagos.outbox (id, tipo_evento, topico, clave, payload, correlation_id)
 		VALUES ($1, $2, $3, $4, $5, $6)`,
 		eventID, tipo, topico, evento.Clave().String(), json, correlacion.AceptarONuevo(correlacion.De(ctx)))
+	if err != nil {
+		return err
+	}
+	if traceparent := trazas.De(ctx); traceparent != "" {
+		_, err = u.db.Exec(ctx, "INSERT INTO pagos.outbox_trazas (evento_id, traceparent) VALUES ($1, $2)", eventID, traceparent)
+	}
 	return err
 }
 

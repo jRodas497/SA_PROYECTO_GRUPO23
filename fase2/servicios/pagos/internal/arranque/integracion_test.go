@@ -64,6 +64,13 @@ func TestElServicioCompleto(t *testing.T) {
 		if id := cabecera(mensaje, "x-correlation-id"); id != "compra-"+orden {
 			t.Errorf("correlación %q", id)
 		}
+		// El relay publica después y en otro contexto: la traza sobrevive porque se guardó con el evento
+		if tp := cabecera(mensaje, "traceparent"); !strings.HasPrefix(tp, "00-"+trazaDe(orden)+"-") || strings.Contains(tp, "00f067aa0ba902b7") {
+			t.Errorf("traceparent %q; debía seguir la traza %s con el span del envío", tp, trazaDe(orden))
+		}
+		if !strings.Contains(r.registro.String(), `"trace_id":"`+trazaDe(orden)+`"`) {
+			t.Error("ninguna línea del registro lleva el trace_id de la compra")
+		}
 		eventID := cabecera(mensaje, "eventId")
 		if _, err := uuid.Parse(eventID); err != nil {
 			t.Errorf("eventId %q", eventID)
@@ -197,7 +204,8 @@ func (r *replica) cobrar(t *testing.T, orden, reserva string) *pb.CobrarOrdenRes
 	t.Helper()
 	ctx, cancelar := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancelar()
-	ctx = metadata.AppendToOutgoingContext(ctx, "x-correlation-id", "compra-"+orden)
+	ctx = metadata.AppendToOutgoingContext(ctx, "x-correlation-id", "compra-"+orden,
+		"traceparent", "00-"+trazaDe(orden)+"-00f067aa0ba902b7-01")
 	respuesta, err := pb.NewPagosServiceClient(r.conexion).CobrarOrden(ctx, solicitud(orden, reserva))
 	if err != nil {
 		t.Errorf("CobrarOrden: %v", err)
@@ -371,6 +379,9 @@ func (p *plataforma) leerConJava(t *testing.T, topico string) string {
 		--topic `+topico+` --from-beginning --timeout-ms 8000 --property schema.registry.url=http://localhost:8081 \
 		--property print.headers=true 2>&1`)
 }
+
+// trazaDe da a cada orden su propio trace id: un UUID sin guiones tiene los 32 dígitos que pide W3C.
+func trazaDe(orden string) string { return strings.ReplaceAll(orden, "-", "") }
 
 func cabecera(m *kgo.Record, nombre string) string {
 	for _, c := range m.Headers {

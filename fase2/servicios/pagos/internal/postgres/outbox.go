@@ -48,22 +48,28 @@ func (o *Outbox) EnLote(ctx context.Context, trabajo func(relay.Lote) error) err
 
 type lote struct{ tx pgx.Tx }
 
-// Bloquear usa FOR UPDATE SKIP LOCKED: cada réplica toma filas distintas sin esperar a la otra.
+// Bloquear usa FOR UPDATE SKIP LOCKED: cada réplica toma filas distintas sin esperar a la otra. Un evento puede no tener
+// traza: los de antes de la migración 0002 y los que copia el corte.
 func (l lote) Bloquear(ctx context.Context, limite, maximoIntentos int) ([]relay.Evento, error) {
-	filas, err := l.tx.Query(ctx, `SELECT id, tipo_evento, topico, clave, payload::text, COALESCE(correlation_id, '')
+	filas, err := l.tx.Query(ctx, `SELECT id, tipo_evento, topico, clave, payload::text, COALESCE(correlation_id, ''),
+			COALESCE((SELECT traceparent FROM pagos.outbox_trazas WHERE evento_id = id), '')
 		FROM pagos.outbox`+pendiente+` ORDER BY creado_en, id LIMIT $2 FOR UPDATE SKIP LOCKED`, maximoIntentos, limite)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(filas, func(f pgx.CollectableRow) (relay.Evento, error) {
 		var e relay.Evento
-		err := f.Scan(&e.ID, &e.Tipo, &e.Topico, &e.Clave, &e.Contenido, &e.Correlacion)
+		err := f.Scan(&e.ID, &e.Tipo, &e.Topico, &e.Clave, &e.Contenido, &e.Correlacion, &e.Traza)
 		return e, err
 	})
 }
 
 func (l lote) Publicado(ctx context.Context, id uuid.UUID) error {
 	_, err := l.tx.Exec(ctx, "UPDATE pagos.outbox SET publicado_en = clock_timestamp(), ultimo_error = NULL WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	_, err = l.tx.Exec(ctx, "DELETE FROM pagos.outbox_trazas WHERE evento_id = $1", id)
 	return err
 }
 
