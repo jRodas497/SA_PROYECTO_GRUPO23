@@ -1,0 +1,39 @@
+# Alloy como DaemonSet: cada pod lee los logs de los pods de su nodo y los manda a Loki.
+# La configuración va en el ConfigMap alloy-config, que crea instalar.sh desde alloy/config.alloy: dentro de los values
+# el chart la pasaría por tpl y las plantillas de Alloy chocan con las de Helm.
+controller:
+  type: daemonset
+
+# Configuración externa, nombre del nodo para filtrar los pods y requests chicos.
+alloy:
+  configMap:
+    create: false
+    name: alloy-config
+    key: config.alloy
+  extraEnv:
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
+  enableReporting: false
+  resources:
+    requests:
+      cpu: 15m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+
+# Recargador de la configuración, con requests mínimos.
+configReloader:
+  resources:
+    requests:
+      cpu: 1m
+      memory: 16Mi
+
+# Permisos solo para pods, sus logs y namespaces; clusterRules queda como viene porque el chart no acepta una lista vacía.
+rbac:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: ["pods", "pods/log", "namespaces"]
+      verbs: ["get", "list", "watch"]
