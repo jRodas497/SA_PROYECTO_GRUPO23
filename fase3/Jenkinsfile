@@ -1,0 +1,131 @@
+// Jenkinsfile de producción: versión, pruebas, imágenes en Artifact Registry y, solo en develop, despliegue con vuelta atrás
+// REGISTRO_IMAGENES, CUENTA_SERVICIO y AUDIENCIA llegan como variables globales que pone fase3/infra/jenkins/instalar.sh
+pipeline {
+    agent none
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()
+        lock('ticketera-entrega')
+        timeout(time: 150, unit: 'MINUTES')
+        timestamps()
+    }
+    environment {
+        ENTREGA = 'fase3/infra/jenkins'
+    }
+    stages {
+        stage('Integración') {
+            agent {
+                kubernetes {
+                    inheritFrom 'agente-ci'
+                    defaultContainer 'java'
+                }
+            }
+            options {
+                timeout(time: 75, unit: 'MINUTES')
+            }
+            stages {
+                stage('Versión') {
+                    steps {
+                        container('jnlp') {
+                            script {
+                                env.ETIQUETA = sh(script: 'git rev-parse HEAD | cut -c1-12', returnStdout: true).trim()
+                                env.CARPETA_SERVICIOS = sh(
+                                    script: '. "./$ENTREGA/carpeta-servicios.env" && printf %s "$CARPETA_SERVICIOS"',
+                                    returnStdout: true).trim()
+                                env.PUBLICAR = (env.BRANCH_NAME == 'develop' || env.BRANCH_NAME == 'main') ? 'si' : 'no'
+                                currentBuild.description = "${env.ETIQUETA}, publicar: ${env.PUBLICAR}"
+                            }
+                        }
+                    }
+                }
+                stage('Pruebas') {
+                    parallel {
+                        stage('Java') {
+                            steps {
+                                dir(env.CARPETA_SERVICIOS) {
+                                    sh './mvnw -B -ntp verify'
+                                }
+                            }
+                            post {
+                                always {
+                                    junit allowEmptyResults: true,
+                                        testResults: "${env.CARPETA_SERVICIOS}/**/target/surefire-reports/*.xml"
+                                }
+                            }
+                        }
+                        stage('Go') {
+                            steps {
+                                container('go') {
+                                    dir("${env.CARPETA_SERVICIOS}/servicios/pagos") {
+                                        sh 'go vet ./... && go test -race ./...'
+                                    }
+                                }
+                            }
+                        }
+                        stage('Charts') {
+                            steps {
+                                container('helm') {
+                                    sh '"$ENTREGA/desplegar.sh" revisar'
+                                }
+                            }
+                        }
+                        stage('Scripts') {
+                            steps {
+                                container('go') {
+                                    sh '"$ENTREGA/probar.sh" && fase3/infra/registro/probar.sh'
+                                }
+                            }
+                        }
+                    }
+                }
+                stage('Imágenes') {
+                    steps {
+                        container('go') {
+                            sh '"$ENTREGA/imagenes.sh" revisar'
+                        }
+                        container('dind') {
+                            sh '"$ENTREGA/imagenes.sh" construir'
+                        }
+                        container('go') {
+                            sh '"$ENTREGA/imagenes.sh" token'
+                        }
+                        container('dind') {
+                            sh '"$ENTREGA/imagenes.sh" publicar'
+                        }
+                    }
+                }
+            }
+        }
+        stage('Despliegue') {
+            when {
+                beforeAgent true
+                branch 'develop'
+            }
+            agent {
+                kubernetes {
+                    inheritFrom 'agente-despliegue'
+                    defaultContainer 'helm'
+                }
+            }
+            options {
+                timeout(time: 75, unit: 'MINUTES')
+            }
+            steps {
+                sh '"$ENTREGA/desplegar.sh" subir'
+                container('grpcurl') {
+                    sh '"$CARPETA_SERVICIOS/infra/jenkins/humo.sh"'
+                }
+                sh '"$ENTREGA/desplegar.sh" humo'
+            }
+            post {
+                unsuccessful {
+                    timeout(time: 30, unit: 'MINUTES') {
+                        container('helm') {
+                            sh '"$ENTREGA/desplegar.sh" volver'
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

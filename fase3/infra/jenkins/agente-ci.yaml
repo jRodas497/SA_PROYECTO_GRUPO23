@@ -1,0 +1,85 @@
+# Pod de integración: pruebas, construcción y publicación de imágenes; __AUDIENCIA__ lo reemplaza la instalación
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: agente-ci
+    app.kubernetes.io/part-of: ticketera
+spec:
+  serviceAccountName: agente
+  automountServiceAccountToken: false
+  containers:
+    # Conexión con el controller y git
+    - name: jnlp
+      image: jenkins/inbound-agent:3398.v6017b_7079644-1-jdk25
+      resources:
+        requests: { cpu: 50m, memory: 256Mi }
+        limits: { cpu: 500m, memory: 512Mi }
+    # Maven y Testcontainers contra el Docker del contenedor dind
+    - name: java
+      image: eclipse-temurin:21.0.13.1_2-jdk-noble
+      command: ["sleep", "infinity"]
+      env:
+        - { name: DOCKER_HOST, value: "tcp://127.0.0.1:2375" }
+      resources:
+        requests: { cpu: 150m, memory: 1Gi }
+        limits: { cpu: 1500m, memory: 3Gi }
+      volumeMounts:
+        - { name: cache, mountPath: /root/.m2, subPath: maven }
+    # Pruebas de Go y de los scripts; tiene curl para el token y la consulta al registro
+    - name: go
+      image: golang:1.26.11-bookworm
+      command: ["sleep", "infinity"]
+      env:
+        - { name: GOMODCACHE, value: /cache/go/mod }
+        - { name: GOCACHE, value: /cache/go/build }
+      resources:
+        requests: { cpu: 100m, memory: 512Mi }
+        limits: { cpu: "1", memory: 2Gi }
+      volumeMounts:
+        - { name: cache, mountPath: /cache/go, subPath: go }
+        - { name: token-gcp, mountPath: /var/run/secrets/gcp, readOnly: true }
+        - { name: entrega, mountPath: /run/entrega }
+    # Lint y render de los charts con la misma versión de Helm que el despliegue
+    - name: helm
+      image: alpine/helm:4.3.3
+      command: ["sleep", "infinity"]
+      resources:
+        requests: { cpu: 20m, memory: 64Mi }
+        limits: { cpu: 250m, memory: 256Mi }
+    # Docker en Docker para construir y publicar las imágenes
+    - name: dind
+      image: docker:29.10.2-dind
+      args:
+        - dockerd
+        - --host=unix:///var/run/docker.sock
+        - --host=tcp://127.0.0.1:2375
+        - --tls=false
+        - --mtu=1400
+        - --default-network-opt=bridge=com.docker.network.driver.mtu=1400
+      securityContext:
+        privileged: true
+      resources:
+        requests: { cpu: 150m, memory: 1Gi }
+        limits: { cpu: 2500m, memory: 4Gi }
+      volumeMounts:
+        - { name: cache, mountPath: /var/lib/docker, subPath: docker }
+        - { name: entrega, mountPath: /run/entrega }
+  volumes:
+    # Caché persistente del agente
+    - name: cache
+      persistentVolumeClaim:
+        claimName: cache-agente
+    # Token de Kubernetes con la audiencia del proveedor de identidad de Google
+    - name: token-gcp
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: __AUDIENCIA__
+              expirationSeconds: 3600
+              path: token
+    # Lista de imágenes faltantes y token del registro entre contenedores, solo en memoria
+    - name: entrega
+      emptyDir:
+        medium: Memory
+        sizeLimit: 1Mi

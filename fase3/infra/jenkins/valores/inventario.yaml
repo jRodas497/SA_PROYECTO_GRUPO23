@@ -1,0 +1,8 @@
+# Valores de producción de inventario; registro y etiqueta llegan por --set desde desplegar.sh
+imagen:
+  # Sin Secret de descarga: los nodos usan el plugin de credenciales del kubelet
+  secretosDescarga: []
+# Siembra idempotente después de cada instalación: con destino grpc el monolito ya no crea asientos
+trabajos:
+  sembrar:
+    habilitado: true

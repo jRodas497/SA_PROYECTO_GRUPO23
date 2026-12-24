@@ -1,0 +1,116 @@
+# Namespace de los agentes de integración; privileged por Docker en Docker
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci
+  labels:
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: ci
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline
+---
+# Permisos del controller para crear y seguir los pods de agente en ci
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-agentes
+  namespace: ci
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "pods/log"]
+    verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+# Enlace del Role anterior con la cuenta del controller
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-agentes
+  namespace: ci
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: plataforma
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-agentes
+---
+# Cuenta del agente; sin token de la API, solo el token proyectado para Google
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agente
+  namespace: ci
+  labels:
+    app.kubernetes.io/part-of: ticketera
+automountServiceAccountToken: false
+---
+# Caché de Maven, Go y Docker que sobrevive entre builds
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cache-agente
+  namespace: ci
+  labels:
+    app.kubernetes.io/part-of: ticketera
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+---
+# Un agente a la vez, con 500m de CPU reservada como máximo
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: agentes
+  namespace: ci
+spec:
+  hard:
+    pods: "1"
+    requests.cpu: 500m
+    requests.memory: 4Gi
+    limits.cpu: "6"
+    limits.memory: 12Gi
+    persistentvolumeclaims: "1"
+---
+# Red del agente: DNS, controller e internet; sin la VPC, la red del clúster ni el servidor de metadatos
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agentes
+  namespace: ci
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: plataforma
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: jenkins-controller
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.10.0.0/24
+              - 10.32.0.0/16
+              - 10.96.0.0/12
+              - 169.254.0.0/16
