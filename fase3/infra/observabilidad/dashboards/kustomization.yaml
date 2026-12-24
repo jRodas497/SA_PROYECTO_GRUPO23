@@ -1,0 +1,17 @@
+# Dashboards de la Fase 3; el sidecar de Grafana carga todo ConfigMap con grafana_dashboard: "1"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observabilidad
+configMapGenerator:
+  - name: ticketera-dashboards-fase3
+    files:
+      - red.json
+      - slo.json
+      - anomalia.json
+      - kafka.json
+      - nodos.json
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: ticketera
