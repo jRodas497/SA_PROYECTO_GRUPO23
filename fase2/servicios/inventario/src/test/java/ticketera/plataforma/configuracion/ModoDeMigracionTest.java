@@ -55,7 +55,7 @@ class ModoDeMigracionTest {
             assertThat(salida).contains("Migración terminada").doesNotContain("publicador-outbox", "scheduling-");
         }
         assertThat(base.tablas()).containsExactlyInAnyOrder(
-                "asientos_evento", "flyway_schema_history", "outbox", "reservas");
+                "asientos_evento", "flyway_schema_history", "outbox", "outbox_trazas", "reservas");
     }
 
     /** migrarOtraVezTerminaBienSinCambios verifica que el Job se puede repetir en cada despliegue */
@@ -66,7 +66,7 @@ class ModoDeMigracionTest {
         assertThat(ModoDeMigracion.ejecutar(base.argumentos())).isZero();
         assertThat(ModoDeMigracion.ejecutar(base.argumentos())).isZero();
 
-        assertThat(base.consultar("SELECT count(*) FROM inventario.flyway_schema_history")).containsExactly("1");
+        assertThat(base.consultar("SELECT count(*) FROM inventario.flyway_schema_history")).containsExactly("2");
     }
 
     /** sinElEsquemaCreadoFalla verifica que la migración no crea el esquema, que es tarea de la plataforma */

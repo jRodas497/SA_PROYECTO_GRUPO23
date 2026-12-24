@@ -110,14 +110,17 @@ class MetricasDeLlamadasTest {
         emisor.close();
     }
 
-    /** lasMetricasCorrenPorFueraDeLosDemasInterceptores verifica el orden real de los interceptores globales */
+    /**
+     * lasMetricasCorrenPorFueraDeLosDemasInterceptores verifica el orden real de los interceptores globales; solo la
+     * traza va por fuera de las métricas, para cubrir también los rechazos
+     */
     @Test
     void lasMetricasCorrenPorFueraDeLosDemasInterceptores() {
         List<Object> interceptores =
                 new ArrayList<>(contexto.getBeansWithAnnotation(GlobalServerInterceptor.class).values());
         AnnotationAwareOrderComparator.sort(interceptores);
 
-        assertEquals(List.of("InterceptorDeMetricas=0", "GrpcExceptionHandlerInterceptor=1",
+        assertEquals(List.of("InterceptorDeTrazas=-1", "InterceptorDeMetricas=0", "GrpcExceptionHandlerInterceptor=1",
                         "InterceptorDeCorrelacion=6", "InterceptorDeLimite=8", "InterceptorDeSeguridad=11"),
                 interceptores.stream()
                         .map(cada -> cada.getClass().getSimpleName() + "=" + OrderUtils.getOrder(cada.getClass()))

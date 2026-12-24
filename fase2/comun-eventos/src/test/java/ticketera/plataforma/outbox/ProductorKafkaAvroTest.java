@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.opentelemetry.context.Scope;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Timeout;
 import ticketera.plataforma.eventos.ConversorDeEventos;
 import ticketera.plataforma.eventos.EsquemasDeEventos;
 import ticketera.plataforma.observabilidad.CorrelacionKafka;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /** ProductorKafkaAvroTest comprueba el mensaje que se envía y la configuración, sin un broker */
 class ProductorKafkaAvroTest {
@@ -62,6 +64,20 @@ class ProductorKafkaAvroTest {
         assertEquals("corr-9", cabecera(mensaje, "x-correlation-id"));
         assertEquals(EVENTO.id().toString(), cabecera(mensaje, "eventId"));
         assertEquals(2, mensaje.headers().toArray().length);
+    }
+
+    /** conTrazaActivaViajaElTraceparent verifica que el envío lleva el contexto del span en curso junto a la correlación */
+    @Test
+    void conTrazaActivaViajaElTraceparent() {
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        try (Scope ambito = TrazasW3C.contextoDe(traceparent).makeCurrent()) {
+            productor.enviar(EVENTO, REGISTRO, "corr-9");
+        }
+
+        ProducerRecord<String, Object> mensaje = simulado.history().getFirst();
+        assertEquals(traceparent, cabecera(mensaje, "traceparent"));
+        assertEquals("corr-9", cabecera(mensaje, "x-correlation-id"));
+        assertEquals(3, mensaje.headers().toArray().length);
     }
 
     /** unaCorrelacionInaceptableNoViajaEnLaCabecera verifica que se reemplaza por un id nuevo */

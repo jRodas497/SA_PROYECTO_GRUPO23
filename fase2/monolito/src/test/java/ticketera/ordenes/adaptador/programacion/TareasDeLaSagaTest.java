@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.grpc.Status;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.trace.data.SpanData;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +39,7 @@ import ticketera.ordenes.dominio.ErrorOrdenes;
 import ticketera.ordenes.dominio.ErrorOrdenes.Motivo;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.ordenes.dominio.Orden;
+import ticketera.plataforma.observabilidad.TrazasDePrueba;
 import ticketera.plataforma.seguridad.RegistroCapturado;
 
 /**
@@ -314,6 +320,51 @@ class TareasDeLaSagaTest {
         assertEquals(List.of(orden.ordenId()), cobradas);
     }
 
+    /**
+     * elCobroPedidoSigueLaTrazaDeLaOrden verifica que el cobro de una orden con traza guardada cuelga de ella y que
+     * una orden sin traza empieza una nueva
+     */
+    @Test
+    void elCobroPedidoSigueLaTrazaDeLaOrden() {
+        Orden conTraza = nueva();
+        Orden sinTraza = nueva();
+        repositorio.pendientesDeCobro.addAll(List.of(conTraza, sinTraza));
+        repositorio.trazas.put(conTraza.ordenId(), TrazasDePrueba.TRACEPARENT);
+
+        try (TrazasDePrueba trazas = new TrazasDePrueba()) {
+            new TareasDeLaSaga(saga, Duration.ofSeconds(30), trazas.sdk()).pedirCobros();
+
+            List<SpanData> spans = trazas.terminados();
+            assertEquals(2, spans.size());
+            SpanData primero = spans.getFirst();
+            assertEquals("pedirCobros", primero.getName());
+            assertEquals(SpanKind.INTERNAL, primero.getKind());
+            assertEquals(TrazasDePrueba.TRACE_ID, primero.getTraceId());
+            assertEquals(TrazasDePrueba.SPAN_PADRE, primero.getParentSpanId());
+            assertEquals(conTraza.ordenId().toString(),
+                    primero.getAttributes().get(AttributeKey.stringKey("ticketera.orden.id")));
+            assertFalse(spans.get(1).getParentSpanContext().isValid(), "sin traza guardada el span es raíz");
+            assertFalse(spans.get(1).getTraceId().equals(TrazasDePrueba.TRACE_ID));
+            assertEquals(List.of(TrazasDePrueba.TRACE_ID, spans.get(1).getTraceId()), pagos.trazas,
+                    "Pagos se llama con el span de la tarea activo");
+        }
+    }
+
+    /** unCobroSinRespuestaQuedaComoErrorEnElSpan verifica que el span marca la falla que no se registra en el log */
+    @Test
+    void unCobroSinRespuestaQuedaComoErrorEnElSpan() {
+        Orden orden = nueva();
+        repositorio.pendientesDeCobro.add(orden);
+        pagos.fallas.put(orden.ordenId(), new PagosSinRespuesta("CobrarOrden", Status.Code.UNAVAILABLE,
+                new IllegalStateException("caído")));
+
+        try (TrazasDePrueba trazas = new TrazasDePrueba()) {
+            new TareasDeLaSaga(saga, Duration.ofSeconds(30), trazas.sdk()).pedirCobros();
+
+            assertEquals(StatusCode.ERROR, trazas.terminados().getFirst().getStatus().getStatusCode());
+        }
+    }
+
     /** rechazada arma una orden rechazada de prueba */
     private static Orden rechazada() {
         return nueva().pasarA(EstadoOrden.RECHAZADA);
@@ -340,6 +391,7 @@ class TareasDeLaSagaTest {
      */
     private static final class PagosFalso implements CobrosDePagos {
         private final List<UUID> llamadas = new ArrayList<>();
+        private final List<String> trazas = new ArrayList<>();
         private final Map<UUID, RuntimeException> fallas = new HashMap<>();
         private boolean disponible = true;
         private int abrirTrasLaLlamada = -1;
@@ -350,10 +402,11 @@ class TareasDeLaSagaTest {
             return disponible;
         }
 
-        /** cobrar anota la orden, abre el circuito si toca y lanza la falla programada para ella */
+        /** cobrar anota la orden y la traza activa, abre el circuito si toca y lanza la falla programada para ella */
         @Override
         public void cobrar(Orden orden) {
             llamadas.add(orden.ordenId());
+            trazas.add(Span.current().getSpanContext().getTraceId());
             if (llamadas.size() == abrirTrasLaLlamada) {
                 disponible = false;
             }
@@ -414,6 +467,7 @@ class TareasDeLaSagaTest {
      */
     private static final class RepositorioFalso implements RepositorioOrdenes {
         private final List<Orden> pendientesDeCobro = new ArrayList<>();
+        private final Map<UUID, String> trazas = new HashMap<>();
         private final List<Orden> conLiberacion = new ArrayList<>();
         private final List<Set<EstadoOrden>> estadosPedidos = new ArrayList<>();
         private int consultasDeCobro;
@@ -486,6 +540,12 @@ class TareasDeLaSagaTest {
         @Override
         public Optional<String> correlacion(UUID ordenId) {
             return Optional.of("correlacion-de-prueba");
+        }
+
+        /** traza devuelve el traceparent que la prueba guardó para la orden */
+        @Override
+        public Optional<String> traza(UUID ordenId) {
+            return Optional.ofNullable(trazas.get(ordenId));
         }
     }
 }

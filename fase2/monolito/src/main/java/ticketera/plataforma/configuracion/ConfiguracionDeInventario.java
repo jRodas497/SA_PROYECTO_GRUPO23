@@ -27,6 +27,7 @@ import ticketera.inventario.aplicacion.puertos.RepositorioReservas;
 import ticketera.inventario.aplicacion.puertos.Transacciones;
 import ticketera.plataforma.observabilidad.AsientosConMetricas;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /**
  * ConfiguracionDeInventario ensambla el módulo de Inventario; está aparte de RaizDeComposicion para no chocar con
@@ -51,10 +52,10 @@ public class ConfiguracionDeInventario {
         return new ReservasJdbc(jdbc);
     }
 
-    /** outboxDeInventario escribe ReservaCreada y ReservaExpirada en inventario.outbox con la correlación en curso */
+    /** outboxDeInventario escribe ReservaCreada y ReservaExpirada en inventario.outbox con la correlación y la traza en curso */
     @Bean
     PublicadorEventos outboxDeInventario(JdbcClient jdbc) {
-        return new OutboxJdbc(jdbc, Correlacion::actual);
+        return new OutboxJdbc(jdbc, Correlacion::actual, TrazasW3C::traceparentActual);
     }
 
     @Bean

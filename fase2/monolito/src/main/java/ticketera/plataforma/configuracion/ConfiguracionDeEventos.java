@@ -1,5 +1,6 @@
 package ticketera.plataforma.configuracion;
 
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -20,15 +21,18 @@ import ticketera.plataforma.outbox.PublicadorDeOutbox;
 @EnableConfigurationProperties(PropiedadesDeEventos.class)
 public class ConfiguracionDeEventos {
 
-    /** publicadorDeOutbox crea el publicador, lo arranca con la aplicación y lo detiene antes de cerrar la base */
+    /**
+     * publicadorDeOutbox crea el publicador con el SDK de trazas, lo arranca con la aplicación y lo detiene antes de
+     * cerrar la base
+     */
     @Bean(initMethod = "iniciar", destroyMethod = "detener")
     PublicadorDeOutbox publicadorDeOutbox(JdbcClient jdbc, PlatformTransactionManager gestor,
-            PropiedadesDeEventos propiedades, Environment entorno) {
+            PropiedadesDeEventos propiedades, Environment entorno, OpenTelemetry openTelemetry) {
         PendientesJdbc pendientes = new PendientesJdbc(jdbc, gestor,
                 modulosDelRelay(DestinoDeInventario.de(entorno), DestinoDePagos.de(entorno)),
                 propiedades.refrescoTablas(), Clock.systemUTC());
         return new PublicadorDeOutbox(pendientes, new ConversorDeEventos(new EsquemasDeEventos()),
-                ProductorKafkaAvro.conectadoA(propiedades), propiedades);
+                ProductorKafkaAvro.conectadoA(propiedades), propiedades, openTelemetry);
     }
 
     /** modulosDelRelay devuelve los módulos cuya outbox publica el monolito; con grpc, la de ese módulo es ajena */

@@ -13,6 +13,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,6 +71,7 @@ class PendientesJdbcTest {
     void limpiar() {
         jdbc.sql("DROP TABLE IF EXISTS ordenes.outbox").update();
         jdbc.sql("TRUNCATE notificaciones.outbox").update();
+        jdbc.sql("TRUNCATE notificaciones.outbox_trazas").update();
         pendientes = new PendientesJdbc(jdbc, new JdbcTransactionManager(fuente), ModulosDePersistencia.NOMBRES,
                 Duration.ofSeconds(30), reloj);
     }
@@ -192,6 +195,47 @@ class PendientesJdbcTest {
         assertEquals(boleto.ocurridoEn().toEpochMilli(), envio.registro().get("occurredAt"));
         assertEquals(boleto.boletoId().toString(), envio.registro().get("boletoId"));
         assertNotNull(texto("publicado_en", envio.evento().id()));
+    }
+
+    /** laTrazaGuardadaLlegaAlPublicadorYSeBorraAlPublicar recorre outbox_trazas sin tocar las columnas de la outbox */
+    @Test
+    void laTrazaGuardadaLlegaAlPublicadorYSeBorraAlPublicar() {
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        BoletoEmitido boleto = new BoletoEmitido(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "evento-1", "asiento-1", "comprador-1", Instant.parse("2027-01-02T03:04:05.678Z"));
+        new OutboxJdbc(jdbc, () -> "corr-traza", () -> traceparent).registrar(boleto);
+        new OutboxJdbc(jdbc, () -> "corr-sin-traza", () -> null).registrar(boleto);
+        assertEquals(1, cantidad("notificaciones.outbox_trazas"));
+
+        List<EventoPendiente> bloqueadas = new ArrayList<>();
+        pendientes.esquemasConOutbox();
+        pendientes.enTransaccion(() -> bloqueadas.addAll(pendientes.bloquearPendientes(ESQUEMA, 10, 20)));
+
+        assertEquals(List.of(traceparent), bloqueadas.stream()
+                .filter(fila -> fila.correlacion().equals("corr-traza")).map(EventoPendiente::traza).toList());
+        assertEquals(Collections.singletonList(null), bloqueadas.stream()
+                .filter(fila -> fila.correlacion().equals("corr-sin-traza")).map(EventoPendiente::traza).toList());
+
+        new PublicadorDeOutbox(pendientes, new ConversorDeEventos(new EsquemasDeEventos()), new ProductorFalso(),
+                propiedades(20)).publicarPendientes();
+
+        assertEquals(0, cantidad("notificaciones.outbox_trazas"));
+        assertEquals(List.of("id", "tipo_evento", "topico", "clave", "payload", "correlation_id", "creado_en",
+                "publicado_en", "intentos", "ultimo_error"), columnas("outbox"));
+    }
+
+    /** cantidad cuenta las filas de una tabla */
+    private static int cantidad(String tabla) {
+        return jdbc.sql("SELECT count(*) FROM " + tabla).query(Integer.class).single();
+    }
+
+    /** columnas devuelve las columnas de una tabla de Notificaciones en su orden */
+    private static List<String> columnas(String tabla) {
+        return jdbc.sql("SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
+                        + " ORDER BY ordinal_position")
+                .params(ESQUEMA, tabla)
+                .query(String.class)
+                .list();
     }
 
     /** propiedades arma una configuración del publicador con el máximo de intentos indicado */

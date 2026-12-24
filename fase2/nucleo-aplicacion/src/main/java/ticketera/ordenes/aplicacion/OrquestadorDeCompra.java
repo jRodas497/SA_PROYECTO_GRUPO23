@@ -63,6 +63,11 @@ public class OrquestadorDeCompra {
         return ordenes.correlacion(ordenId);
     }
 
+    /** trazaDe devuelve el traceparent de la petición que creó la orden, para que las tareas sigan la misma traza */
+    public Optional<String> trazaDe(UUID ordenId) {
+        return ordenes.traza(ordenId);
+    }
+
     /** pendientesDeCobro devuelve las órdenes nuevas con la reserva vigente cuyo cobro todavía no se pidió */
     public List<Orden> pendientesDeCobro(int limite) {
         return ordenes.sinCobroSolicitado(reloj.instant(), limite);

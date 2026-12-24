@@ -1,5 +1,11 @@
 package ticketera.ordenes.adaptador.programacion;
 
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Scope;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +19,7 @@ import ticketera.ordenes.aplicacion.OrquestadorDeCompra;
 import ticketera.ordenes.dominio.EstadoOrden;
 import ticketera.ordenes.dominio.Orden;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /**
  * TareasDeLaSaga mueve lo que no llega por un evento:
@@ -24,7 +31,8 @@ import ticketera.plataforma.observabilidad.Correlacion;
  *       asiento de las órdenes rechazadas cuando Inventario no la confirmó.</li>
  * </ul>
  *
- * <p>Cada orden se trabaja con el id de correlación de la petición CrearOrden, y la falla de una no detiene a las demás.
+ * <p>Cada orden se trabaja con el id de correlación y dentro de la traza de la petición CrearOrden, y la falla de una no
+ * detiene a las demás.
  */
 public class TareasDeLaSaga {
 
@@ -34,16 +42,26 @@ public class TareasDeLaSaga {
     /** LOG registra cada cobro pedido, cada orden retomada y las fallas */
     private static final Logger LOG = LoggerFactory.getLogger(TareasDeLaSaga.class);
 
+    /** INSTRUMENTACION es el nombre del tracer de las tareas de la Saga */
+    static final String INSTRUMENTACION = "ticketera.ordenes.tareas";
+
     private final OrquestadorDeCompra saga;
     private final Duration detenidaTras;
+    private final Tracer tracer;
 
     /**
      * @param detenidaTras cuánto tiempo sin cambios hace falta para considerar detenida una orden; menos que eso puede
      *     ser un consumidor que la está trabajando
      */
     public TareasDeLaSaga(OrquestadorDeCompra saga, Duration detenidaTras) {
+        this(saga, detenidaTras, OpenTelemetry.noop());
+    }
+
+    /** TareasDeLaSaga abre con este SDK un span por cada orden trabajada, hijo de la traza que creó la orden */
+    public TareasDeLaSaga(OrquestadorDeCompra saga, Duration detenidaTras, OpenTelemetry openTelemetry) {
         this.saga = saga;
         this.detenidaTras = detenidaTras;
+        this.tracer = openTelemetry.getTracer(INSTRUMENTACION);
     }
 
     /**
@@ -126,28 +144,40 @@ public class TareasDeLaSaga {
     }
 
     /**
-     * conCorrelacion trabaja la orden con la correlación de su compra y registra el resultado o la falla; que Pagos o
-     * Inventario no respondan no se registra aquí, porque la protección de la llamada ya lo registró, y la pasada
-     * siguiente lo reintenta
+     * conCorrelacion trabaja la orden con la correlación y dentro de la traza de su compra, y registra el resultado o
+     * la falla; que Pagos o Inventario no respondan no se registra aquí, porque la protección de la llamada ya lo
+     * registró, y la pasada siguiente lo reintenta
      */
     private void conCorrelacion(Orden orden, String operacion, Supplier<String> trabajo) {
         Optional<String> correlacion = Optional.empty();
+        Optional<String> traza = Optional.empty();
         try {
             correlacion = saga.correlacionDe(orden.ordenId());
+            traza = saga.trazaDe(orden.ordenId());
         } catch (RuntimeException sinCorrelacion) {
             // se trabaja con una correlación nueva
         }
-        try (Correlacion.Ambito ambito = Correlacion.abrir(Correlacion.normalizar(correlacion.orElse(null)))) {
+        Span span = tracer.spanBuilder(operacion).setSpanKind(SpanKind.INTERNAL)
+                .setParent(TrazasW3C.contextoDe(traza.orElse(null)))
+                .setAttribute("ticketera.orden.id", orden.ordenId().toString())
+                .startSpan();
+        try (Scope alcance = span.makeCurrent();
+                Correlacion.Ambito ambito = Correlacion.abrir(Correlacion.normalizar(correlacion.orElse(null)))) {
             String resultado = trabajo.get();
+            span.setAttribute("ticketera.saga.resultado", resultado);
             LOG.atInfo().addKeyValue("modulo", "ordenes").addKeyValue("operacion", operacion)
                     .addKeyValue("ordenId", orden.ordenId()).addKeyValue("resultado", resultado)
                     .log("Paso de la Saga desde una tarea");
         } catch (PagosSinRespuesta | InventarioSinRespuesta sinRespuesta) {
-            return;
+            span.setStatus(StatusCode.ERROR, "sin respuesta; la pasada siguiente lo reintenta");
         } catch (RuntimeException falla) {
+            span.setStatus(StatusCode.ERROR, "la pasada siguiente lo reintenta");
+            span.recordException(falla);
             LOG.atError().addKeyValue("modulo", "ordenes").addKeyValue("operacion", operacion)
                     .addKeyValue("ordenId", orden.ordenId()).addKeyValue("resultado", "REINTENTO")
                     .setCause(falla).log("Falló un paso de la Saga; la pasada siguiente lo reintenta");
+        } finally {
+            span.end();
         }
     }
 }

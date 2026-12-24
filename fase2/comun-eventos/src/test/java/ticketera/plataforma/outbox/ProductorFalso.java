@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.avro.generic.GenericRecord;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /** ProductorFalso anota los envíos en memoria y falla con las filas que se le indiquen */
 final class ProductorFalso implements ProductorDeEventos {
@@ -16,13 +17,15 @@ final class ProductorFalso implements ProductorDeEventos {
 
     final List<Envio> envios = new ArrayList<>();
     final List<UUID> intentados = new ArrayList<>();
+    final List<String> trazas = new ArrayList<>();
     final Set<UUID> queFallan = new HashSet<>();
     boolean cerrado;
 
-    /** enviar anota el intento y el envío y devuelve su posición, salvo que la fila esté marcada para fallar */
+    /** enviar anota el intento, el traceparent activo y el envío y devuelve su posición, salvo que la fila esté marcada para fallar */
     @Override
     public Confirmacion enviar(EventoPendiente evento, GenericRecord registro, String correlacion) {
         intentados.add(evento.id());
+        trazas.add(TrazasW3C.traceparentActual());
         if (queFallan.contains(evento.id())) {
             throw new FalloDeEnvio(new IllegalStateException("broker caído"));
         }

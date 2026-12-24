@@ -16,6 +16,7 @@ import ticketera.notificaciones.aplicacion.EmitirBoleto;
 import ticketera.notificaciones.aplicacion.ValidarBoleto;
 import ticketera.notificaciones.aplicacion.puertos.RepositorioBoletos;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /** ConfiguracionDeNotificaciones ensambla el módulo de Notificaciones; está aparte de RaizDeComposicion para no chocar con otros módulos */
 @Configuration(proxyBeanMethods = false)
@@ -29,7 +30,7 @@ public class ConfiguracionDeNotificaciones {
     /** emitirBoleto es el puerto que el orquestador de Órdenes llama cuando la compra queda confirmada */
     @Bean
     EmitirBoleto emitirBoleto(RepositorioBoletos boletos, JdbcClient jdbc, PlatformTransactionManager gestor) {
-        return new EmitirBoleto(boletos, new OutboxJdbc(jdbc, Correlacion::actual), new GeneradorQrZxing(),
+        return new EmitirBoleto(boletos, new OutboxJdbc(jdbc, Correlacion::actual, TrazasW3C::traceparentActual), new GeneradorQrZxing(),
                 new TransaccionesJdbc(gestor), Clock.systemUTC());
     }
 

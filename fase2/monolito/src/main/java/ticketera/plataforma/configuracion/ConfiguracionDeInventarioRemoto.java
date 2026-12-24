@@ -3,6 +3,8 @@ package ticketera.plataforma.configuracion;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.RetryRegistry;
+import io.grpc.Channel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -13,6 +15,7 @@ import ticketera.ordenes.adaptador.inventario.ReservasEnInventarioConResiliencia
 import ticketera.ordenes.adaptador.inventario.ReservasEnInventarioRemoto;
 import ticketera.ordenes.aplicacion.puertos.ReservasDeInventario;
 import ticketera.plataforma.grpc.CanalDeCliente;
+import ticketera.plataforma.observabilidad.InterceptorDeTrazasCliente;
 import ticketera.plataforma.resiliencia.ProteccionDeLlamadas;
 
 /** ConfiguracionDeInventarioRemoto ensambla el cliente del servicio de Inventario cuando el destino es grpc */
@@ -36,13 +39,15 @@ public class ConfiguracionDeInventarioRemoto {
                 ReservasEnInventarioConResiliencia::esReintentable, InventarioSinRespuesta::new);
     }
 
-    /** reservasParaOrdenes llama a Inventario por la red, con el plazo de cada operación y bajo la protección */
+    /** reservasParaOrdenes llama a Inventario por la red, con el plazo de cada operación, trazas y bajo la protección */
     @Bean
     ReservasDeInventario reservasParaOrdenes(@Qualifier("canalDeInventario") CanalDeCliente canal,
             PropiedadesDeInventarioRemoto propiedades,
-            @Qualifier("proteccionDeInventario") ProteccionDeLlamadas proteccion) {
+            @Qualifier("proteccionDeInventario") ProteccionDeLlamadas proteccion,
+            ObjectProvider<InterceptorDeTrazasCliente> trazas) {
+        Channel conTrazas = trazas.getIfAvailable(InterceptorDeTrazasCliente::sinExportar).sobre(canal.canal());
         return new ReservasEnInventarioConResiliencia(
-                new ReservasEnInventarioRemoto(canal.canal(), new ReservasEnInventarioRemoto.Plazos(
+                new ReservasEnInventarioRemoto(conTrazas, new ReservasEnInventarioRemoto.Plazos(
                         propiedades.plazoConfirmar(), propiedades.plazoLiberar(), propiedades.plazoObtenerVigente())),
                 proteccion);
     }

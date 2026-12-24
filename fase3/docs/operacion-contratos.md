@@ -103,19 +103,24 @@ Los UID se fijan en el JSON y en el aprovisionamiento de los datasources. Si cam
 
 ## 4. Registros y trazas
 
-- **Registros:** JSON en la salida estándar. Java usa el formato de logstash y Go usa `slog`. La correlación viaja en la cabecera `x-correlation-id`.
-- **Trazas:** OTLP por gRPC a `http://otel-collector.observabilidad:4317`.
+- **Registros:** JSON en la salida estándar. Java usa el formato de logstash y Go usa `slog`. La correlación viaja en la cabecera `x-correlation-id`. En el monolito y en Inventario cada línea escrita dentro de un span lleva además `trace_id`, `span_id` y `service`.
+- **Trazas:** OTLP por gRPC a `http://otel-collector.observabilidad:4317`. La variable va en `fase3/infra/jenkins/valores/<servicio>.yaml`, junto con `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=produccion`. Muestreo `parentbased_traceidratio` al 100 %. Si el Collector no responde, el exportador reintenta el lote unos segundos en otro hilo y después lo descarta; el servicio sigue atendiendo igual.
+- **Kafka:** cada mensaje lleva `traceparent` además de `x-correlation-id` y `eventId`. El publicador de la Outbox abre un span `send <tópico>` (PRODUCER) y la Saga abre `process <tópico>` (CONSUMER).
+- **Outbox:** el traceparent de la operación que escribe el evento se guarda en `<esquema>.outbox_trazas (evento_id, traceparent)`, una tabla por esquema (`ordenes`, `inventario`, `pagos`, `notificaciones`). Las columnas de `<esquema>.outbox` no cambian. La fila se borra al publicar. Un evento sin fila ahí se publica igual, pero empieza una traza nueva.
+- **Tareas de la Saga:** el cobro no lo pide `CrearOrden` sino la tarea `pedirCobros`, que corre cada segundo. Por eso el traceparent de `CrearOrden` también se guarda en `ordenes.trazas_de_orden (orden_id, traceparent)`, y cada tarea abre un span INTERNAL (`pedirCobros`, `retomarDetenidas`, `liberarPendientes`) hijo de esa traza. La fila se borra solo si se borra la orden.
 
 | Servicio | `OTEL_SERVICE_NAME` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Estado |
 |---|---|---|---|
-| Pagos | `pagos` (valor por defecto del código) | variable en `charts/pagos`, hoy vacía | traza por gRPC y Kafka (`pagos.outbox_trazas`); **pendiente** darle el Collector |
-| Monolito | `monolito` (propuesto) | no existe | **pendiente**: no propaga `traceparent` |
-| Inventario | `inventario` (propuesto) | no existe | **pendiente**: no propaga `traceparent` |
+| Pagos | `pagos` (valor por defecto del código) | `valores/pagos.yaml` | traza por gRPC y Kafka (`pagos.outbox_trazas`) |
+| Monolito | `monolito` (valor por defecto del código) | `valores/monolito.yaml` | spans de servidor y de cliente gRPC (hacia Pagos e Inventario), envío desde cuatro outbox y consumo de la Saga |
+| Inventario | `inventario` (valor por defecto del código) | `valores/inventario.yaml` | spans de servidor en los dos puertos (9090 y el interno 9091) y envío desde `inventario.outbox` |
 | Detector | `detector` (propuesto) | no existe | **pendiente**, no está en la ruta de compra |
 | Fachada | `fachada` (propuesto) | Envoy necesita su propio bloque de trazas en `envoy.yaml` | **pendiente** |
 | Cliente web | no aplica | no aplica | manda `traceparent` en cada llamada |
 
-El Collector todavía no existe en el repositorio. Mientras falte, Pagos crea spans pero no los exporta.
+Las sondas de salud y la reflexión de gRPC no abren spans. Mientras el Collector no esté instalado, los tres servicios intentan exportar, fallan y siguen; Pagos lo anota en el log como WARN.
+
+Una compra queda en una sola traza: `CrearOrden` en el monolito (con `ObtenerReservaVigente` hacia Inventario y `send orden-creada`) → `pedirCobros` → `CobrarOrden` en Pagos → `send pago-aprobado` desde `pagos.outbox` → `process pago-aprobado` en la Saga → `ConfirmarReserva` en el puerto interno de Inventario y `send boleto-emitido` desde `notificaciones.outbox`. `ReservarAsiento` y `send reserva-creada` quedan en la misma traza solo si el cliente manda el mismo `traceparent` en las dos llamadas; si no, cada llamada empieza la suya.
 
 ## 5. Imágenes
 
@@ -145,7 +150,6 @@ Para volver atrás se hace `helm rollback` en el orden contrario. El pipeline lo
 | Brecha | Dónde se arregla |
 |---|---|
 | Collector de OpenTelemetry, Loki, Jaeger y Alertmanager no están en el repositorio | Observabilidad de la Fase 3 |
-| El monolito e Inventario no propagan `traceparent` | código de los servicios |
 | Keycloak sin ServiceMonitor y Redis sin exportador | dependencias de la Fase 3 |
 | Los dashboards `ticketera-anomalias` y `ticketera-entrega` no existen | observabilidad |
 | Los charts de `cliente-web` y `detector` apuntan a `fase2/charts/ticketera-lib` con una ruta fija | `Chart.yaml` de cada uno |

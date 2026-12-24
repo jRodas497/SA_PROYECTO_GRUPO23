@@ -162,6 +162,10 @@ logging:
   structured:
     format:
       console: logstash
+    json:
+      add:
+        service: ${OTEL_SERVICE_NAME:monolito}
+      customizer: ticketera.plataforma.observabilidad.CamposDeTrazaEnLogs
   level:
     org.springframework.security.oauth2.jwt: info
     # El cliente de Kafka no repite las fallas que ya informa el publicador

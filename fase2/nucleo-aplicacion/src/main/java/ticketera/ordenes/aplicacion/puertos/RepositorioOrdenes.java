@@ -60,4 +60,9 @@ public interface RepositorioOrdenes {
 
     /** El id de correlación de la petición que creó la orden, si se guardó. */
     Optional<String> correlacion(UUID ordenId);
+
+    /** traza devuelve el traceparent de la petición que creó la orden; sin guardarlo no hay ninguno */
+    default Optional<String> traza(UUID ordenId) {
+        return Optional.empty();
+    }
 }

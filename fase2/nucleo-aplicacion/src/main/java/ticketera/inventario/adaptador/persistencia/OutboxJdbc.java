@@ -25,11 +25,18 @@ public class OutboxJdbc implements PublicadorEventos {
 
     private final JdbcClient jdbc;
     private final Supplier<String> correlacionActual;
+    private final Supplier<String> trazaActual;
 
     /** OutboxJdbc recibe el cliente JDBC y el id de correlación del flujo en curso; si no hay, se genera uno */
     public OutboxJdbc(JdbcClient jdbc, Supplier<String> correlacionActual) {
+        this(jdbc, correlacionActual, () -> null);
+    }
+
+    /** OutboxJdbc recibe además el traceparent W3C del span en curso, que se guarda aparte en inventario.outbox_trazas */
+    public OutboxJdbc(JdbcClient jdbc, Supplier<String> correlacionActual, Supplier<String> trazaActual) {
         this.jdbc = jdbc;
         this.correlacionActual = correlacionActual;
+        this.trazaActual = trazaActual;
     }
 
     public OutboxJdbc(JdbcClient jdbc) {
@@ -65,6 +72,18 @@ public class OutboxJdbc implements PublicadorEventos {
                 .params(eventId, evento.getClass().getSimpleName(), topico, evento.reservaId().toString(),
                         JSON.writeValueAsString(payload),
                         correlacion == null || correlacion.isBlank() ? UUID.randomUUID().toString() : correlacion)
+                .update();
+        guardarTraza(eventId);
+    }
+
+    /** guardarTraza anota el traceparent del evento en inventario.outbox_trazas, sin tocar las columnas de la outbox */
+    private void guardarTraza(UUID eventId) {
+        String traza = trazaActual.get();
+        if (traza == null || traza.isBlank()) {
+            return;
+        }
+        jdbc.sql("INSERT INTO inventario.outbox_trazas (evento_id, traceparent) VALUES (?, ?)")
+                .params(eventId, traza)
                 .update();
     }
 }

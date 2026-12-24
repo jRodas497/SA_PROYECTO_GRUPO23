@@ -31,6 +31,7 @@ public class OrdenesJdbc implements RepositorioOrdenes {
 
     private final JdbcClient jdbc;
     private final Supplier<String> correlacionActual;
+    private final Supplier<String> trazaActual;
 
     public OrdenesJdbc(JdbcClient jdbc) {
         this(jdbc, () -> null);
@@ -38,19 +39,39 @@ public class OrdenesJdbc implements RepositorioOrdenes {
 
     /** OrdenesJdbc guarda en cada paso de la Saga el id de correlación de la petición o del evento en curso */
     public OrdenesJdbc(JdbcClient jdbc, Supplier<String> correlacionActual) {
+        this(jdbc, correlacionActual, () -> null);
+    }
+
+    /** OrdenesJdbc guarda además el traceparent de la petición que crea la orden, para que las tareas lo reabran */
+    public OrdenesJdbc(JdbcClient jdbc, Supplier<String> correlacionActual, Supplier<String> trazaActual) {
         this.jdbc = jdbc;
         this.correlacionActual = correlacionActual;
+        this.trazaActual = trazaActual;
     }
 
     @Override
     public boolean insertarSiNoExiste(Orden o) {
-        return jdbc.sql("INSERT INTO ordenes.ordenes (" + COLUMNAS + ", actualizada_en, correlation_id)"
+        boolean insertada = jdbc.sql("INSERT INTO ordenes.ordenes (" + COLUMNAS + ", actualizada_en, correlation_id)"
                 + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (reserva_id) DO NOTHING")
                 .params(o.ordenId(), o.reservaId(), o.compradorId(), o.claveIdempotencia(), o.eventoId(),
                         o.asientoId(), o.total().moneda(), o.total().centavos(), o.estado().name(),
                         utc(o.reservaExpiraEn()), utc(o.creadaEn()), o.boletoId(), utc(o.creadaEn()),
                         correlacionActual.get())
                 .update() == 1;
+        if (insertada) {
+            guardarTraza(o.ordenId());
+        }
+        return insertada;
+    }
+
+    /** guardarTraza deja el traceparent en curso junto a la orden nueva; sin traza activa no guarda nada */
+    private void guardarTraza(UUID ordenId) {
+        String traceparent = trazaActual.get();
+        if (traceparent == null || traceparent.isBlank()) {
+            return;
+        }
+        jdbc.sql("INSERT INTO ordenes.trazas_de_orden (orden_id, traceparent) VALUES (?, ?)")
+                .params(ordenId, traceparent).update();
     }
 
     @Override
@@ -135,6 +156,12 @@ public class OrdenesJdbc implements RepositorioOrdenes {
     @Override
     public Optional<String> correlacion(UUID ordenId) {
         return jdbc.sql("SELECT correlation_id FROM ordenes.ordenes WHERE orden_id = ? AND correlation_id IS NOT NULL")
+                .param(ordenId).query(String.class).optional();
+    }
+
+    @Override
+    public Optional<String> traza(UUID ordenId) {
+        return jdbc.sql("SELECT traceparent FROM ordenes.trazas_de_orden WHERE orden_id = ?")
                 .param(ordenId).query(String.class).optional();
     }
 
