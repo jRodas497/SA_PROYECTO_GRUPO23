@@ -1,0 +1,8 @@
+# Valores que instalar.sh suma a kube-prometheus-stack cuando existe esta carpeta: configuración propia y Secret del correo
+alertmanager:
+  alertmanagerSpec:
+    # Secret con alertmanager.yaml y ticketera.tmpl, ya con los datos del correo
+    configSecret: alertmanager-ticketera
+    # Secret con la contraseña de aplicación; queda en /etc/alertmanager/secrets/alertmanager-correo/contrasena
+    secrets:
+      - alertmanager-correo
