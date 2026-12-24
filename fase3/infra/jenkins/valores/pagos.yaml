@@ -2,3 +2,8 @@
 imagen:
   # Sin Secret de descarga: los nodos usan el plugin de credenciales del kubelet
   secretosDescarga: []
+# Variables que se suman a las del chart
+entorno:
+  # Trazas por OTLP/gRPC al collector de observabilidad; si no responde, el servicio sigue y solo se pierden spans
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observabilidad:4317
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=produccion
