@@ -1,0 +1,83 @@
+// Logs de los pods del proyecto hacia Loki, con etiquetas namespace, app y level
+// y con correlation_id, trace_id y span_id como metadatos estructurados: {namespace="aplicacion"} | correlation_id="<id>"
+
+// Pods de los namespaces del proyecto que corren en el mismo nodo que este Alloy
+discovery.kubernetes "pods" {
+	role = "pod"
+
+	namespaces {
+		names = ["aplicacion", "plataforma", "datos", "borde", "observabilidad"]
+	}
+
+	selectors {
+		role  = "pod"
+		field = "spec.nodeName=" + sys.env("NODE_NAME")
+	}
+}
+
+// app es app.kubernetes.io/name, o la etiqueta app, o el nombre del contenedor
+discovery.relabel "pods" {
+	targets = discovery.kubernetes.pods.targets
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		target_label  = "namespace"
+	}
+
+	rule {
+		source_labels = [
+			"__meta_kubernetes_pod_label_app_kubernetes_io_name",
+			"__meta_kubernetes_pod_label_app",
+			"__meta_kubernetes_pod_container_name",
+		]
+		separator    = ";"
+		regex        = ";*([^;]+).*"
+		target_label = "app"
+	}
+}
+
+loki.source.kubernetes "pods" {
+	targets    = discovery.relabel.pods.output
+	forward_to = [loki.process.campos.receiver]
+}
+
+// Nivel como etiqueta y los identificadores de seguimiento como metadatos estructurados
+loki.process "campos" {
+	stage.json {
+		expressions = {
+			level          = "level",
+			correlation_id = "correlationId",
+			trace_id       = "trace_id",
+			span_id        = "span_id",
+		}
+	}
+
+	stage.template {
+		source   = "level"
+		template = `{{ $n := ToUpper .Value }}{{ if eq $n "WARNING" }}WARN{{ else }}{{ $n }}{{ end }}`
+	}
+
+	stage.labels {
+		values = {level = ""}
+	}
+
+	stage.structured_metadata {
+		values = {
+			correlation_id = "",
+			trace_id       = "",
+			span_id        = "",
+		}
+	}
+
+	stage.label_keep {
+		values = ["namespace", "app", "level"]
+	}
+
+	forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+	endpoint {
+		url = "http://loki.observabilidad.svc.cluster.local:3100/loki/api/v1/push"
+	}
+}

@@ -1,0 +1,86 @@
+# Loki monolítico (SingleBinary) con disco local, a partir del de la Práctica 6.
+# Grafana y Alloy lo usan en http://loki.observabilidad.svc.cluster.local:3100, sin gateway.
+deploymentMode: SingleBinary
+
+# Un solo tenant, retención de 72 h y metadatos estructurados para correlationId, trace_id y span_id.
+loki:
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2026-12-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  limits_config:
+    retention_period: 72h
+    allow_structured_metadata: true
+    discover_service_name: []
+    discover_log_levels: false
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  analytics:
+    reporting_enabled: false
+
+# Una réplica con un volumen local-path de 4Gi.
+singleBinary:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 60m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+  persistence:
+    size: 4Gi
+    storageClass: local-path
+
+# Piezas del modo distribuido y extras que el modo monolítico no usa.
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+ingester:
+  replicas: 0
+querier:
+  replicas: 0
+queryFrontend:
+  replicas: 0
+queryScheduler:
+  replicas: 0
+distributor:
+  replicas: 0
+compactor:
+  replicas: 0
+indexGateway:
+  replicas: 0
+bloomPlanner:
+  replicas: 0
+bloomBuilder:
+  replicas: 0
+bloomGateway:
+  replicas: 0
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+minio:
+  enabled: false
+sidecar:
+  rules:
+    enabled: false

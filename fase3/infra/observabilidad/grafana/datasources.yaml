@@ -1,0 +1,94 @@
+# Datasources de Grafana con UID fijos y los saltos métrica → logs, log → traza y traza → logs.
+# El sidecar de Grafana carga todo ConfigMap con grafana_datasource: "1"; un $ literal se escribe $$.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources-ticketera
+  namespace: observabilidad
+  labels:
+    grafana_datasource: "1"
+    app.kubernetes.io/part-of: ticketera
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    prune: true
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://monitoreo-kube-prometheus-prometheus.observabilidad.svc.cluster.local:9090
+        isDefault: true
+        editable: false
+        jsonData:
+          httpMethod: POST
+          timeInterval: 15s
+        correlations:
+          - targetUID: loki
+            label: Logs del servicio
+            description: Logs de los pods del servicio de la serie en el mismo rango de tiempo
+            type: query
+            config:
+              type: query
+              field: servicio
+              target:
+                expr: '{namespace="aplicacion", app="$${servicio}"}'
+                queryType: range
+          - targetUID: loki
+            label: Errores del servicio
+            description: Solo las líneas WARN y ERROR del servicio de la serie
+            type: query
+            config:
+              type: query
+              field: servicio
+              target:
+                expr: '{namespace="aplicacion", app="$${servicio}", level=~"WARN|ERROR"}'
+                queryType: range
+
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki.observabilidad.svc.cluster.local:3100
+        editable: false
+        jsonData:
+          maxLines: 1000
+          derivedFields:
+            - name: trace_id
+              matcherType: label
+              matcherRegex: trace_id
+              datasourceUid: jaeger
+              url: '$${__value.raw}'
+              urlDisplayLabel: Ver traza en Jaeger
+            - name: traza en la línea
+              matcherType: regex
+              matcherRegex: '"trace_id":\s*"([0-9a-f]{32})"'
+              datasourceUid: jaeger
+              url: '$${__value.raw}'
+              urlDisplayLabel: Ver traza en Jaeger
+
+      - name: Jaeger
+        uid: jaeger
+        type: jaeger
+        access: proxy
+        url: http://jaeger.observabilidad.svc.cluster.local:16686
+        editable: false
+        jsonData:
+          nodeGraph:
+            enabled: true
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: -5m
+            spanEndTimeShift: 5m
+            customQuery: true
+            query: '{namespace="aplicacion"} | trace_id="$${__trace.traceId}"'
+
+      - name: Alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://monitoreo-kube-prometheus-alertmanager.observabilidad.svc.cluster.local:9093
+        editable: false
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
