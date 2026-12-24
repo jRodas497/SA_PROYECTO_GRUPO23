@@ -1,0 +1,133 @@
+# Valores del chart oficial de Jenkins para la Fase 3; ajustes y agentes los completa instalar.sh en cada instalación
+
+# Controller sin ejecutores, sin nodo fijo y configurado entero con JCasC
+controller:
+  image:
+    pullPolicy: IfNotPresent
+  numExecutors: 0
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { cpu: "1", memory: 2Gi }
+  javaOpts: "-XX:MaxRAMPercentage=70"
+  # Usuario administrador desde el Secret jenkins-admin que crea instalar.sh
+  admin:
+    createSecret: false
+    existingSecret: jenkins-admin
+  # Cada clave de jenkins-credenciales llega a JCasC como ${jenkins-credenciales-<clave>}
+  additionalExistingSecrets:
+    - { name: jenkins-credenciales, keyName: github-usuario }
+    - { name: jenkins-credenciales, keyName: github-token }
+  # Versiones compatibles con el Jenkins del chart (2.580.3)
+  installPlugins:
+    - kubernetes:4568.v451eb_61b_83ea_
+    - workflow-aggregator:608.v67378e9d3db_1
+    - git:5.11.1
+    - configuration-as-code:2160.v83dd55ee0c65
+    - job-dsl:3759.v91c1108cc4dd
+    - junit:1458.1460.vd53b_087eeb_2c
+    - timestamper:1042.v7996c05c9c96
+    - lockable-resources:1633.vfa_1a_23e30db_2
+  # Recarga de JCasC con recursos reservados, para que no quede sin requests
+  sidecars:
+    configAutoReload:
+      resources:
+        requests: { cpu: 10m, memory: 64Mi }
+        limits: { cpu: 100m, memory: 128Mi }
+  # Credencial de lectura de GitHub, variables globales del pipeline y trabajo multibranch
+  JCasC:
+    overwriteConfiguration: true
+    configScripts:
+      credenciales: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - usernamePassword:
+                      scope: GLOBAL
+                      id: github-lectura
+                      description: Lectura del repositorio en GitHub
+                      username: "${jenkins-credenciales-github-usuario}"
+                      password: "${jenkins-credenciales-github-token}"
+      variables: |
+        jenkins:
+          globalNodeProperties:
+            - envVars:
+                env:
+                  - key: REGISTRO_IMAGENES
+                    value: "{{ required "falta ajustes.registro" .Values.ajustes.registro }}"
+                  - key: CUENTA_SERVICIO
+                    value: "{{ required "falta ajustes.cuenta" .Values.ajustes.cuenta }}"
+                  - key: AUDIENCIA
+                    value: "{{ required "falta ajustes.audiencia" .Values.ajustes.audiencia }}"
+      trabajos: |
+        jobs:
+          - script: >
+              multibranchPipelineJob('ticketera') {
+                displayName('Ticketera, producción')
+                branchSources {
+                  branchSource {
+                    source {
+                      git {
+                        id('ticketera')
+                        remote('{{ required "falta ajustes.repositorio" .Values.ajustes.repositorio }}')
+                        credentialsId('github-lectura')
+                        traits {
+                          gitBranchDiscovery()
+                          headWildcardFilter {
+                            includes('develop main')
+                            excludes('')
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                factory { workflowBranchProjectFactory { scriptPath('fase3/Jenkinsfile') } }
+                triggers { periodicFolderTrigger { interval('5m') } }
+                orphanedItemStrategy { discardOldItems { numToKeep(5) } }
+              }
+
+# Agentes por WebSocket; solo las dos plantillas propias, la de ci con la audiencia de esta instalación
+agent:
+  websocket: true
+  namespace: ci
+  containerCap: 2
+  disableDefaultAgent: true
+  podTemplates:
+    agente-ci: |
+      - name: agente-ci
+        label: agente-ci
+        namespace: ci
+        slaveConnectTimeoutStr: "300"
+        yaml: |-
+          {{- required "falta agentes.ci" .Values.agentes.ci | replace "__AUDIENCIA__" (required "falta ajustes.audiencia" .Values.ajustes.audiencia) | nindent 4 }}
+    agente-despliegue: |
+      - name: agente-despliegue
+        label: agente-despliegue
+        namespace: plataforma
+        slaveConnectTimeoutStr: "300"
+        yaml: |-
+          {{- required "falta agentes.despliegue" .Values.agentes.despliegue | nindent 4 }}
+
+# Volumen del controller
+persistence:
+  size: 8Gi
+
+# Cuenta jenkins y sus permisos, creados por instalar.sh desde el RBAC de la Fase 2 y ci.yaml
+serviceAccount:
+  create: false
+  name: jenkins
+rbac:
+  create: false
+
+# Datos de cada instalación; instalar.sh los toma de un archivo fuera de Git
+ajustes:
+  registro: ""
+  cuenta: ""
+  audiencia: ""
+  repositorio: ""
+
+# Contenido de los pods de agente; instalar.sh los pasa con --set-file
+agentes:
+  ci: ""
+  despliegue: ""
