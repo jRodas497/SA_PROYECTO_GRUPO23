@@ -1,0 +1,7 @@
+# Valores de producción de la fachada; la imagen es Envoy público y no se cambia
+rutas:
+  # Métodos de Inventario hacia el servicio extraído, como quedaron después del corte
+  obtenerDisponibilidad:
+    destino: inventario
+  reservarAsiento:
+    destino: inventario

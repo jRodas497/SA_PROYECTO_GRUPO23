@@ -1,0 +1,4 @@
+# Valores de producción del cliente web; registro y etiqueta llegan por --set desde desplegar.sh
+imagen:
+  # Sin Secret de descarga: los nodos usan el plugin de credenciales del kubelet
+  secretosDescarga: []
