@@ -1,5 +1,11 @@
 package ticketera.plataforma.outbox;
 
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Scope;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -13,6 +19,7 @@ import org.slf4j.spi.LoggingEventBuilder;
 import ticketera.plataforma.eventos.ConversorDeEventos;
 import ticketera.plataforma.eventos.ErrorDeConversion;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /** PublicadorDeOutbox lleva a Kafka, cada cierto intervalo, las filas pendientes de todas las tablas outbox */
 public final class PublicadorDeOutbox {
@@ -26,22 +33,33 @@ public final class PublicadorDeOutbox {
     /** REVISAR es la operación de las líneas que tratan del atraso de una tabla */
     private static final String REVISAR = "revisarOutbox";
 
+    /** INSTRUMENTACION es el nombre con el que se registran los spans de envío del publicador */
+    public static final String INSTRUMENTACION = "ticketera.outbox";
+
     private final RepositorioDePendientes pendientes;
     private final ConversorDeEventos conversor;
     private final ProductorDeEventos productor;
     private final PropiedadesDeEventos propiedades;
+    private final Tracer tracer;
     private final Set<String> conAtraso = new HashSet<>();
     private ScheduledExecutorService programador;
     private boolean fallaDeEnvioAvisada;
     private volatile boolean deteniendo;
 
-    /** PublicadorDeOutbox recibe las tablas, el conversor, el productor y la configuración */
+    /** PublicadorDeOutbox recibe las tablas, el conversor, el productor y la configuración, sin exportar trazas */
     public PublicadorDeOutbox(RepositorioDePendientes pendientes, ConversorDeEventos conversor,
             ProductorDeEventos productor, PropiedadesDeEventos propiedades) {
+        this(pendientes, conversor, productor, propiedades, OpenTelemetry.noop());
+    }
+
+    /** PublicadorDeOutbox recibe además el SDK con el que abre un span de envío por cada fila */
+    public PublicadorDeOutbox(RepositorioDePendientes pendientes, ConversorDeEventos conversor,
+            ProductorDeEventos productor, PropiedadesDeEventos propiedades, OpenTelemetry openTelemetry) {
         this.pendientes = pendientes;
         this.conversor = conversor;
         this.productor = productor;
         this.propiedades = propiedades;
+        this.tracer = openTelemetry.getTracer(INSTRUMENTACION);
     }
 
     /** iniciar programa los ciclos en un hilo propio, dejando el intervalo entre el fin de uno y el siguiente */
@@ -107,14 +125,37 @@ public final class PublicadorDeOutbox {
         }
     }
 
-    /** publicar procesa una fila con su correlación abierta e indica si se puede seguir con el lote */
+    /**
+     * publicar abre el span de envío como hijo del traceparent guardado con la fila, así el envío queda en la misma
+     * traza que la operación que escribió el evento, y procesa la fila dentro de él
+     */
     private boolean publicar(String esquema, EventoPendiente evento) {
+        Span span = tracer.spanBuilder("send " + evento.topico())
+                .setParent(TrazasW3C.contextoDe(evento.traza()))
+                .setSpanKind(SpanKind.PRODUCER)
+                .setAttribute("messaging.system", "kafka")
+                .setAttribute("messaging.operation.type", "send")
+                .setAttribute("messaging.destination.name", evento.topico())
+                .setAttribute("messaging.message.id", evento.id().toString())
+                .setAttribute("messaging.kafka.message.key", evento.clave())
+                .setAttribute("ticketera.outbox.tabla", esquema + ".outbox")
+                .startSpan();
+        try (Scope activo = span.makeCurrent()) {
+            return publicarFila(esquema, evento, span);
+        } finally {
+            span.end();
+        }
+    }
+
+    /** publicarFila procesa una fila con su correlación abierta e indica si se puede seguir con el lote */
+    private boolean publicarFila(String esquema, EventoPendiente evento, Span span) {
         String correlacion = Correlacion.normalizar(evento.correlacion());
         try (Correlacion.Ambito ambito = Correlacion.abrir(correlacion)) {
             GenericRecord registro;
             try {
                 registro = conversor.convertir(evento.tipoEvento(), evento.topico(), evento.contenido());
             } catch (ErrorDeConversion falla) {
+                span.setStatus(StatusCode.ERROR, "contenido inválido");
                 abandonarSiSeAgota(esquema, evento, falla.getMessage());
                 return true;
             }
@@ -123,12 +164,16 @@ public final class PublicadorDeOutbox {
             try {
                 confirmacion = productor.enviar(evento, registro, correlacion);
             } catch (FalloDeEnvio falla) {
+                span.setStatus(StatusCode.ERROR, "envío fallido");
+                span.recordException(falla);
                 long duracion = (System.nanoTime() - inicio) / 1_000_000;
                 pendientes.marcarErrorTransitorio(esquema, evento.id(), falla.getMessage());
                 avisarFallaDeEnvio(esquema, evento, falla.getMessage(), duracion);
                 return false;
             }
             long duracion = (System.nanoTime() - inicio) / 1_000_000;
+            span.setAttribute("messaging.destination.partition.id", String.valueOf(confirmacion.particion()));
+            span.setAttribute("messaging.kafka.offset", confirmacion.offset());
             pendientes.marcarPublicado(esquema, evento.id());
             registrarPublicado(esquema, evento, confirmacion, duracion);
             return true;

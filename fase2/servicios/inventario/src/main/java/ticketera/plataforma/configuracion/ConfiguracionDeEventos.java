@@ -1,5 +1,6 @@
 package ticketera.plataforma.configuracion;
 
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -18,13 +19,16 @@ import ticketera.plataforma.outbox.PublicadorDeOutbox;
 @EnableConfigurationProperties(PropiedadesDeEventos.class)
 public class ConfiguracionDeEventos {
 
-    /** publicadorDeOutbox crea el publicador, lo arranca con la aplicación y lo detiene antes de cerrar la base */
+    /**
+     * publicadorDeOutbox crea el publicador con el SDK de trazas, lo arranca con la aplicación y lo detiene antes de
+     * cerrar la base
+     */
     @Bean(initMethod = "iniciar", destroyMethod = "detener")
     PublicadorDeOutbox publicadorDeOutbox(JdbcClient jdbc, PlatformTransactionManager gestor,
-            PropiedadesDeEventos propiedades) {
+            PropiedadesDeEventos propiedades, OpenTelemetry openTelemetry) {
         PendientesJdbc pendientes = new PendientesJdbc(jdbc, gestor, ModulosDePersistencia.NOMBRES,
                 propiedades.refrescoTablas(), Clock.systemUTC());
         return new PublicadorDeOutbox(pendientes, new ConversorDeEventos(new EsquemasDeEventos()),
-                ProductorKafkaAvro.conectadoA(propiedades), propiedades);
+                ProductorKafkaAvro.conectadoA(propiedades), propiedades, openTelemetry);
     }
 }

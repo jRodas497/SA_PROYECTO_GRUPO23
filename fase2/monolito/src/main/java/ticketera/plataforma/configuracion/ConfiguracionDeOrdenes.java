@@ -1,6 +1,7 @@
 package ticketera.plataforma.configuracion;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +41,7 @@ import ticketera.pagos.aplicacion.CobrarOrden;
 import ticketera.pagos.aplicacion.RevertirPago;
 import ticketera.plataforma.idempotencia.ConsumidorIdempotente;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 import ticketera.plataforma.outbox.PropiedadesDeEventos;
 
 /**
@@ -54,16 +56,16 @@ public class ConfiguracionDeOrdenes {
     /** RELOJ es el reloj de todos los casos de uso de Órdenes, en UTC */
     private static final Clock RELOJ = Clock.systemUTC();
 
-    /** repositorioDeOrdenes guarda en cada orden y en cada paso de la Saga la correlación en curso */
+    /** repositorioDeOrdenes guarda la correlación en curso en cada orden y en cada paso, y la traza con la orden */
     @Bean
     RepositorioOrdenes repositorioDeOrdenes(JdbcClient jdbc) {
-        return new OrdenesJdbc(jdbc, Correlacion::actual);
+        return new OrdenesJdbc(jdbc, Correlacion::actual, TrazasW3C::traceparentActual);
     }
 
-    /** outboxDeOrdenes escribe OrdenCreada en ordenes.outbox con la correlación en curso */
+    /** outboxDeOrdenes escribe OrdenCreada en ordenes.outbox con la correlación y la traza en curso */
     @Bean
     PublicadorEventos outboxDeOrdenes(JdbcClient jdbc) {
-        return new OutboxJdbc(jdbc, Correlacion::actual);
+        return new OutboxJdbc(jdbc, Correlacion::actual, TrazasW3C::traceparentActual);
     }
 
     @Bean
@@ -118,18 +120,23 @@ public class ConfiguracionDeOrdenes {
     /** tareasDeLaSaga pide los cobros nuevos y retoma las órdenes detenidas; las ejecuta el @EnableScheduling */
     @Bean
     TareasDeLaSaga tareasDeLaSaga(OrquestadorDeCompra saga,
-            @Value("${ticketera.ordenes.saga.detenida-tras:PT30S}") Duration detenidaTras) {
-        return new TareasDeLaSaga(saga, detenidaTras);
+            @Value("${ticketera.ordenes.saga.detenida-tras:PT30S}") Duration detenidaTras,
+            OpenTelemetry openTelemetry) {
+        return new TareasDeLaSaga(saga, detenidaTras, openTelemetry);
     }
 
-    /** consumidorDeLaSaga escucha pago-aprobado, pago-rechazado y reserva-expirada mientras vive la aplicación */
+    /**
+     * consumidorDeLaSaga escucha pago-aprobado, pago-rechazado y reserva-expirada mientras vive la aplicación y abre un
+     * span por cada evento
+     */
     @Bean(initMethod = "iniciar", destroyMethod = "detener")
     ConsumidorDeLaSaga consumidorDeLaSaga(PropiedadesDeEventos propiedades, PropiedadesDelConsumidorDeLaSaga consumidor,
-            MeterRegistry registro, OrquestadorDeCompra saga, ConsumidorIdempotente idempotente) {
+            MeterRegistry registro, OrquestadorDeCompra saga, ConsumidorIdempotente idempotente,
+            OpenTelemetry openTelemetry) {
         EventosDeLaSaga eventos = EventosDeLaSaga.de(saga);
         return ConsumidorDeLaSaga.conectadoA(propiedades, consumidor, registro,
                 (topico, valor) -> eventos.atender(topico, valor).map(EstadoOrden::name).orElse("SIN_ORDEN"),
-                idempotente::procesar);
+                idempotente::procesar, openTelemetry);
     }
 
     /** servicioDeOrdenes crea el servicio gRPC de Órdenes, que el servidor publica por ser un bean */
