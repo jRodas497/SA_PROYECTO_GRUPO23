@@ -1,0 +1,80 @@
+# Alertas de los servicios: caída, lag de la Saga en Kafka y detector de anomalías (ver ADR-018)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ticketera-servicios
+  namespace: observabilidad
+  labels:
+    app.kubernetes.io/part-of: ticketera
+spec:
+  groups:
+    # Un servicio sin ningún pod que responda al scrape, o sin pods; cliente-web no expone métricas y se mira su Deployment
+    - name: ticketera-servicios
+      rules:
+        - alert: ServicioCaido
+          expr: |
+            max by (servicio) (
+              sum by (servicio) (up{namespace=~"aplicacion|plataforma", servicio=~"monolito|inventario|pagos|fachada|detector"}) == 0
+              or absent(up{namespace="aplicacion", servicio="monolito"})
+              or absent(up{namespace="aplicacion", servicio="inventario"})
+              or absent(up{namespace="aplicacion", servicio="pagos"})
+              or absent(up{namespace="plataforma", servicio="fachada"})
+              or absent(up{namespace="aplicacion", servicio="detector"})
+              or label_replace(max by (deployment) (kube_deployment_status_replicas_available{namespace="aplicacion", deployment="cliente-web"}) == 0, "servicio", "$1", "deployment", "(.+)")
+              or label_replace(absent(kube_deployment_status_replicas_available{namespace="aplicacion", deployment="cliente-web"}), "servicio", "cliente-web", "", "")
+            )
+          for: 1m
+          labels:
+            severity: critica
+            equipo: ticketera
+          annotations:
+            resumen: "{{ $labels.servicio }} no tiene ningún pod que responda"
+            significado: "Ninguna réplica del servicio contesta: las llamadas que dependen de él fallan o quedan esperando."
+            runbook: fase3/docs/operacion-runbook.md#serviciocaido
+            dashboard: ticketera-red
+
+    # Lag del grupo ordenes-saga; -1 es una partición sin offset confirmado y no se suma, porque restaría lag real
+    - name: ticketera-kafka
+      rules:
+        - alert: KafkaLagAlto
+          expr: sum by (consumergroup, topic) (kafka_consumergroup_lag >= 0) > 100
+          for: 2m
+          labels:
+            severity: advertencia
+            equipo: ticketera
+            servicio: monolito
+          annotations:
+            resumen: "{{ $value }} mensajes sin leer en {{ $labels.topic }} para el grupo {{ $labels.consumergroup }}"
+            significado: "La Saga no alcanza a leer los eventos de pago o de expiración: las órdenes se quedan sin confirmar aunque el pago ya pasó."
+            runbook: fase3/docs/operacion-runbook.md#kafkalagalto
+            dashboard: ticketera-kafka
+
+    # Detector Random Cut Forest: puntaje sobre su umbral durante 30 s y detector que dejó de leer Prometheus
+    - name: ticketera-detector
+      rules:
+        - alert: AnomaliaDetectada
+          expr: max by (objetivo) (ticketera_anomalia_puntaje) > on (objetivo) max by (objetivo) (ticketera_anomalia_umbral)
+          for: 30s
+          labels:
+            severity: advertencia
+            equipo: ticketera
+            servicio: "{{ $labels.objetivo }}"
+          annotations:
+            resumen: "Puntaje de anomalía {{ $value | printf \"%.2f\" }} en {{ $labels.objetivo }}, sobre su umbral"
+            significado: "La latencia, los errores o el tráfico de {{ $labels.objetivo }} se salen de lo normal. Puede avisar antes de que se gaste el presupuesto del SLO."
+            runbook: fase3/docs/operacion-runbook.md#anomaliadetectada
+            dashboard: ticketera-anomalia
+        - alert: DetectorSinDatos
+          expr: |
+            time() - max(ticketera_anomalia_ultima_consulta_segundos) > 60
+            or absent(ticketera_anomalia_ultima_consulta_segundos)
+          for: 1m
+          labels:
+            severity: advertencia
+            equipo: ticketera
+            servicio: detector
+          annotations:
+            resumen: "El detector no consulta Prometheus hace más de un minuto"
+            significado: "Sin lecturas no hay puntaje: un detector detenido parece «todo normal». La alerta de anomalía no puede avisar."
+            runbook: fase3/docs/operacion-runbook.md#detectorsindatos
+            dashboard: ticketera-anomalia

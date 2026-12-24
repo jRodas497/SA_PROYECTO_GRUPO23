@@ -1,0 +1,163 @@
+# Pruebas de las series y alertas de los dos SLO
+rule_files:
+  - ../reglas/slo.reglas.yaml
+evaluation_interval: 15s
+tests:
+  # Desde el minuto 10 cada cobro falla con Unavailable: un tercio de las llamadas de la compra; ninguna de las dos alertas está antes
+  - interval: 15s
+    input_series:
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ReservarAsiento",grpc_code="OK"}
+      values: 0+15x240
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="OK"}
+      values: 0+15x240
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="pagos",grpc_service="ticketera.v1.PagosService",grpc_method="CobrarOrden",grpc_code="OK"}
+      values: 0+15x40 600x200
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="pagos",grpc_service="ticketera.v1.PagosService",grpc_method="CobrarOrden",grpc_code="Unavailable"}
+      values: _x40 0+15x200
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ObtenerDisponibilidad",grpc_code="OK"}
+      values: 0+150x240
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="FailedPrecondition"}
+      values: 0+15x240
+    alert_rule_test:
+    - eval_time: 11m
+      alertname: CompraConsumoRapido
+      exp_alerts: []
+    - eval_time: 11m
+      alertname: CompraConsumoLento
+      exp_alerts: []
+    - eval_time: 14m
+      alertname: CompraConsumoRapido
+      exp_alerts:
+      - exp_labels:
+          severity: critica
+          equipo: ticketera
+          slo: compra
+          servicio: inventario, monolito y pagos
+        exp_annotations:
+          resumen: 20.21% de las llamadas de la compra fallan por el servidor en los últimos 5 minutos
+          significado: 'Las fallas gastan el presupuesto del día 12 veces más rápido de lo permitido: a este ritmo se acaba en 2 horas. Hay compradores que no pueden reservar, ordenar o pagar.'
+          runbook: fase3/docs/operacion-runbook.md#compraconsumorapido
+          dashboard: ticketera-slo
+    - eval_time: 14m
+      alertname: CompraConsumoLento
+      exp_alerts:
+      - exp_labels:
+          severity: advertencia
+          equipo: ticketera
+          slo: compra
+          servicio: inventario, monolito y pagos
+        exp_annotations:
+          resumen: 7.143% de las llamadas de la compra fallan por el servidor en los últimos 30 minutos
+          significado: 'Las fallas gastan el presupuesto del día al doble de lo permitido: a este ritmo se acaba en 12 horas. No es una caída, pero algo falla de forma constante.'
+          runbook: fase3/docs/operacion-runbook.md#compraconsumolento
+          dashboard: ticketera-slo
+    promql_expr_test:
+    - expr: ticketera_slo:compra_errores:ratio_rate5m
+      eval_time: 9m
+      exp_samples:
+      - labels: ticketera_slo:compra_errores:ratio_rate5m
+        value: 0
+  # Un 5 % de errores constante desde el minuto 40: solo el consumo lento avisa, unos 14 minutos después
+  - interval: 15s
+    input_series:
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="OK"}
+      values: 0+57x400
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="Internal"}
+      values: _x160 0+3x240
+    alert_rule_test:
+    - eval_time: 50m
+      alertname: CompraConsumoLento
+      exp_alerts: []
+    - eval_time: 57m
+      alertname: CompraConsumoLento
+      exp_alerts:
+      - exp_labels:
+          severity: advertencia
+          equipo: ticketera
+          slo: compra
+          servicio: inventario, monolito y pagos
+        exp_annotations:
+          resumen: 2.896% de las llamadas de la compra fallan por el servidor en los últimos 30 minutos
+          significado: 'Las fallas gastan el presupuesto del día al doble de lo permitido: a este ritmo se acaba en 12 horas. No es una caída, pero algo falla de forma constante.'
+          runbook: fase3/docs/operacion-runbook.md#compraconsumolento
+          dashboard: ticketera-slo
+    - eval_time: 57m
+      alertname: CompraConsumoRapido
+      exp_alerts: []
+  # Con menos de 15 llamadas en 5 minutos, dos errores de tres no despiertan a nadie
+  - interval: 1m
+    input_series:
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="OK"}
+      values: 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="Internal"}
+      values: 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 2 2 2
+    alert_rule_test:
+    - eval_time: 14m
+      alertname: CompraConsumoRapido
+      exp_alerts: []
+  # El presupuesto restante baja con los errores del día: 0,5 % de errores deja la mitad
+  - interval: 1m
+    input_series:
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="OK"}
+      values: 0+199x120
+    - series: grpc_server_handled_total{namespace="aplicacion",servicio="monolito",grpc_service="ticketera.v1.OrdenesService",grpc_method="CrearOrden",grpc_code="Internal"}
+      values: 0+1x120
+    promql_expr_test:
+    - expr: round(ticketera_slo:compra_presupuesto:restante, 0.01)
+      eval_time: 2h
+      exp_samples:
+      - labels: '{}'
+        value: 0.5
+  # Desde el minuto 10 ninguna reserva baja de 0,5 s: avisan los dos consumos del SLO de ReservarAsiento
+  - interval: 15s
+    input_series:
+    - series: grpc_server_handling_seconds_count{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ReservarAsiento"}
+      values: 0+15x200
+    - series: grpc_server_handling_seconds_bucket{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ReservarAsiento",le="0.5"}
+      values: 0+15x40 600x160
+    - series: grpc_server_handling_seconds_bucket{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ReservarAsiento",le="+Inf"}
+      values: 0+15x200
+    alert_rule_test:
+    - eval_time: 12m
+      alertname: ReservaConsumoRapido
+      exp_alerts: []
+    - eval_time: 16m
+      alertname: ReservaConsumoRapido
+      exp_alerts:
+      - exp_labels:
+          severity: critica
+          equipo: ticketera
+          slo: reserva
+          servicio: inventario
+        exp_annotations:
+          resumen: 100% de las llamadas a ReservarAsiento tardan más de 0,5 s en los últimos 5 minutos
+          significado: 'Las reservas lentas gastan el presupuesto del día 12 veces más rápido de lo permitido: a este ritmo se acaba en 2 horas. Elegir un asiento se siente detenido.'
+          runbook: fase3/docs/operacion-runbook.md#reservaconsumorapido
+          dashboard: ticketera-slo
+    - eval_time: 16m
+      alertname: ReservaConsumoLento
+      exp_alerts:
+      - exp_labels:
+          severity: advertencia
+          equipo: ticketera
+          slo: reserva
+          servicio: inventario
+        exp_annotations:
+          resumen: 37.5% de las llamadas a ReservarAsiento tardan más de 0,5 s en los últimos 30 minutos
+          significado: 'Las reservas lentas gastan el presupuesto del día al doble de lo permitido: a este ritmo se acaba en 12 horas.'
+          runbook: fase3/docs/operacion-runbook.md#reservaconsumolento
+          dashboard: ticketera-slo
+  # Una reserva lenta de cada veinte es justo el objetivo: no hay alerta
+  - interval: 15s
+    input_series:
+    - series: grpc_server_handling_seconds_count{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ReservarAsiento"}
+      values: 0+20x240
+    - series: grpc_server_handling_seconds_bucket{namespace="aplicacion",servicio="inventario",grpc_service="ticketera.v1.InventarioService",grpc_method="ReservarAsiento",le="0.5"}
+      values: 0+19x240
+    alert_rule_test:
+    - eval_time: 60m
+      alertname: ReservaConsumoLento
+      exp_alerts: []
+    - eval_time: 60m
+      alertname: ReservaConsumoRapido
+      exp_alerts: []

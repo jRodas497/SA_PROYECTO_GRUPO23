@@ -1,0 +1,204 @@
+# Pruebas de las alertas de caída, lag de Kafka y detector
+rule_files:
+  - ../reglas/servicios.reglas.yaml
+evaluation_interval: 15s
+tests:
+  # Todo responde: ninguna alerta de caída
+  - interval: 15s
+    input_series:
+    - series: up{namespace="aplicacion",servicio="monolito",pod="monolito-0",job="monolito"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="inventario",pod="inventario-0",job="inventario"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="pagos",pod="pagos-0",job="pagos"}
+      values: 1x40
+    - series: up{namespace="plataforma",servicio="fachada",pod="fachada-0",job="fachada"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="detector",pod="detector-0",job="detector"}
+      values: 1x40
+    - series: kube_deployment_status_replicas_available{namespace="aplicacion",deployment="cliente-web",pod="ksm-0"}
+      values: 2x40
+    alert_rule_test:
+    - eval_time: 8m
+      alertname: ServicioCaido
+      exp_alerts: []
+  # Pagos deja de responder al scrape en el minuto 5 e Inventario se queda sin pods; avisa cada uno después de 1 minuto
+  - interval: 15s
+    input_series:
+    - series: up{namespace="aplicacion",servicio="monolito",pod="monolito-0",job="monolito"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="inventario",pod="inventario-0",job="inventario"}
+      values: 1x20 stale
+    - series: up{namespace="aplicacion",servicio="pagos",pod="pagos-0",job="pagos"}
+      values: 1x20 0x20
+    - series: up{namespace="plataforma",servicio="fachada",pod="fachada-0",job="fachada"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="detector",pod="detector-0",job="detector"}
+      values: 1x40
+    - series: kube_deployment_status_replicas_available{namespace="aplicacion",deployment="cliente-web",pod="ksm-0"}
+      values: 2x40
+    alert_rule_test:
+    - eval_time: 5m30s
+      alertname: ServicioCaido
+      exp_alerts: []
+    - eval_time: 7m
+      alertname: ServicioCaido
+      exp_alerts:
+      - exp_labels:
+          servicio: inventario
+          severity: critica
+          equipo: ticketera
+        exp_annotations:
+          resumen: inventario no tiene ningún pod que responda
+          significado: 'Ninguna réplica del servicio contesta: las llamadas que dependen de él fallan o quedan esperando.'
+          runbook: fase3/docs/operacion-runbook.md#serviciocaido
+          dashboard: ticketera-red
+      - exp_labels:
+          servicio: pagos
+          severity: critica
+          equipo: ticketera
+        exp_annotations:
+          resumen: pagos no tiene ningún pod que responda
+          significado: 'Ninguna réplica del servicio contesta: las llamadas que dependen de él fallan o quedan esperando.'
+          runbook: fase3/docs/operacion-runbook.md#serviciocaido
+          dashboard: ticketera-red
+  # El cliente web, que no tiene métricas propias, queda sin réplicas disponibles
+  - interval: 15s
+    input_series:
+    - series: up{namespace="aplicacion",servicio="monolito",pod="monolito-0",job="monolito"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="inventario",pod="inventario-0",job="inventario"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="pagos",pod="pagos-0",job="pagos"}
+      values: 1x40
+    - series: up{namespace="plataforma",servicio="fachada",pod="fachada-0",job="fachada"}
+      values: 1x40
+    - series: up{namespace="aplicacion",servicio="detector",pod="detector-0",job="detector"}
+      values: 1x40
+    - series: kube_deployment_status_replicas_available{namespace="aplicacion",deployment="cliente-web",pod="ksm-0"}
+      values: 2x20 0x20
+    alert_rule_test:
+    - eval_time: 7m
+      alertname: ServicioCaido
+      exp_alerts:
+      - exp_labels:
+          servicio: cliente-web
+          severity: critica
+          equipo: ticketera
+        exp_annotations:
+          resumen: cliente-web no tiene ningún pod que responda
+          significado: 'Ninguna réplica del servicio contesta: las llamadas que dependen de él fallan o quedan esperando.'
+          runbook: fase3/docs/operacion-runbook.md#serviciocaido
+          dashboard: ticketera-red
+  # El lag crece en una partición y otra vale -1; el -1 no se resta y avisa con 101 mensajes
+  - interval: 15s
+    input_series:
+    - series: kafka_consumergroup_lag{consumergroup="ordenes-saga",topic="pago-aprobado",partition="0"}
+      values: -1x40
+    - series: kafka_consumergroup_lag{consumergroup="ordenes-saga",topic="pago-aprobado",partition="1"}
+      values: 0x8 101x32
+    - series: kafka_consumergroup_lag{consumergroup="ordenes-saga",topic="reserva-expirada",partition="0"}
+      values: -1x40
+    alert_rule_test:
+    - eval_time: 3m
+      alertname: KafkaLagAlto
+      exp_alerts: []
+    - eval_time: 5m
+      alertname: KafkaLagAlto
+      exp_alerts:
+      - exp_labels:
+          consumergroup: ordenes-saga
+          topic: pago-aprobado
+          severity: advertencia
+          equipo: ticketera
+          servicio: monolito
+        exp_annotations:
+          resumen: 101 mensajes sin leer en pago-aprobado para el grupo ordenes-saga
+          significado: 'La Saga no alcanza a leer los eventos de pago o de expiración: las órdenes se quedan sin confirmar aunque el pago ya pasó.'
+          runbook: fase3/docs/operacion-runbook.md#kafkalagalto
+          dashboard: ticketera-kafka
+  # Un pico de lag que se lee en menos de 2 minutos no avisa
+  - interval: 15s
+    input_series:
+    - series: kafka_consumergroup_lag{consumergroup="ordenes-saga",topic="pago-aprobado",partition="1"}
+      values: 0x8 500x4 0x28
+    alert_rule_test:
+    - eval_time: 6m
+      alertname: KafkaLagAlto
+      exp_alerts: []
+  # El puntaje pasa el umbral en el minuto 2 en las dos réplicas; un NaN nunca alerta
+  - interval: 15s
+    input_series:
+    - series: ticketera_anomalia_puntaje{objetivo="pagos",pod="a",servicio="detector"}
+      values: 1x8 5x16
+    - series: ticketera_anomalia_puntaje{objetivo="pagos",pod="b",servicio="detector"}
+      values: 1x8 4.5x16
+    - series: ticketera_anomalia_umbral{objetivo="pagos",pod="a",servicio="detector"}
+      values: 2.99x24
+    - series: ticketera_anomalia_umbral{objetivo="pagos",pod="b",servicio="detector"}
+      values: 2.99x24
+    - series: ticketera_anomalia_puntaje{objetivo="monolito",pod="a",servicio="detector"}
+      values: NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN
+    - series: ticketera_anomalia_umbral{objetivo="monolito",pod="a",servicio="detector"}
+      values: 2.99x24
+    - series: ticketera_anomalia_ultima_consulta_segundos{objetivo="pagos",pod="a",servicio="detector"}
+      values: 0+15x24
+    alert_rule_test:
+    - eval_time: 2m15s
+      alertname: AnomaliaDetectada
+      exp_alerts: []
+    - eval_time: 3m
+      alertname: AnomaliaDetectada
+      exp_alerts:
+      - exp_labels:
+          objetivo: pagos
+          severity: advertencia
+          equipo: ticketera
+          servicio: pagos
+        exp_annotations:
+          resumen: Puntaje de anomalía 5.00 en pagos, sobre su umbral
+          significado: La latencia, los errores o el tráfico de pagos se salen de lo normal. Puede avisar antes de que se gaste el presupuesto del SLO.
+          runbook: fase3/docs/operacion-runbook.md#anomaliadetectada
+          dashboard: ticketera-anomalia
+    - eval_time: 5m
+      alertname: DetectorSinDatos
+      exp_alerts: []
+  # El detector deja de consultar en el minuto 5: avisa pasado 1 minuto sin datos más 1 minuto sostenido
+  - interval: 15s
+    input_series:
+    - series: ticketera_anomalia_ultima_consulta_segundos{objetivo="pagos",pod="a",servicio="detector"}
+      values: 0+15x20 300x20
+    alert_rule_test:
+    - eval_time: 6m30s
+      alertname: DetectorSinDatos
+      exp_alerts: []
+    - eval_time: 8m
+      alertname: DetectorSinDatos
+      exp_alerts:
+      - exp_labels:
+          severity: advertencia
+          equipo: ticketera
+          servicio: detector
+        exp_annotations:
+          resumen: El detector no consulta Prometheus hace más de un minuto
+          significado: 'Sin lecturas no hay puntaje: un detector detenido parece «todo normal». La alerta de anomalía no puede avisar.'
+          runbook: fase3/docs/operacion-runbook.md#detectorsindatos
+          dashboard: ticketera-anomalia
+  # Sin la métrica del detector, por ejemplo con el Deployment en cero, también avisa
+  - interval: 15s
+    input_series:
+    - series: kafka_consumergroup_lag{consumergroup="ordenes-saga",topic="pago-aprobado",partition="1"}
+      values: '0x20'
+    alert_rule_test:
+    - eval_time: 2m
+      alertname: DetectorSinDatos
+      exp_alerts:
+      - exp_labels:
+          severity: advertencia
+          equipo: ticketera
+          servicio: detector
+        exp_annotations:
+          resumen: El detector no consulta Prometheus hace más de un minuto
+          significado: 'Sin lecturas no hay puntaje: un detector detenido parece «todo normal». La alerta de anomalía no puede avisar.'
+          runbook: fase3/docs/operacion-runbook.md#detectorsindatos
+          dashboard: ticketera-anomalia
