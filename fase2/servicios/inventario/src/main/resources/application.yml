@@ -109,6 +109,10 @@ logging:
   structured:
     format:
       console: logstash
+    json:
+      add:
+        service: ${OTEL_SERVICE_NAME:inventario}
+      customizer: ticketera.plataforma.observabilidad.CamposDeTrazaEnLogs
   level:
     org.springframework.security.oauth2.jwt: info
     org.apache.kafka: warn
