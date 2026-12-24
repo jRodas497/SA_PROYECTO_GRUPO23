@@ -1,0 +1,7 @@
+# Reglas de grabación y alertas de Ticketera; Prometheus toma todo PrometheusRule del clúster
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - slo.reglas.yaml
+  - servicios.reglas.yaml
+  - plataforma.reglas.yaml

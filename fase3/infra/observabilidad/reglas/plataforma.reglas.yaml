@@ -1,0 +1,37 @@
+# Alertas de la plataforma: nodo que dejó de estar listo y certificado de Let's Encrypt que no está listo (ver ADR-018)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ticketera-plataforma
+  namespace: observabilidad
+  labels:
+    app.kubernetes.io/part-of: ticketera
+spec:
+  groups:
+    # Condición Ready de cada nodo, de kube-state-metrics, y estado de cada Certificate, de cert-manager
+    - name: ticketera-plataforma
+      rules:
+        - alert: NodoNoListo
+          expr: max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
+          for: 1m
+          labels:
+            severity: critica
+            equipo: ticketera
+            servicio: "nodo {{ $labels.node }}"
+          annotations:
+            resumen: "El nodo {{ $labels.node }} no está listo"
+            significado: "Kubernetes dejó de recibir noticias del kubelet: la VM está apagada, sin red o sin recursos. Sus pods dejan de recibir tráfico y los que tienen disco local no se pueden mover."
+            runbook: fase3/docs/operacion-runbook.md#nodonolisto
+            dashboard: ticketera-nodos
+        - alert: CertificadoNoListo
+          expr: max by (namespace, name) (certmanager_certificate_ready_status{condition=~"False|Unknown"}) == 1
+          for: 2m
+          labels:
+            severity: critica
+            equipo: ticketera
+            servicio: "certificado {{ $labels.name }}"
+          annotations:
+            resumen: "El certificado {{ $labels.namespace }}/{{ $labels.name }} no está listo"
+            significado: "cert-manager no tiene un certificado válido para el sitio. Si el Secret falta, Traefik sirve su certificado autofirmado y el navegador avisa que el sitio no es seguro."
+            runbook: fase3/docs/operacion-runbook.md#certificadonolisto
+            dashboard: ticketera-nodos

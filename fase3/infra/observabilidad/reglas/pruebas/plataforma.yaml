@@ -1,0 +1,71 @@
+# Pruebas de las alertas de nodos y certificados
+rule_files:
+  - ../reglas/plataforma.reglas.yaml
+evaluation_interval: 15s
+tests:
+  # Un worker deja de estar listo en el minuto 5; los otros nodos siguen bien
+  - interval: 15s
+    input_series:
+    - series: kube_node_status_condition{node="cp",condition="Ready",status="true",pod="ksm-0"}
+      values: 1x40
+    - series: kube_node_status_condition{node="w1",condition="Ready",status="true",pod="ksm-0"}
+      values: 1x20 0x20
+    - series: kube_node_status_condition{node="w2",condition="Ready",status="true",pod="ksm-0"}
+      values: 1x40
+    - series: kube_node_status_condition{node="w3",condition="Ready",status="true",pod="ksm-0"}
+      values: 1x40
+    alert_rule_test:
+    - eval_time: 5m30s
+      alertname: NodoNoListo
+      exp_alerts: []
+    - eval_time: 7m
+      alertname: NodoNoListo
+      exp_alerts:
+      - exp_labels:
+          node: w1
+          severity: critica
+          equipo: ticketera
+          servicio: nodo w1
+        exp_annotations:
+          resumen: El nodo w1 no está listo
+          significado: 'Kubernetes dejó de recibir noticias del kubelet: la VM está apagada, sin red o sin recursos. Sus pods dejan de recibir tráfico y los que tienen disco local no se pueden mover.'
+          runbook: fase3/docs/operacion-runbook.md#nodonolisto
+          dashboard: ticketera-nodos
+  # El certificado deja de estar listo en el minuto 5 y no vuelve: avisa después de 2 minutos
+  - interval: 15s
+    input_series:
+    - series: certmanager_certificate_ready_status{namespace="borde",name="ticketera-tls",condition="True"}
+      values: 1x20 0x20
+    - series: certmanager_certificate_ready_status{namespace="borde",name="ticketera-tls",condition="False"}
+      values: 0x20 1x20
+    - series: certmanager_certificate_ready_status{namespace="borde",name="ticketera-tls",condition="Unknown"}
+      values: '0x40'
+    alert_rule_test:
+    - eval_time: 6m30s
+      alertname: CertificadoNoListo
+      exp_alerts: []
+    - eval_time: 8m
+      alertname: CertificadoNoListo
+      exp_alerts:
+      - exp_labels:
+          namespace: borde
+          name: ticketera-tls
+          severity: critica
+          equipo: ticketera
+          servicio: certificado ticketera-tls
+        exp_annotations:
+          resumen: El certificado borde/ticketera-tls no está listo
+          significado: cert-manager no tiene un certificado válido para el sitio. Si el Secret falta, Traefik sirve su certificado autofirmado y el navegador avisa que el sitio no es seguro.
+          runbook: fase3/docs/operacion-runbook.md#certificadonolisto
+          dashboard: ticketera-nodos
+  # Una reemisión normal, de unos 30 segundos sin certificado, no avisa
+  - interval: 15s
+    input_series:
+    - series: certmanager_certificate_ready_status{namespace="borde",name="ticketera-tls",condition="True"}
+      values: 1x20 0x2 1x18
+    - series: certmanager_certificate_ready_status{namespace="borde",name="ticketera-tls",condition="False"}
+      values: 0x20 1x2 0x18
+    alert_rule_test:
+    - eval_time: 9m
+      alertname: CertificadoNoListo
+      exp_alerts: []
