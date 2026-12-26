@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"ticketera/pagos/internal/correlacion"
+	"ticketera/pagos/internal/trazas"
 )
 
 // Evento es una fila pendiente de la Outbox. Su ID es el eventId y no cambia entre reintentos.
@@ -27,6 +28,7 @@ type Evento struct {
 	Clave       string
 	Contenido   []byte // JSON con los campos del esquema Avro
 	Correlacion string
+	Traza       string // traceparent de la llamada que lo creó, o "" si no se guardó
 }
 
 // Pendientes resume el atraso de la Outbox.
@@ -167,17 +169,19 @@ func (r *Relay) publicarLote(ctx, trabajo context.Context, lote Lote) (int, erro
 		evento.Correlacion = correlacion.AceptarONuevo(evento.Correlacion)
 
 		inicio := time.Now()
-		confirmacion, err := r.productor.Publicar(correlacion.Con(trabajo, evento.Correlacion), evento)
+		envio, span := trazas.IniciarEnvio(correlacion.Con(trabajo, evento.Correlacion), evento.Traza, evento.Topico, evento.Clave)
+		confirmacion, err := r.productor.Publicar(envio, evento)
+		trazas.Terminar(span, err)
 		duracion := slog.Int64("duracionMs", time.Since(inicio).Milliseconds())
 
 		var contenido *ErrorDeContenido
 		switch {
 		case errors.As(err, &contenido):
-			if err := r.descartar(trabajo, lote, evento, contenido); err != nil {
+			if err := r.descartar(envio, lote, evento, contenido); err != nil {
 				return publicados, err
 			}
 		case err != nil:
-			r.linea(ctx, slog.LevelError, "No se pudo publicar el evento: queda pendiente y se reintenta", evento,
+			r.linea(envio, slog.LevelError, "No se pudo publicar el evento: queda pendiente y se reintenta", evento,
 				"ENVIO_FALLIDO", duracion, slog.String("causa", err.Error()))
 			return publicados, lote.FallaTransitoria(trabajo, evento.ID, err.Error())
 		default:
@@ -186,7 +190,7 @@ func (r *Relay) publicarLote(ctx, trabajo context.Context, lote Lote) (int, erro
 				return publicados, err
 			}
 			publicados++
-			r.linea(ctx, slog.LevelInfo, "Evento publicado", evento, "OK", duracion,
+			r.linea(envio, slog.LevelInfo, "Evento publicado", evento, "OK", duracion,
 				slog.Int("particion", int(confirmacion.Particion)), slog.Int64("offset", confirmacion.Offset))
 		}
 	}

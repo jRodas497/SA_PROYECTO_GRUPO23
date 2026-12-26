@@ -1,0 +1,11 @@
+# Regla propuesta a Operación (T04) para la alerta de anomalía; la definitiva va en su PrometheusRule
+groups:
+  - name: anomalias
+    rules:
+      - alert: AnomaliaDetectada
+        expr: ticketera_anomalia_puntaje > on (objetivo) ticketera_anomalia_umbral
+        # Igual que Calibrador.SEGUIDAS: con otro valor, el umbral calibrado no significa lo mismo
+        for: 30s
+        labels: { severidad: advertencia }
+        annotations:
+          resumen: "{{ $labels.objetivo }} se comporta distinto de su línea base (puntaje {{ $value | printf \"%.2f\" }})"

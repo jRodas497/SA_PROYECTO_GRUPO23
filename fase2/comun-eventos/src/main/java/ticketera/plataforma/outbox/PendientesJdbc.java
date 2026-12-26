@@ -29,6 +29,7 @@ public final class PendientesJdbc implements RepositorioDePendientes {
     private final Duration refresco;
     private final Clock reloj;
     private List<String> conOutbox = List.of();
+    private Set<String> conTrazas = Set.of();
     private Instant consultadoEn;
 
     /** PendientesJdbc recibe la base, los módulos que pueden tener outbox y cada cuánto se vuelve a mirar cuáles la tienen */
@@ -41,7 +42,10 @@ public final class PendientesJdbc implements RepositorioDePendientes {
         this.reloj = reloj;
     }
 
-    /** esquemasConOutbox consulta information_schema cuando vence el refresco y respeta el orden de los módulos */
+    /**
+     * esquemasConOutbox consulta information_schema cuando vence el refresco y respeta el orden de los módulos; de paso
+     * anota qué esquemas ya tienen la tabla outbox_trazas
+     */
     @Override
     public synchronized List<String> esquemasConOutbox() {
         Instant ahora = reloj.instant();
@@ -52,6 +56,11 @@ public final class PendientesJdbc implements RepositorioDePendientes {
                     .query(String.class)
                     .set();
             conOutbox = modulos.stream().filter(existentes::contains).toList();
+            conTrazas = jdbc.sql("SELECT table_schema FROM information_schema.tables"
+                            + " WHERE table_name = 'outbox_trazas' AND table_schema IN (:modulos)")
+                    .param("modulos", modulos)
+                    .query(String.class)
+                    .set();
             consultadoEn = ahora;
         }
         return conOutbox;
@@ -75,11 +84,15 @@ public final class PendientesJdbc implements RepositorioDePendientes {
         transaccion.executeWithoutResult(estado -> trabajo.run());
     }
 
-    /** bloquearPendientes usa FOR UPDATE SKIP LOCKED para que dos publicadores no tomen la misma fila */
+    /**
+     * bloquearPendientes usa FOR UPDATE SKIP LOCKED para que dos publicadores no tomen la misma fila y trae el
+     * traceparent guardado aparte, si el esquema tiene outbox_trazas
+     */
     @Override
     public List<EventoPendiente> bloquearPendientes(String esquema, int lote, int maximoIntentos) {
-        return jdbc.sql("SELECT id, tipo_evento, topico, clave, payload::text AS contenido, correlation_id"
-                        + " FROM " + tabla(esquema)
+        return jdbc.sql("SELECT id, tipo_evento, topico, clave, payload::text AS contenido, correlation_id, "
+                        + traza(esquema) + " AS traza"
+                        + " FROM " + tabla(esquema) + " o"
                         + PENDIENTE
                         + " ORDER BY creado_en, id LIMIT ? FOR UPDATE SKIP LOCKED")
                 .params(maximoIntentos, lote)
@@ -89,17 +102,23 @@ public final class PendientesJdbc implements RepositorioDePendientes {
                         fila.getString("topico"),
                         fila.getString("clave"),
                         fila.getString("contenido"),
-                        fila.getString("correlation_id")))
+                        fila.getString("correlation_id"),
+                        fila.getString("traza")))
                 .list();
     }
 
-    /** marcarPublicado llena publicado_en con la hora real y limpia el último error */
+    /** marcarPublicado llena publicado_en con la hora real, limpia el último error y borra el traceparent ya usado */
     @Override
     public void marcarPublicado(String esquema, UUID id) {
         jdbc.sql("UPDATE " + tabla(esquema)
                         + " SET publicado_en = clock_timestamp(), ultimo_error = NULL WHERE id = ?")
                 .param(id)
                 .update();
+        if (tieneTrazas(esquema)) {
+            jdbc.sql("DELETE FROM " + esquema + ".outbox_trazas WHERE evento_id = ?")
+                    .param(id)
+                    .update();
+        }
     }
 
     /** marcarErrorTransitorio guarda el error sin que la fila deje de estar pendiente */
@@ -122,6 +141,18 @@ public final class PendientesJdbc implements RepositorioDePendientes {
                 .params(recortado, id)
                 .query(Integer.class)
                 .single();
+    }
+
+    /** traza arma la subconsulta del traceparent de la fila, o NULL si el esquema todavía no tiene outbox_trazas */
+    private String traza(String esquema) {
+        return tieneTrazas(esquema)
+                ? "(SELECT t.traceparent FROM " + esquema + ".outbox_trazas t WHERE t.evento_id = o.id)"
+                : "CAST(NULL AS text)";
+    }
+
+    /** tieneTrazas indica si en la última consulta a information_schema el esquema tenía outbox_trazas */
+    private synchronized boolean tieneTrazas(String esquema) {
+        return conTrazas.contains(esquema);
     }
 
     /** tabla arma el nombre calificado y rechaza un esquema que no sea de la lista de módulos */

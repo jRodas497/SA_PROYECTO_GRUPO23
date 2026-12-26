@@ -1,0 +1,66 @@
+# Capa de datos de la Fase 3 (T13). Parte de fase2/infra/datos y cambia solo lo que pide la Fase 3:
+# - PostgreSQL pasa de un StatefulSet en el nodo de control a CloudNativePG con réplica (postgres.yaml);
+# - Redis y su política de red siguen siendo los de la Fase 2, sin el nodeSelector del nodo de datos;
+# - la política de PostgreSQL apunta a los pods del operador y deja pasar su puerto de estado y el de métricas.
+# Render: kubectl kustomize --load-restrictor LoadRestrictionsNone infra/dependencias/datos
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: datos
+resources:
+  - postgres.yaml
+  - postgres-bases.yaml
+  - ../../../../fase2/infra/datos/redis.yaml
+  - ../../../../fase2/infra/datos/politica-red.yaml
+configMapGenerator:
+  - name: postgres-scripts
+    files:
+      - ../../../../fase2/infra/datos/postgres/crear-bases.sh
+      - ../../../../fase2/infra/datos/postgres/corte/corte.sh
+    options:
+      labels:
+        app.kubernetes.io/part-of: ticketera
+        ticketera.io/capa: datos
+patches:
+  # Redis vivía en el nodo de datos (el de control). En la Fase 3 el control no lleva datos: va a cualquier worker
+  - target:
+      kind: StatefulSet
+      name: redis
+    patch: |-
+      - op: remove
+        path: /spec/template/spec/nodeSelector
+      - op: remove
+        path: /spec/template/spec/tolerations
+  # Los pods de CloudNativePG llevan cnpg.io/cluster. El operador consulta a cada instancia en el puerto 8000, y las
+  # instancias se consultan entre sí; Prometheus lee el 9187. El 5432 queda como en la Fase 2
+  - target:
+      kind: NetworkPolicy
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/podSelector
+        value:
+          matchLabels:
+            cnpg.io/cluster: postgres
+      - op: add
+        path: /spec/ingress/-
+        value:
+          ports:
+            - port: 8000
+              protocol: TCP
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: cnpg-system
+            - podSelector:
+                matchLabels:
+                  cnpg.io/cluster: postgres
+      - op: add
+        path: /spec/ingress/-
+        value:
+          ports:
+            - port: 9187
+              protocol: TCP
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observabilidad

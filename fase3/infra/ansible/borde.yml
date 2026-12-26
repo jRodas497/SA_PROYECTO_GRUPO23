@@ -1,0 +1,8 @@
+# Borde del clúster (T14): Traefik, cert-manager, certificado de Let's Encrypt, rutas públicas y cliente de Keycloak.
+# Después de sitio.yml, accesos.yml y dependencias.yml (Keycloak). Empieza con el emisor de staging; para pasar a producción:
+#   USUARIO_OS_LOGIN=<usuario> ansible-playbook borde.yml -e borde_emisor=letsencrypt-produccion
+- name: Borde del clúster
+  hosts: control
+  gather_facts: false
+  roles:
+    - borde

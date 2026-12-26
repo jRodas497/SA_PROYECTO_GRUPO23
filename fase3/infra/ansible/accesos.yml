@@ -1,0 +1,17 @@
+# Kubeconfig y permisos de cada función del equipo (T11), después de sitio.yml.
+# Uso: USUARIO_OS_LOGIN=<usuario> ansible-playbook accesos.yml
+- name: Revisar quién ejecuta
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Exigir el usuario de OS Login
+      ansible.builtin.assert:
+        that: ansible_user | length > 0
+        fail_msg: "Defina USUARIO_OS_LOGIN con su usuario de OS Login (gcloud compute os-login describe-profile)"
+
+- name: Accesos al API del clúster
+  hosts: control
+  gather_facts: false
+  roles:
+    - accesos

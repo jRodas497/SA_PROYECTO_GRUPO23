@@ -1,0 +1,102 @@
+{{ include "ticketera-lib.serviceaccount" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ticketera-lib.nombre" . }}
+  labels:
+    {{- include "ticketera-lib.etiquetas" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "ticketera-lib.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ticketera-lib.etiquetas" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "ticketera-lib.nombre" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagen.secretosDescarga }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      # 101 es el usuario nginx de la imagen
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "ticketera-lib.selector" . | nindent 14 }}
+      containers:
+        - name: nginx
+          image: {{ include "ticketera-lib.imagen" . }}
+          imagePullPolicy: {{ .Values.imagen.politica }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.puerto }}
+          env:
+            - name: TICKETERA_SEGURIDAD_EMISOR
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Values.direcciones }}
+                  key: TICKETERA_SEGURIDAD_EMISOR
+          readinessProbe:
+            httpGet: { path: /salud, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /salud, port: http }
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            {{- toYaml .Values.recursos | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            # La imagen escribe aquí la configuración con el emisor puesto
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+        - name: conf
+          emptyDir: { sizeLimit: 1Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ticketera-lib.nombre" . }}
+  labels:
+    {{- include "ticketera-lib.etiquetas" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "ticketera-lib.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.puerto }}
+      targetPort: http
+---
+{{ include "ticketera-lib.pdb" . }}

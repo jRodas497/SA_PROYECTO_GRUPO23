@@ -1,0 +1,11 @@
+# Operador Strimzi 1.4.0 (chart oci://quay.io/strimzi-helm/strimzi-kafka-operator) en el namespace plataforma.
+# Los mismos recursos que en la Fase 2 (fase2/infra/strimzi/instalar.sh), sin el nodeSelector del nodo de datos:
+# en la Fase 3 el control no lleva datos y el operador va a cualquier worker.
+# Vigila solo su namespace (watchNamespaces vacío). Si su worker se apaga, Kafka sigue: el operador solo reconcilia.
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi

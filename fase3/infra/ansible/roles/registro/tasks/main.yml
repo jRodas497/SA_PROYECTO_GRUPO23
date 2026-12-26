@@ -1,0 +1,80 @@
+# Los nodos descargan de Artifact Registry con el token de su propia cuenta (t23-nodos, solo lectura): sin llaves
+# y sin imagePullSecrets. El plugin vive en infra/registro junto con sus pruebas.
+# Directorios propios: el rol no depende de que los paquetes de Kubernetes ya estén instalados
+- name: Directorios del plugin y de su configuración
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ registro_dir_plugins }}"
+    - "{{ registro_config | dirname }}"
+
+# El kubelet lo ejecuta en cada descarga: cambiarlo no necesita reiniciar nada
+- name: Plugin que entrega al kubelet el token de la cuenta del nodo
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../registro/credenciales-gcp"
+    dest: "{{ registro_dir_plugins }}/credenciales-gcp"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configuración de los proveedores de credenciales
+  ansible.builtin.template:
+    src: credenciales-registro.yaml.j2
+    dest: "{{ registro_config }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar kubelet
+
+# El drop-in de kubeadm (10-kubeadm.conf) lee KUBELET_EXTRA_ARGS de este archivo, en el control y en los workers
+- name: Flags del kubelet para usar el plugin
+  ansible.builtin.lineinfile:
+    path: /etc/default/kubelet
+    regexp: "^KUBELET_EXTRA_ARGS="
+    line: >-
+      KUBELET_EXTRA_ARGS=--image-credential-provider-config={{ registro_config }}
+      --image-credential-provider-bin-dir={{ registro_dir_plugins }}
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar kubelet
+
+- name: Aplicar los cambios antes de verificar
+  ansible.builtin.meta: flush_handlers
+
+# Ejecuta el plugin como lo haría el kubelet. no_log: la salida lleva el token.
+# El pedido va literal, sin {{ }}: con ansible-core 2.16 (el de Ubuntu 24.04), una plantilla cuyo resultado empieza
+# con { se convierte en diccionario de Python y el plugin recibe comillas simples en vez de JSON.
+- name: Pedir credenciales al plugin como lo hace el kubelet
+  ansible.builtin.command:
+    cmd: "{{ registro_dir_plugins }}/credenciales-gcp"
+    stdin: >-
+      {"apiVersion": "credentialprovider.kubelet.k8s.io/v1", "kind": "CredentialProviderRequest",
+      "image": "us-central1-docker.pkg.dev/verificacion/imagen:1"}
+  environment:
+    CREDENCIALES_GCP_METADATA: "{{ registro_metadatos }}"
+  register: registro_prueba
+  changed_when: false
+  # El resultado lo juzga el assert, que puede mostrar el error del plugin (nunca lleva el token)
+  failed_when: false
+  no_log: true
+
+- name: Resumir la respuesta sin guardar el token
+  ansible.builtin.set_fact:
+    registro_con_credenciales: >-
+      {{ registro_prueba.rc == 0 and (registro_prueba.stdout | from_json).auth | dict2items | map(attribute='value')
+         | selectattr('username', 'eq', 'oauth2accesstoken') | selectattr('password') | list | length == 1 }}
+  no_log: true
+
+- name: Comprobar que hay usuario y token para el registro
+  ansible.builtin.assert:
+    that: registro_con_credenciales | bool
+    fail_msg: >-
+      El plugin no entregó credenciales ({{ registro_prueba.stderr | default('', true) | trim }}).
+      Revisar que la VM tenga la cuenta t23-nodos y que el servidor de metadatos responda.
+    quiet: true

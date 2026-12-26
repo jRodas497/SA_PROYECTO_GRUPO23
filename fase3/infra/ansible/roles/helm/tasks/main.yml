@@ -1,0 +1,27 @@
+# Instala Helm en el control. Los charts se instalan con tasks/chart.yml (include_role con tasks_from: chart).
+- name: Descargar Helm {{ helm_version }}
+  ansible.builtin.get_url:
+    url: https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz
+    dest: /root/helm-{{ helm_version }}-linux-amd64.tar.gz
+    checksum: sha256:{{ helm_sha256 }}
+    mode: "0644"
+
+- name: Carpeta de Helm {{ helm_version }}
+  ansible.builtin.file:
+    path: /opt/helm-{{ helm_version }}
+    state: directory
+    mode: "0755"
+
+- name: Extraer Helm
+  ansible.builtin.unarchive:
+    src: /root/helm-{{ helm_version }}-linux-amd64.tar.gz
+    dest: /opt/helm-{{ helm_version }}
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: /opt/helm-{{ helm_version }}/helm
+
+- name: Helm en el PATH
+  ansible.builtin.file:
+    src: /opt/helm-{{ helm_version }}/helm
+    dest: /usr/local/bin/helm
+    state: link

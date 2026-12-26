@@ -1,0 +1,61 @@
+# Jaeger v2 todo en uno con las trazas en memoria, a partir del de la Práctica 6.
+# Se pierden si el pod se reinicia; alcanza para el diagnóstico y no necesita Elasticsearch.
+fullnameOverride: jaeger
+
+# Recibe OTLP/gRPC del Collector y guarda hasta 20.000 trazas.
+userconfig:
+  service:
+    extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+    pipelines:
+      traces:
+        receivers: [otlp]
+        exporters: [jaeger_storage_exporter]
+    telemetry:
+      resource:
+        service.name: jaeger
+      metrics:
+        level: detailed
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: 0.0.0.0
+                  port: 8888
+      logs:
+        level: info
+        encoding: json
+  extensions:
+    healthcheckv2:
+      use_v2: true
+      http:
+        endpoint: 0.0.0.0:13133
+    jaeger_query:
+      storage:
+        traces: memoria
+    jaeger_storage:
+      backends:
+        memoria:
+          memory:
+            max_traces: 20000
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+  exporters:
+    jaeger_storage_exporter:
+      trace_storage: memoria
+
+# Pod de Jaeger con memoria acotada.
+jaeger:
+  serviceAccount:
+    automountServiceAccountToken: false
+  extraEnv:
+    - name: GOMEMLIMIT
+      value: 320MiB
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      memory: 384Mi

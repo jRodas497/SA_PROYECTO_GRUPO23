@@ -1,0 +1,133 @@
+# SLO de la compra y de ReservarAsiento: series grabadas y alertas de consumo del presupuesto (ver ADR-018)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ticketera-slo
+  namespace: observabilidad
+  labels:
+    app.kubernetes.io/part-of: ticketera
+spec:
+  groups:
+    # SLO 1: llamadas de la compra sin error del servidor, 99 % en 24 h; las alertas van en el mismo grupo para leer las series recién grabadas
+    - name: ticketera-slo-compra
+      rules:
+        - record: ticketera_slo:compra_llamadas:rate1m
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden"}[1m]))
+        - record: ticketera_slo:compra_llamadas:rate5m
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden"}[5m]))
+        - record: ticketera_slo:compra_llamadas:rate30m
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden"}[30m]))
+        - record: ticketera_slo:compra_llamadas:rate24h
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden"}[24h]))
+        - record: ticketera_slo:compra_errores:rate1m
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden", grpc_code=~"Unknown|Internal|Unavailable|DeadlineExceeded|DataLoss|ResourceExhausted"}[1m])) or vector(0)
+        - record: ticketera_slo:compra_errores:rate5m
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden", grpc_code=~"Unknown|Internal|Unavailable|DeadlineExceeded|DataLoss|ResourceExhausted"}[5m])) or vector(0)
+        - record: ticketera_slo:compra_errores:rate30m
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden", grpc_code=~"Unknown|Internal|Unavailable|DeadlineExceeded|DataLoss|ResourceExhausted"}[30m])) or vector(0)
+        - record: ticketera_slo:compra_errores:rate24h
+          expr: sum(rate(grpc_server_handled_total{namespace="aplicacion", grpc_service=~"ticketera\\.v1\\.(InventarioService|OrdenesService|PagosService)", grpc_method=~"ReservarAsiento|CrearOrden|ConsultarOrden|CobrarOrden", grpc_code=~"Unknown|Internal|Unavailable|DeadlineExceeded|DataLoss|ResourceExhausted"}[24h])) or vector(0)
+        - record: ticketera_slo:compra_errores:ratio_rate1m
+          expr: ticketera_slo:compra_errores:rate1m / ticketera_slo:compra_llamadas:rate1m
+        - record: ticketera_slo:compra_errores:ratio_rate5m
+          expr: ticketera_slo:compra_errores:rate5m / ticketera_slo:compra_llamadas:rate5m
+        - record: ticketera_slo:compra_errores:ratio_rate30m
+          expr: ticketera_slo:compra_errores:rate30m / ticketera_slo:compra_llamadas:rate30m
+        - record: ticketera_slo:compra_errores:ratio_rate24h
+          expr: ticketera_slo:compra_errores:rate24h / ticketera_slo:compra_llamadas:rate24h
+        - record: ticketera_slo:compra_presupuesto:restante
+          expr: 1 - ticketera_slo:compra_errores:ratio_rate24h / 0.01
+        - alert: CompraConsumoRapido
+          expr: |
+            ticketera_slo:compra_errores:ratio_rate5m > 12 * 0.01
+            and ticketera_slo:compra_errores:ratio_rate1m > 12 * 0.01
+            and ticketera_slo:compra_llamadas:rate5m > 0.05
+          for: 1m
+          labels:
+            severity: critica
+            equipo: ticketera
+            slo: compra
+            servicio: inventario, monolito y pagos
+          annotations:
+            resumen: "{{ $value | humanizePercentage }} de las llamadas de la compra fallan por el servidor en los últimos 5 minutos"
+            significado: "Las fallas gastan el presupuesto del día 12 veces más rápido de lo permitido: a este ritmo se acaba en 2 horas. Hay compradores que no pueden reservar, ordenar o pagar."
+            runbook: fase3/docs/operacion-runbook.md#compraconsumorapido
+            dashboard: ticketera-slo
+        - alert: CompraConsumoLento
+          expr: |
+            ticketera_slo:compra_errores:ratio_rate30m > 2 * 0.01
+            and ticketera_slo:compra_errores:ratio_rate5m > 2 * 0.01
+            and ticketera_slo:compra_llamadas:rate30m > 0.01
+          for: 2m
+          labels:
+            severity: advertencia
+            equipo: ticketera
+            slo: compra
+            servicio: inventario, monolito y pagos
+          annotations:
+            resumen: "{{ $value | humanizePercentage }} de las llamadas de la compra fallan por el servidor en los últimos 30 minutos"
+            significado: "Las fallas gastan el presupuesto del día al doble de lo permitido: a este ritmo se acaba en 12 horas. No es una caída, pero algo falla de forma constante."
+            runbook: fase3/docs/operacion-runbook.md#compraconsumolento
+            dashboard: ticketera-slo
+
+    # SLO 2: ReservarAsiento en menos de 0,5 s en el 95 % de las llamadas, en 24 h; consumo rápido 12 veces y lento 2 veces
+    - name: ticketera-slo-reserva
+      rules:
+        - record: ticketera_slo:reserva_llamadas:rate1m
+          expr: sum(rate(grpc_server_handling_seconds_count{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento"}[1m]))
+        - record: ticketera_slo:reserva_llamadas:rate5m
+          expr: sum(rate(grpc_server_handling_seconds_count{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento"}[5m]))
+        - record: ticketera_slo:reserva_llamadas:rate30m
+          expr: sum(rate(grpc_server_handling_seconds_count{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento"}[30m]))
+        - record: ticketera_slo:reserva_llamadas:rate24h
+          expr: sum(rate(grpc_server_handling_seconds_count{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento"}[24h]))
+        - record: ticketera_slo:reserva_rapidas:rate1m
+          expr: sum(rate(grpc_server_handling_seconds_bucket{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento", le="0.5"}[1m]))
+        - record: ticketera_slo:reserva_rapidas:rate5m
+          expr: sum(rate(grpc_server_handling_seconds_bucket{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento", le="0.5"}[5m]))
+        - record: ticketera_slo:reserva_rapidas:rate30m
+          expr: sum(rate(grpc_server_handling_seconds_bucket{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento", le="0.5"}[30m]))
+        - record: ticketera_slo:reserva_rapidas:rate24h
+          expr: sum(rate(grpc_server_handling_seconds_bucket{namespace="aplicacion", grpc_service="ticketera.v1.InventarioService", grpc_method="ReservarAsiento", le="0.5"}[24h]))
+        - record: ticketera_slo:reserva_lentas:ratio_rate1m
+          expr: 1 - ticketera_slo:reserva_rapidas:rate1m / ticketera_slo:reserva_llamadas:rate1m
+        - record: ticketera_slo:reserva_lentas:ratio_rate5m
+          expr: 1 - ticketera_slo:reserva_rapidas:rate5m / ticketera_slo:reserva_llamadas:rate5m
+        - record: ticketera_slo:reserva_lentas:ratio_rate30m
+          expr: 1 - ticketera_slo:reserva_rapidas:rate30m / ticketera_slo:reserva_llamadas:rate30m
+        - record: ticketera_slo:reserva_lentas:ratio_rate24h
+          expr: 1 - ticketera_slo:reserva_rapidas:rate24h / ticketera_slo:reserva_llamadas:rate24h
+        - record: ticketera_slo:reserva_presupuesto:restante
+          expr: 1 - ticketera_slo:reserva_lentas:ratio_rate24h / 0.05
+        - alert: ReservaConsumoRapido
+          expr: |
+            ticketera_slo:reserva_lentas:ratio_rate5m > 12 * 0.05
+            and ticketera_slo:reserva_lentas:ratio_rate1m > 12 * 0.05
+            and ticketera_slo:reserva_llamadas:rate5m > 0.05
+          for: 1m
+          labels:
+            severity: critica
+            equipo: ticketera
+            slo: reserva
+            servicio: inventario
+          annotations:
+            resumen: "{{ $value | humanizePercentage }} de las llamadas a ReservarAsiento tardan más de 0,5 s en los últimos 5 minutos"
+            significado: "Las reservas lentas gastan el presupuesto del día 12 veces más rápido de lo permitido: a este ritmo se acaba en 2 horas. Elegir un asiento se siente detenido."
+            runbook: fase3/docs/operacion-runbook.md#reservaconsumorapido
+            dashboard: ticketera-slo
+        - alert: ReservaConsumoLento
+          expr: |
+            ticketera_slo:reserva_lentas:ratio_rate30m > 2 * 0.05
+            and ticketera_slo:reserva_lentas:ratio_rate5m > 2 * 0.05
+            and ticketera_slo:reserva_llamadas:rate30m > 0.01
+          for: 2m
+          labels:
+            severity: advertencia
+            equipo: ticketera
+            slo: reserva
+            servicio: inventario
+          annotations:
+            resumen: "{{ $value | humanizePercentage }} de las llamadas a ReservarAsiento tardan más de 0,5 s en los últimos 30 minutos"
+            significado: "Las reservas lentas gastan el presupuesto del día al doble de lo permitido: a este ritmo se acaba en 12 horas."
+            runbook: fase3/docs/operacion-runbook.md#reservaconsumolento
+            dashboard: ticketera-slo

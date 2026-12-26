@@ -197,6 +197,22 @@ class PasosDeSagaJdbcTest {
         assertEquals(java.util.Optional.empty(), new OrdenesJdbc(jdbc).correlacion(UUID.randomUUID()));
     }
 
+    /** laOrdenGuardaLaTrazaDeLaPeticionQueLaCreo verifica que la traza se guarda una vez y solo si hay una activa */
+    @Test
+    void laOrdenGuardaLaTrazaDeLaPeticionQueLaCreo() {
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        OrdenesJdbc conTraza = new OrdenesJdbc(jdbc, () -> "correlacion-saga", () -> traceparent);
+        Orden orden = Orden.nueva(UUID.randomUUID(), UUID.randomUUID(), "comprador-1", "clave-1", "evento-1", "A-1-1",
+                new Dinero("GTQ", 45_000), AHORA.plusSeconds(600), AHORA);
+
+        assertTrue(conTraza.insertarSiNoExiste(orden));
+        assertFalse(conTraza.insertarSiNoExiste(orden), "la segunda vez no inserta ni falla por la traza");
+
+        assertEquals(java.util.Optional.of(traceparent), conTraza.traza(orden.ordenId()));
+        assertEquals(java.util.Optional.empty(), ordenes.traza(guardada(AHORA).ordenId()),
+                "sin traza activa no hay fila");
+    }
+
     /** unaReservaVencidaNoSalePorCobrarNiOcupaElLote verifica que el vencimiento se filtra en la consulta */
     @Test
     void unaReservaVencidaNoSalePorCobrarNiOcupaElLote() {

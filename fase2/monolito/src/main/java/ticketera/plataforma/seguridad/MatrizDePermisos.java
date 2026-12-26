@@ -3,6 +3,7 @@ package ticketera.plataforma.seguridad;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import ticketera.v1.BoletosServiceGrpc;
 import ticketera.v1.CatalogoServiceGrpc;
 import ticketera.v1.InventarioServiceGrpc;
 import ticketera.v1.OrdenesServiceGrpc;
@@ -13,7 +14,7 @@ public final class MatrizDePermisos {
     /** COMPRADOR es el rol de quien reserva asientos y crea órdenes */
     private static final String COMPRADOR = "comprador";
 
-    /** ORGANIZADOR_STAFF es el rol del personal del organizador, con acceso de consulta */
+    /** ORGANIZADOR_STAFF es el rol del personal del organizador: consulta y valida boletos en la entrada */
     private static final String ORGANIZADOR_STAFF = "organizador-staff";
 
     /** ADMINISTRADOR es el rol de administración, con acceso de consulta */
@@ -25,6 +26,9 @@ public final class MatrizDePermisos {
     /** COMPRA reúne los roles que pueden usar los métodos que reservan o compran */
     private static final Set<String> COMPRA = Set.of(COMPRADOR);
 
+    /** ENTRADA reúne los roles que validan boletos en la puerta del evento */
+    private static final Set<String> ENTRADA = Set.of(ORGANIZADOR_STAFF);
+
     /** PREFIJO_SALUD identifica los métodos del protocolo estándar de salud, que no exigen token */
     private static final String PREFIJO_SALUD = "grpc.health.v1.Health/";
 
@@ -34,7 +38,8 @@ public final class MatrizDePermisos {
             InventarioServiceGrpc.getObtenerDisponibilidadMethod().getFullMethodName(), CONSULTA,
             InventarioServiceGrpc.getReservarAsientoMethod().getFullMethodName(), COMPRA,
             OrdenesServiceGrpc.getCrearOrdenMethod().getFullMethodName(), COMPRA,
-            OrdenesServiceGrpc.getConsultarOrdenMethod().getFullMethodName(), CONSULTA);
+            OrdenesServiceGrpc.getConsultarOrdenMethod().getFullMethodName(), CONSULTA,
+            BoletosServiceGrpc.getValidarBoletoMethod().getFullMethodName(), ENTRADA);
 
     /** MatrizDePermisos es privado porque la clase solo tiene métodos estáticos */
     private MatrizDePermisos() {

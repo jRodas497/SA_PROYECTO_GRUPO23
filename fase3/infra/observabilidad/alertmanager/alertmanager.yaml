@@ -1,0 +1,49 @@
+# Configuración de Alertmanager; instalar.sh reemplaza los marcadores __CORREO_*__ con observabilidad.env y la guarda en un Secret
+global:
+  resolve_timeout: 5m
+
+# Plantillas del correo en español; el operador monta aquí las demás claves del Secret alertmanager-ticketera
+templates:
+  - /etc/alertmanager/config/*.tmpl
+
+# Las alertas de Ticketera van por correo, agrupadas por alerta y servicio; las del chart, como Watchdog, no salen
+route:
+  receiver: nulo
+  group_by: [alertname, servicio]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    - receiver: correo
+      matchers:
+        - equipo = "ticketera"
+      routes:
+        - receiver: correo
+          matchers:
+            - severity = "critica"
+          repeat_interval: 2h
+
+# Mientras avisa el consumo rápido de un SLO, el lento del mismo SLO no manda otro correo
+inhibit_rules:
+  - source_matchers:
+      - alertname =~ "CompraConsumoRapido|ReservaConsumoRapido"
+    target_matchers:
+      - alertname =~ "CompraConsumoLento|ReservaConsumoLento"
+    equal: [slo]
+
+# Receptor por SMTP con STARTTLS; la contraseña de aplicación se lee del Secret alertmanager-correo montado en el pod
+receivers:
+  - name: nulo
+  - name: correo
+    email_configs:
+      - to: __CORREO_DESTINATARIOS__
+        from: __CORREO_REMITENTE__
+        smarthost: __CORREO_SMTP__
+        auth_username: __CORREO_REMITENTE__
+        auth_password_file: /etc/alertmanager/secrets/alertmanager-correo/contrasena
+        require_tls: true
+        send_resolved: true
+        headers:
+          Subject: '{{ template "ticketera.asunto" . }}'
+        html: '{{ template "ticketera.html" . }}'
+        text: '{{ template "ticketera.texto" . }}'

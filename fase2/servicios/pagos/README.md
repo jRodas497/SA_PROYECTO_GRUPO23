@@ -23,6 +23,7 @@ monolito ──gRPC──> servidor ──> casos de uso ──> PostgreSQL (pag
 | `internal/postgres` | Migraciones, pagos y Outbox |
 | `internal/servidor` | gRPC: errores, correlación, salud, límite y pasarela simulada |
 | `internal/relay`, `internal/kafka` | Publicación de la Outbox en Avro |
+| `internal/trazas` | OpenTelemetry: spans, `traceparent` y `trace_id` en los registros |
 | `internal/arranque`, `internal/configuracion`, `internal/metricas` | Ciclo de vida, variables y Prometheus |
 | `corte` | Scripts para pasar los pagos del monolito a esta base, con su [procedimiento](corte/README.md) |
 | `gen/ticketerav1` | Código generado; se regenera con `go generate ./...` |
@@ -46,6 +47,8 @@ monolito ──gRPC──> servidor ──> casos de uso ──> PostgreSQL (pag
 | `PAGOS_LATENCIA`, `PAGOS_FALLAS_PORCENTAJE` | `0s`, `0` | Pasarela lenta o con fallas, para probar plazos y circuit breaker |
 | `PAGOS_MAX_CONCURRENCIA` | `64` | Llamadas a la vez por réplica; las demás reciben `RESOURCE_EXHAUSTED` |
 | `PAGOS_PUERTO_GRPC`, `PAGOS_PUERTO_METRICAS` | `9090`, `8081` | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | vacía | Collector, por OTLP/gRPC (`http://<servicio>:4317`). Vacía, no se exporta nada, pero los registros llevan `trace_id` igual |
+| `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `pagos`, las del SDK | Variables estándar de OpenTelemetry |
 
 Las duraciones usan el formato de Go (`500ms`, `5s`, `10m30s`). Con un valor inválido el servicio no arranca y dice qué variables corregir.
 
@@ -67,6 +70,14 @@ go run ./cmd/pagos
 `-p pagos_local` evita reutilizar los contenedores de la Fase 1, porque el compose trae fijo el nombre `ticketera_fase1`. Si esos contenedores están corriendo, cambia los puertos en el `.env`.
 
 Los ejemplos con `grpcurl` están en la sección 12 del contrato.
+
+## Trazas (Fase 3)
+
+Reutiliza la instrumentación de la Práctica 6. Cada llamada gRPC abre un span y continúa el `traceparent` que reciba. El evento se publica después, desde el relay y tal vez en otra réplica, así que el contexto se guarda con él en `pagos.outbox_trazas` y el mensaje de Kafka sale con su propio `traceparent` de la misma traza. La fila se borra al publicar.
+
+Va en una tabla aparte para no cambiar `pagos.outbox`: el corte y su vuelta atrás copian esa tabla entre Pagos y el monolito, y las columnas tienen que ser iguales. Para volver a una versión anterior de Pagos no hay que tocar la base: la versión vieja no usa la tabla nueva.
+
+Un Collector caído no afecta los cobros: se pierden trazas y queda un aviso en el registro.
 
 ## Imagen
 

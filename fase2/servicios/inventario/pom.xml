@@ -96,6 +96,20 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
 
+        <!-- SDK de OpenTelemetry configurado con las variables OTEL_*, exportador OTLP y spans automáticos de gRPC -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-extension-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-otlp</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry.instrumentation</groupId>
+            <artifactId>opentelemetry-grpc-1.6</artifactId>
+        </dependency>
+
         <!-- Motor de pruebas de JUnit y aserciones -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -105,6 +119,12 @@
         <dependency>
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Exportador en memoria para revisar los spans en las pruebas -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-testing</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Servidor gRPC en memoria para probar interceptores sin abrir puertos -->

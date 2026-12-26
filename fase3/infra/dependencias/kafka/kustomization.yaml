@@ -1,0 +1,24 @@
+# Kafka de la Fase 3 (T13): el mismo clúster KRaft y los mismos tópicos de la Fase 2 (fase2/infra/strimzi, ADR-010).
+# Único cambio: en la Fase 2 el tercer broker corría en el nodo de control; en la Fase 3 hay tres workers y el control
+# no lleva datos. Sin la tolerancia, la antiafinidad obligatoria deja un broker en cada worker.
+# Con un worker apagado quedan dos brokers: hay quorum de KRaft (2 de 3) y se sigue escribiendo (replicación 3, mínimo 2).
+# Render: kubectl kustomize --load-restrictor LoadRestrictionsNone infra/dependencias/kafka
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../fase2/infra/strimzi/kafka.yaml
+  - ../../../../fase2/infra/strimzi/topicos.yaml
+patches:
+  - target:
+      kind: KafkaNodePool
+      name: doble
+    patch: |-
+      - op: remove
+        path: /spec/template/pod/tolerations
+  # El operador de tópicos solo tenía la tolerancia en su plantilla: sin ella, la plantilla queda vacía
+  - target:
+      kind: Kafka
+      name: ticketera
+    patch: |-
+      - op: remove
+        path: /spec/entityOperator/template

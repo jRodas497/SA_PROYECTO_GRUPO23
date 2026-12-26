@@ -1,0 +1,50 @@
+# Dependencias del clúster (T13): complementos, operadores, datos, Kafka, Schema Registry, Keycloak y MLflow.
+# dominio viene del inventario que genera Terraform.
+
+# Raíz del repositorio en la máquina que ejecuta. Las carpetas de fase3/infra/dependencias leen archivos de fase2/
+# por ruta relativa: en el control se copian con la misma estructura.
+dependencias_repo: "{{ playbook_dir }}/../../.."
+dependencias_dir_remoto: /root/dependencias
+
+# Archivos de la Fase 2 que se usan sin cambios (una carpeta se copia entera)
+dependencias_fase2:
+  - fase2/infra/k8s/namespaces.yaml
+  - fase2/infra/secretos/crear-secretos.sh
+  - fase2/infra/datos/redis.yaml
+  - fase2/infra/datos/politica-red.yaml
+  - fase2/infra/datos/postgres/crear-bases.sh
+  - fase2/infra/datos/postgres/corte/corte.sh
+  - fase2/infra/strimzi/kafka.yaml
+  - fase2/infra/strimzi/topicos.yaml
+  - fase2/infra/plataforma/schema-registry.yaml
+  - fase2/infra/plataforma/registrar-esquemas.yaml
+  - fase2/infra/plataforma/keycloak.yaml
+  - fase2/infra/schema-registry/registrar_esquemas.py
+  - fase2/avro
+  - fase2/keycloak/import/ticketera-realm.json
+
+# Operadores con Helm. Valores en fase3/infra/dependencias
+dependencias_charts:
+  - nombre: strimzi
+    namespace: plataforma
+    chart: oci://quay.io/strimzi-helm/strimzi-kafka-operator
+    version: 1.4.0
+    valores: [strimzi-valores.yaml]
+  - nombre: cnpg
+    namespace: cnpg-system
+    chart: cloudnative-pg
+    repo: https://cloudnative-pg.github.io/charts
+    version: 0.30.0
+    valores: [cnpg-valores.yaml]
+
+# Direcciones para los servicios (ConfigMap plataforma-direcciones, como fase2/infra/k8s/direcciones.sh).
+# El host de Keycloak es el mismo que borde_hosts.auth del rol borde (T14)
+dependencias_url_keycloak: "https://auth.{{ dominio }}"
+
+# PodMonitor de PostgreSQL para el Prometheus de Operación. true cuando exista kube-prometheus-stack (su CRD)
+dependencias_monitoreo: false
+
+# Esperas. La primera vez Kafka tarda hasta 15 minutos y Keycloak compila e importa el realm
+dependencias_espera_postgres: 600s
+dependencias_espera_kafka: 900s
+dependencias_espera_despliegue: 600s

@@ -1,0 +1,16 @@
+# Copiar a terraform.tfvars (ignorado por Git) y completar.
+proyecto = "<id-del-proyecto>"
+
+# IP públicas del equipo y del auxiliar (curl -s https://ifconfig.me), siempre /32
+cidrs_administracion = [
+  "<ip-integrante-1>/32",
+  "<ip-integrante-2>/32",
+  "<ip-integrante-3>/32",
+]
+
+# Topología B de plataforma-gcp.md (valor por defecto). Para la alternativa A, por ejemplo:
+# nodos = {
+#   cp = { rol = "control", tipo = "e2-standard-4", ip_host = 10 }
+#   w1 = { rol = "worker", tipo = "e2-standard-2", ip_host = 11 }
+#   w2 = { rol = "worker", tipo = "e2-standard-2", ip_host = 12 }
+# }

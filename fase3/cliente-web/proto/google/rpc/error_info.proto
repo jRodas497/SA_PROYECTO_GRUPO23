@@ -1,0 +1,10 @@
+// Copia mínima de google/rpc/error_details.proto: solo el detalle ErrorInfo que envían los servicios en cada error
+syntax = "proto3";
+
+package google.rpc;
+
+message ErrorInfo {
+  string reason = 1;
+  string domain = 2;
+  map<string, string> metadata = 3;
+}

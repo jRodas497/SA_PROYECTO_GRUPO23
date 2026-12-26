@@ -19,6 +19,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.serialization.StringSerializer;
 import ticketera.plataforma.observabilidad.CorrelacionKafka;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /** ProductorKafkaAvro publica en Kafka con el serializador Avro de Confluent y el esquema ya registrado */
 public final class ProductorKafkaAvro implements ProductorDeEventos {
@@ -66,7 +67,10 @@ public final class ProductorKafkaAvro implements ProductorDeEventos {
         return valores;
     }
 
-    /** enviar publica con la clave de la fila y espera la confirmación como máximo el tiempo de envío */
+    /**
+     * enviar publica con la clave de la fila, la correlación y el traceparent del span de envío en curso, y espera la
+     * confirmación como máximo el tiempo de envío
+     */
     @Override
     public synchronized Confirmacion enviar(EventoPendiente evento, GenericRecord registro, String correlacion) {
         try {
@@ -75,6 +79,7 @@ public final class ProductorKafkaAvro implements ProductorDeEventos {
             }
             ProducerRecord<String, Object> mensaje = new ProducerRecord<>(evento.topico(), evento.clave(), registro);
             CorrelacionKafka.escribir(mensaje.headers(), correlacion);
+            TrazasW3C.escribir(mensaje.headers());
             mensaje.headers().add(CABECERA_DEL_EVENTO, evento.id().toString().getBytes(StandardCharsets.UTF_8));
             RecordMetadata guardado = productor.send(mensaje).get(tiempoEnvio.toMillis(), TimeUnit.MILLISECONDS);
             return new Confirmacion(guardado.partition(), guardado.offset());

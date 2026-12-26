@@ -7,6 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.propagation.ContextPropagators;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,10 +49,81 @@ class PublicadorDeOutboxTest {
             new ConversorDeEventos(new EsquemasDeEventos()), productor, propiedades(MAXIMO));
     private final RegistroCapturado registro = new RegistroCapturado("ticketera.plataforma");
 
-    /** soltar deja de capturar */
+    /** TRACE_ID es el trace_id de la operación que dejó la fila en la Outbox */
+    private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+    /** SPAN_ORIGEN es el span que escribió la fila */
+    private static final String SPAN_ORIGEN = "00f067aa0ba902b7";
+
+    private final InMemorySpanExporter spans = InMemorySpanExporter.create();
+    private final OpenTelemetrySdk sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+            .build();
+    private final PublicadorDeOutbox conTrazas = new PublicadorDeOutbox(tablas,
+            new ConversorDeEventos(new EsquemasDeEventos()), productor, propiedades(MAXIMO), sdk);
+
+    /** soltar deja de capturar y cierra el SDK de trazas */
     @AfterEach
     void soltar() {
         registro.close();
+        sdk.close();
+    }
+
+    /** elEnvioQuedaEnLaTrazaDeLaFila verifica el span de envío hijo del guardado y el traceparent que viaja a Kafka */
+    @Test
+    void elEnvioQuedaEnLaTrazaDeLaFila() {
+        EventoPendiente base = boleto("corr-1");
+        tablas.agregar("notificaciones", new EventoPendiente(base.id(), base.tipoEvento(), base.topico(),
+                base.clave(), base.contenido(), base.correlacion(), "00-" + TRACE_ID + "-" + SPAN_ORIGEN + "-01"));
+
+        conTrazas.publicarPendientes();
+
+        assertEquals(1, spans.getFinishedSpanItems().size());
+        SpanData envio = spans.getFinishedSpanItems().getFirst();
+        assertEquals("send boleto-emitido", envio.getName());
+        assertEquals(SpanKind.PRODUCER, envio.getKind());
+        assertEquals(TRACE_ID, envio.getTraceId());
+        assertEquals(SPAN_ORIGEN, envio.getParentSpanId());
+        assertEquals("boleto-emitido", envio.getAttributes().get(AttributeKey.stringKey("messaging.destination.name")));
+        assertEquals("00-" + TRACE_ID + "-" + envio.getSpanId() + "-01", productor.trazas.getFirst());
+        assertEquals("corr-1", productor.envios.getFirst().correlacion());
+    }
+
+    /** sinTrazaGuardadaElEnvioEmpiezaUnaTraza verifica que una fila vieja o de una tarea programada se publica igual */
+    @Test
+    void sinTrazaGuardadaElEnvioEmpiezaUnaTraza() {
+        UUID fila = tablas.agregar("notificaciones", boleto("corr-1"));
+
+        conTrazas.publicarPendientes();
+
+        assertEquals(List.of(fila), productor.publicados());
+        SpanData envio = spans.getFinishedSpanItems().getFirst();
+        assertFalse(envio.getParentSpanContext().isValid());
+        assertTrue(productor.trazas.getFirst().contains(envio.getTraceId()));
+    }
+
+    /** unaFallaDeEnvioQuedaEnElSpan verifica que el span de envío fallido se marca con error */
+    @Test
+    void unaFallaDeEnvioQuedaEnElSpan() {
+        UUID fila = tablas.agregar("notificaciones", boleto("corr-1"));
+        productor.queFallan.add(fila);
+
+        conTrazas.publicarPendientes();
+
+        SpanData envio = spans.getFinishedSpanItems().getFirst();
+        assertEquals(StatusCode.ERROR, envio.getStatus().getStatusCode());
+    }
+
+    /** sinSdkNoHayTraceparent verifica que el constructor sin trazas no escribe el header ni falla */
+    @Test
+    void sinSdkNoHayTraceparent() {
+        tablas.agregar("notificaciones", boleto("corr-1"));
+
+        publicador.publicarPendientes();
+
+        assertNull(productor.trazas.getFirst());
+        assertTrue(spans.getFinishedSpanItems().isEmpty());
     }
 
     /** publicaEnOrdenYMarcaCadaFila verifica el orden de envío, la correlación de la fila y las marcas */

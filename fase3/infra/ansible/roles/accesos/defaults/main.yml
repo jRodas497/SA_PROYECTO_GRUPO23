@@ -1,0 +1,20 @@
+# Quién entra al API del clúster y con qué alcance. Nombres por función, no por persona. Propuesta para H0.
+#   administracion: todo el clúster (instala charts con CRD y ClusterRole).
+#   equipo: lee todo menos los Secrets, edita en accesos_namespaces_edicion y abre túneles en accesos_namespaces_tunel.
+# Cambiar el alcance o quitar a alguien de la lista surte efecto al ejecutar accesos.yml: el permiso está en el
+# clúster y no en el archivo entregado.
+accesos_lista:
+  - { nombre: plataforma, alcance: administracion }
+  - { nombre: operacion, alcance: administracion }
+  - { nombre: aplicacion, alcance: equipo }
+
+# Editar en un namespace incluye usar sus cuentas de servicio. En plataforma viven las de Jenkins y Strimzi, que llegan
+# a los Secrets de otros namespaces: por eso plataforma queda en lectura y túnel, y no en edición.
+accesos_namespaces_edicion: [aplicacion]
+accesos_namespaces_tunel: [observabilidad, plataforma]
+
+# Un certificado de cliente no se puede revocar: vence solo, después de la calificación
+accesos_vigencia: 336h
+
+# En la máquina que ejecuta; está en .gitignore porque cada archivo lleva una llave privada
+accesos_dir_local: "{{ playbook_dir }}/kubeconfig"

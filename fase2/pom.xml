@@ -36,11 +36,20 @@
         <archunit.version>1.5.1</archunit.version>
         <zxing.version>3.5.3</zxing.version>
         <avro.version>1.12.0</avro.version>
+        <!-- Instrumentación de OpenTelemetry que corresponde al SDK 1.68.0 que gestiona Spring Boot 4.2.0 -->
+        <opentelemetry-instrumentation.version>2.34.0-alpha</opentelemetry-instrumentation.version>
     </properties>
 
     <!-- Versiones fijas de dependencias fuera de la gestión de Spring Boot -->
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>io.opentelemetry.instrumentation</groupId>
+                <artifactId>opentelemetry-instrumentation-bom-alpha</artifactId>
+                <version>${opentelemetry-instrumentation.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit-junit5</artifactId>

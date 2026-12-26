@@ -6,6 +6,12 @@ import io.confluent.kafka.serializers.KafkaAvroDeserializerConfig;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Scope;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -31,6 +37,7 @@ import ticketera.plataforma.configuracion.PropiedadesDelConsumidorDeLaSaga;
 import ticketera.plataforma.idempotencia.EventoEnProcesoException;
 import ticketera.plataforma.observabilidad.Correlacion;
 import ticketera.plataforma.observabilidad.CorrelacionKafka;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 import ticketera.plataforma.outbox.PropiedadesDeEventos;
 
 /**
@@ -70,6 +77,9 @@ public class ConsumidorDeLaSaga {
     /** LOG registra cada evento atendido y las fallas, con el eventId y la correlación */
     private static final Logger LOG = LoggerFactory.getLogger(ConsumidorDeLaSaga.class);
 
+    /** INSTRUMENTACION es el nombre con el que se registran los spans de consumo de la Saga */
+    static final String INSTRUMENTACION = "ticketera.ordenes.saga";
+
     /** Deduplicador es ConsumidorIdempotente.procesar: ejecuta el efecto una vez por consumidor y eventId */
     @FunctionalInterface
     public interface Deduplicador {
@@ -91,6 +101,7 @@ public class ConsumidorDeLaSaga {
     private final Clock reloj;
     private final Timer duracionDelLote;
     private final Counter lotesRecortados;
+    private final Tracer tracer;
 
     private volatile boolean activo;
     private volatile Consumer<String, Object> enUso;
@@ -106,6 +117,14 @@ public class ConsumidorDeLaSaga {
     public ConsumidorDeLaSaga(Supplier<Consumer<String, Object>> fabrica, Atencion atencion,
             Deduplicador deduplicador, Duration espera, Duration pausa, Duration presupuesto, Clock reloj,
             MeterRegistry registro) {
+        this(fabrica, atencion, deduplicador, espera, pausa, presupuesto, reloj, registro, OpenTelemetry.noop());
+    }
+
+    /** ConsumidorDeLaSaga recibe además el SDK con el que abre un span de consumo por cada evento */
+    public ConsumidorDeLaSaga(Supplier<Consumer<String, Object>> fabrica, Atencion atencion,
+            Deduplicador deduplicador, Duration espera, Duration pausa, Duration presupuesto, Clock reloj,
+            MeterRegistry registro, OpenTelemetry openTelemetry) {
+        this.tracer = openTelemetry.getTracer(INSTRUMENTACION);
         this.fabrica = fabrica;
         this.atencion = atencion;
         this.deduplicador = deduplicador;
@@ -126,13 +145,20 @@ public class ConsumidorDeLaSaga {
                 .register(registro);
     }
 
-    /** conectadoA crea el consumidor contra el Kafka y el Schema Registry de ticketera.eventos */
+    /** conectadoA crea el consumidor contra el Kafka y el Schema Registry de ticketera.eventos, sin exportar trazas */
     public static ConsumidorDeLaSaga conectadoA(PropiedadesDeEventos propiedades,
             PropiedadesDelConsumidorDeLaSaga consumidor, MeterRegistry registro, Atencion atencion,
             Deduplicador deduplicador) {
+        return conectadoA(propiedades, consumidor, registro, atencion, deduplicador, OpenTelemetry.noop());
+    }
+
+    /** conectadoA crea el consumidor contra el Kafka y el Schema Registry de ticketera.eventos con el SDK de trazas */
+    public static ConsumidorDeLaSaga conectadoA(PropiedadesDeEventos propiedades,
+            PropiedadesDelConsumidorDeLaSaga consumidor, MeterRegistry registro, Atencion atencion,
+            Deduplicador deduplicador, OpenTelemetry openTelemetry) {
         return new ConsumidorDeLaSaga(() -> new KafkaConsumer<>(configuracion(propiedades, consumidor)), atencion,
                 deduplicador, Duration.ofMillis(500), Duration.ofSeconds(1), consumidor.presupuestoPoll(),
-                Clock.systemUTC(), registro);
+                Clock.systemUTC(), registro, openTelemetry);
     }
 
     /**
@@ -254,8 +280,34 @@ public class ConsumidorDeLaSaga {
         return Duration.between(inicio, reloj.instant()).compareTo(presupuesto) >= 0;
     }
 
-    /** atender aplica un mensaje con su correlación; devuelve false si hay que volver a intentarlo */
+    /**
+     * atender abre el span de consumo como hijo del traceparent del mensaje, así lo que haga la Saga queda en la traza
+     * de quien publicó el evento; devuelve false si hay que volver a intentarlo
+     */
     private boolean atender(ConsumerRecord<String, Object> mensaje) {
+        Span span = tracer.spanBuilder("process " + mensaje.topic())
+                .setParent(TrazasW3C.leer(mensaje.headers()))
+                .setSpanKind(SpanKind.CONSUMER)
+                .setAttribute("messaging.system", "kafka")
+                .setAttribute("messaging.operation.type", "process")
+                .setAttribute("messaging.destination.name", mensaje.topic())
+                .setAttribute("messaging.consumer.group.name", GRUPO)
+                .setAttribute("messaging.destination.partition.id", String.valueOf(mensaje.partition()))
+                .setAttribute("messaging.kafka.offset", mensaje.offset())
+                .startSpan();
+        try (Scope activo = span.makeCurrent()) {
+            boolean atendido = atenderConCorrelacion(mensaje);
+            if (!atendido) {
+                span.setStatus(StatusCode.ERROR, "se volverá a leer");
+            }
+            return atendido;
+        } finally {
+            span.end();
+        }
+    }
+
+    /** atenderConCorrelacion aplica un mensaje con su correlación; devuelve false si hay que volver a intentarlo */
+    private boolean atenderConCorrelacion(ConsumerRecord<String, Object> mensaje) {
         try (Correlacion.Ambito ambito = CorrelacionKafka.abrir(mensaje.headers())) {
             String eventId = eventId(mensaje);
             if (!(mensaje.value() instanceof GenericRecord valor)) {

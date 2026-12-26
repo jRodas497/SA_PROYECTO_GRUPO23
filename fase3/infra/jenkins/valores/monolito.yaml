@@ -1,0 +1,11 @@
+# Valores de producción del monolito; registro y etiqueta llegan por --set desde desplegar.sh
+imagen:
+  # Sin Secret de descarga: los nodos usan el plugin de credenciales del kubelet
+  secretosDescarga: []
+# Estado posterior al corte de la Fase 2: Pagos e Inventario son servicios aparte
+entorno:
+  TICKETERA_PAGOS_DESTINO: grpc
+  TICKETERA_INVENTARIO_DESTINO: grpc
+  # Trazas por OTLP/gRPC al collector de observabilidad; si no responde, el servicio sigue y solo se pierden spans
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observabilidad:4317
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=produccion

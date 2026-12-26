@@ -1,0 +1,5 @@
+# Reiniciar el kubelet no reinicia los pods: solo vuelve a leer sus flags y su configuración
+- name: Reiniciar kubelet
+  ansible.builtin.systemd_service:
+    name: kubelet
+    state: restarted

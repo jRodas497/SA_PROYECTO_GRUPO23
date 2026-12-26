@@ -1,0 +1,12 @@
+# Helm en el control, para los charts del borde (T14) y de las dependencias (T13).
+# Misma versión que la Fase 2, con la suma publicada en get.helm.sh
+helm_version: v4.3.3
+helm_sha256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+
+# Entradas de tasks/chart.yml (se pasan con include_role):
+#   helm_chart: nombre (del release), namespace, chart (nombre o URL oci://), version y repo (opcional)
+#   helm_valores: rutas de los archivos de valores en la máquina que ejecuta, en el orden de -f
+#   helm_sitio: valores que dependen del sitio y no están en el repo
+#   helm_dir_remoto: carpeta del control donde quedan los valores
+helm_sitio: {}
+helm_espera: 10m

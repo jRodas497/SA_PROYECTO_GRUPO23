@@ -1,0 +1,73 @@
+# Cliente del navegador en Keycloak: redirecciones y orígenes exactos del sitio público.
+# Si alguien los cambia a mano (falla de la calificación), volver a correr borde.yml los deja como dice el código.
+# Cada kubectl exec entra y sale por su cuenta: deploy/keycloak puede caer en cualquiera de las réplicas.
+# La contraseña de administración no sale del pod: kcadm la lee de KC_CLI_PASSWORD, que se arma dentro del contenedor.
+- name: Keycloak disponible
+  ansible.builtin.command: >-
+    kubectl -n {{ borde_keycloak.namespace }} get deployment {{ borde_keycloak.deployment }}
+    -o jsonpath={.status.readyReplicas}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: borde_kc_listo
+  changed_when: false
+  failed_when: borde_kc_listo.rc != 0 and 'NotFound' not in borde_kc_listo.stderr
+
+- name: Aviso si Keycloak todavía no corre
+  ansible.builtin.debug:
+    msg: "Keycloak no está listo en {{ borde_keycloak.namespace }}: el cliente {{ borde_keycloak.cliente }} se revisa en la próxima corrida"
+  when: borde_kc_listo.rc != 0 or (borde_kc_listo.stdout | int) < 1
+
+- name: Revisar y corregir el cliente del navegador
+  when: borde_kc_listo.rc == 0 and (borde_kc_listo.stdout | int) > 0
+  vars:
+    borde_kcadm: >-
+      set -eu; C=$(mktemp); trap 'rm -f "$C"' EXIT;
+      KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" /opt/keycloak/bin/kcadm.sh config credentials --config "$C"
+      --server http://localhost:8080 --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME" >/dev/null
+      || { echo "kcadm no pudo entrar como administrador de master" >&2; exit 3; };
+      /opt/keycloak/bin/kcadm.sh "$@" --config "$C"
+    borde_kc_exec:
+      - kubectl
+      - -n
+      - "{{ borde_keycloak.namespace }}"
+      - exec
+      - deploy/{{ borde_keycloak.deployment }}
+      - -c
+      - keycloak
+      - --
+      - bash
+      - -c
+      - "{{ borde_kcadm }}"
+      - kcadm
+  block:
+    - name: Cliente del navegador en el realm {{ borde_keycloak.realm }}
+      ansible.builtin.command:
+        argv: "{{ borde_kc_exec + ['get', 'clients', '-r', borde_keycloak.realm, '-q', 'clientId=' ~ borde_keycloak.cliente] }}"
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      register: borde_kc_cliente
+      changed_when: false
+
+    - name: Exigir que el cliente exista
+      ansible.builtin.assert:
+        that: borde_kc_cliente.stdout | from_json | length == 1
+        fail_msg: "No existe el cliente {{ borde_keycloak.cliente }} en el realm {{ borde_keycloak.realm }} (ticketera-realm.json)"
+        quiet: true
+
+    - name: Devolver redirecciones y orígenes a los del sitio
+      ansible.builtin.command:
+        argv: >-
+          {{ borde_kc_exec + ['update', 'clients/' ~ borde_kc_actual.id, '-r', borde_keycloak.realm,
+             '-s', 'redirectUris=' ~ (borde_keycloak.redirecciones | to_json),
+             '-s', 'webOrigins=' ~ (borde_keycloak.origenes | to_json),
+             '-s', 'attributes."post.logout.redirect.uris"=+'] }}
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      vars:
+        borde_kc_actual: "{{ borde_kc_cliente.stdout | from_json | first }}"
+      # "+" en post.logout.redirect.uris: al cerrar sesión se aceptan las mismas direcciones que al entrar
+      when: >-
+        (borde_kc_actual.redirectUris | default([]) | sort) != (borde_keycloak.redirecciones | sort)
+        or (borde_kc_actual.webOrigins | default([]) | sort) != (borde_keycloak.origenes | sort)
+        or (borde_kc_actual.attributes | default({})).get('post.logout.redirect.uris') != '+'
+      changed_when: true

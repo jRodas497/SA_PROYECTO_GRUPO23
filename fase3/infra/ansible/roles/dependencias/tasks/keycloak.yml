@@ -1,0 +1,51 @@
+# Keycloak con el realm de la Fase 1. La primera instalación va con una réplica para que una sola importe el realm;
+# después sube a dos (lo mismo que hacía fase2/infra/plataforma/instalar.sh).
+- name: Keycloak ya instalado
+  ansible.builtin.command: kubectl -n plataforma get deployment keycloak -o name
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: dependencias_keycloak
+  changed_when: false
+  failed_when: false
+
+- name: Render de Keycloak
+  ansible.builtin.command: >-
+    kubectl kustomize --load-restrictor LoadRestrictionsNone {{ dependencias_dir_remoto }}/repo/fase3/infra/dependencias/keycloak
+  register: dependencias_render_keycloak
+  changed_when: false
+  when: dependencias_keycloak.rc != 0
+
+- name: Primera instalación con una réplica
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ dependencias_render_keycloak.stdout | regex_replace('(?m)^  replicas: 2$', '  replicas: 1') }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: dependencias_keycloak.rc != 0
+  changed_when: true
+
+- name: Esperar la importación del realm
+  ansible.builtin.command: kubectl -n plataforma rollout status deployment/keycloak --timeout={{ dependencias_espera_despliegue }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: dependencias_keycloak.rc != 0
+  changed_when: false
+
+- name: Keycloak con dos réplicas
+  ansible.builtin.import_tasks: aplicar.yml
+  vars:
+    dependencias_capa: keycloak
+
+# KC_HOSTNAME llega por envFrom y Keycloak lo lee solo al arrancar (por ejemplo, al pasar a nip.io)
+- name: Reiniciar Keycloak si cambió su URL pública
+  ansible.builtin.command: kubectl -n plataforma rollout restart deployment/keycloak
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: dependencias_keycloak.rc == 0 and 'configmap/keycloak-publico configured' in dependencias_direcciones.stdout
+  changed_when: true
+
+- name: Esperar Keycloak
+  ansible.builtin.command: kubectl -n plataforma rollout status deployment/keycloak --timeout={{ dependencias_espera_despliegue }}
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: false

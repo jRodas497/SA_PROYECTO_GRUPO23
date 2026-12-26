@@ -1,0 +1,11 @@
+# Derivadas de borde_chart (el chart del ciclo de "Charts del borde"). No se cambian desde fuera.
+borde_chart_archivos: "{{ borde_chart.valores + ([borde_chart.monitoreo] if borde_monitoreo | bool else []) }}"
+
+# Valores que dependen del sitio, por chart
+borde_sitio:
+  traefik:
+    providers:
+      kubernetesIngress:
+        ingressEndpoint:
+          ip: "{{ ip_borde }}"
+borde_chart_sitio: "{{ borde_sitio[borde_chart.nombre] | default({}) }}"

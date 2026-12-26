@@ -34,8 +34,10 @@ import ticketera.inventario.aplicacion.puertos.Transacciones;
 import ticketera.plataforma.grpc.ServidorInterno;
 import ticketera.plataforma.observabilidad.AsientosConMetricas;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
 import ticketera.plataforma.observabilidad.InterceptorDeMetricas;
+import ticketera.plataforma.observabilidad.InterceptorDeTrazas;
 import ticketera.plataforma.observabilidad.MetricasDeAsientos;
 import ticketera.plataforma.resiliencia.InterceptorDeLimite;
 
@@ -75,10 +77,10 @@ public class ConfiguracionDeInventario {
         return new ReservasJdbc(jdbc);
     }
 
-    /** outboxDeInventario escribe ReservaCreada y ReservaExpirada en inventario.outbox con la correlación en curso */
+    /** outboxDeInventario escribe ReservaCreada y ReservaExpirada en inventario.outbox con la correlación y la traza en curso */
     @Bean
     PublicadorEventos outboxDeInventario(JdbcClient jdbc) {
-        return new OutboxJdbc(jdbc, Correlacion::actual);
+        return new OutboxJdbc(jdbc, Correlacion::actual, TrazasW3C::traceparentActual);
     }
 
     /** transaccionesDeInventario agrupa el cambio de estado y la Outbox en una transacción */
@@ -110,7 +112,7 @@ public class ConfiguracionDeInventario {
     /** servidorInterno publica InventarioInternoService en su propio puerto, sin token y con su propio límite */
     @Bean
     ServidorInterno servidorInterno(GestionReservas gestionReservas, InterceptorDeCorrelacion correlacion,
-            InterceptorDeMetricas metricas, MeterRegistry registro,
+            InterceptorDeMetricas metricas, InterceptorDeTrazas trazas, MeterRegistry registro,
             @Value("${spring.grpc.server.address}") String direccion,
             @Value("${ticketera.inventario.interno.puerto}") int puerto,
             @Value("${ticketera.inventario.interno.espera-apagado}") Duration esperaDeApagado,
@@ -120,14 +122,18 @@ public class ConfiguracionDeInventario {
                 : new InetSocketAddress(direccion, puerto);
         InterceptorDeLimite limiteInterno = new InterceptorDeLimite(limite, registro, NOMBRE_LIMITE_INTERNO);
         return new ServidorInterno(escucha,
-                cadenaInterna(new ServicioDeInventarioInterno(gestionReservas), limiteInterno, correlacion, metricas),
+                cadenaInterna(new ServicioDeInventarioInterno(gestionReservas), limiteInterno, correlacion, metricas,
+                        trazas),
                 esperaDeApagado);
     }
 
-    /** cadenaInterna arma el servicio con las métricas afuera, luego la correlación y el límite pegado al servicio */
+    /**
+     * cadenaInterna arma el servicio con la traza afuera, luego las métricas, la correlación y el límite pegado al
+     * servicio
+     */
     static ServerServiceDefinition cadenaInterna(BindableService servicio, InterceptorDeLimite limite,
-            InterceptorDeCorrelacion correlacion, InterceptorDeMetricas metricas) {
-        return ServerInterceptors.intercept(servicio, limite, correlacion, metricas);
+            InterceptorDeCorrelacion correlacion, InterceptorDeMetricas metricas, InterceptorDeTrazas trazas) {
+        return ServerInterceptors.intercept(servicio, limite, correlacion, metricas, trazas);
     }
 
     /** expirarReservas crea el caso de uso que vence las reservas pasadas de tiempo */

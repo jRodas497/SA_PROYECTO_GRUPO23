@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import ticketera.v1.BoletosServiceGrpc;
 import ticketera.v1.CatalogoServiceGrpc;
 import ticketera.v1.InventarioServiceGrpc;
 import ticketera.v1.OrdenesServiceGrpc;
@@ -27,7 +28,8 @@ class MatrizDePermisosTest {
         "ticketera.v1.InventarioService/ObtenerDisponibilidad,  true, true,  true",
         "ticketera.v1.InventarioService/ReservarAsiento,        true, false, false",
         "ticketera.v1.OrdenesService/CrearOrden,                true, false, false",
-        "ticketera.v1.OrdenesService/ConsultarOrden,            true, true,  true"
+        "ticketera.v1.OrdenesService/ConsultarOrden,            true, true,  true",
+        "ticketera.v1.BoletosService/ValidarBoleto,             false, true, false"
     })
     void aplicaLaFilaDeCadaMetodo(String metodo, boolean comprador, boolean staff, boolean administrador) {
         assertEquals(comprador, MatrizDePermisos.permite(metodo, Set.of("comprador")));
@@ -36,12 +38,13 @@ class MatrizDePermisosTest {
         assertFalse(MatrizDePermisos.esPublico(metodo));
     }
 
-    /** metodosDeLosContratos enumera los métodos de los tres servicios generados */
+    /** metodosDeLosContratos enumera los métodos de los servicios públicos generados */
     static Stream<String> metodosDeLosContratos() {
         return Stream.of(
                         CatalogoServiceGrpc.getServiceDescriptor(),
                         InventarioServiceGrpc.getServiceDescriptor(),
-                        OrdenesServiceGrpc.getServiceDescriptor())
+                        OrdenesServiceGrpc.getServiceDescriptor(),
+                        BoletosServiceGrpc.getServiceDescriptor())
                 .map(ServiceDescriptor::getMethods)
                 .flatMap(metodos -> metodos.stream())
                 .map(MethodDescriptor::getFullMethodName);

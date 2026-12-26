@@ -1,0 +1,145 @@
+# Valores de kube-prometheus-stack para el release monitoreo en observabilidad, a partir de los de la Fase 2.
+# Cambios: sin nodeSelector ni tolerancia del nodo de datos, Alertmanager encendido, datasources desde grafana/ y
+# requests chicos para que todo el stack quepa en 500m de CPU (cuenta en README.md).
+
+# kubeadm deja etcd, scheduler, controller-manager y kube-proxy escuchando solo en 127.0.0.1: no se raspan.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# Reglas que trae el chart, sin las de los componentes que no se raspan.
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    windows: false
+
+# Alertmanager con la configuración por defecto; alertmanager/ la reemplaza por la del correo si existe.
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    retention: 72h
+    resources:
+      requests:
+        cpu: 10m
+        memory: 48Mi
+      limits:
+        memory: 128Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
+
+# Prometheus recoge todos los ServiceMonitor, PodMonitor, Probe y PrometheusRule del clúster.
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 3d
+    retentionSize: 6GB
+    walCompression: true
+    resources:
+      requests:
+        cpu: 120m
+        memory: 768Mi
+      limits:
+        memory: 1536Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 8Gi
+
+# Grafana del chart, con datasources y dashboards cargados por sus sidecars desde ConfigMaps.
+grafana:
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsTimezone: America/Guatemala
+  grafana.ini:
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+  sidecar:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+    datasources:
+      enabled: true
+      label: grafana_datasource
+      labelValue: "1"
+      defaultDatasourceEnabled: false
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  resources:
+    requests:
+      cpu: 30m
+      memory: 192Mi
+    limits:
+      memory: 384Mi
+
+# Recursos de los exportadores y del operador.
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+  prometheusConfigReloader:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 24Mi
+      limits:
+        memory: 64Mi
+  admissionWebhooks:
+    patch:
+      resources:
+        requests:
+          cpu: 5m
+          memory: 32Mi

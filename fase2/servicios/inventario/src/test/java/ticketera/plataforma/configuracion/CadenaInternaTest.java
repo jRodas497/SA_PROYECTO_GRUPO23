@@ -21,6 +21,12 @@ import io.grpc.protobuf.StatusProto;
 import io.grpc.protobuf.services.HealthStatusManager;
 import io.grpc.stub.MetadataUtils;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.propagation.ContextPropagators;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -41,6 +47,7 @@ import ticketera.inventario.aplicacion.GestionReservas;
 import ticketera.plataforma.observabilidad.Correlacion;
 import ticketera.plataforma.observabilidad.InterceptorDeCorrelacion;
 import ticketera.plataforma.observabilidad.InterceptorDeMetricas;
+import ticketera.plataforma.observabilidad.InterceptorDeTrazas;
 import ticketera.plataforma.resiliencia.InterceptorDeLimite;
 import ticketera.v1.ConfirmarReservaRequest;
 import ticketera.v1.InventarioInternoServiceGrpc;
@@ -54,6 +61,11 @@ class CadenaInternaTest {
     private final ExecutorService hilos = Executors.newCachedThreadPool();
     private final HealthStatusManager salud = new HealthStatusManager();
     private final List<ListenableFuture<?>> retenidas = new ArrayList<>();
+    private final InMemorySpanExporter spans = InMemorySpanExporter.create();
+    private final OpenTelemetrySdk openTelemetry = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+            .build();
     private InterceptorDeLimite limite;
     private Server servidor;
     private ManagedChannel canal;
@@ -79,13 +91,14 @@ class CadenaInternaTest {
         };
         InterceptorDeCorrelacion correlacion = new InterceptorDeCorrelacion();
         InterceptorDeMetricas metricas = new InterceptorDeMetricas(registro);
+        InterceptorDeTrazas trazas = new InterceptorDeTrazas(openTelemetry);
         String nombre = "cadena-interna-" + UUID.randomUUID();
         servidor = InProcessServerBuilder.forName(nombre)
                 .executor(hilos)
                 .addService(ConfiguracionDeInventario.cadenaInterna(
-                        new ServicioDeInventarioInterno(gestion), limite, correlacion, metricas))
+                        new ServicioDeInventarioInterno(gestion), limite, correlacion, metricas, trazas))
                 .addService(ConfiguracionDeInventario.cadenaInterna(
-                        salud.getHealthService(), limite, correlacion, metricas))
+                        salud.getHealthService(), limite, correlacion, metricas, trazas))
                 .build()
                 .start();
         canal = InProcessChannelBuilder.forName(nombre).build();
@@ -98,6 +111,7 @@ class CadenaInternaTest {
         retenidas.forEach(llamada -> llamada.cancel(true));
         canal.shutdownNow();
         servidor.shutdownNow();
+        openTelemetry.close();
         hilos.shutdownNow();
     }
 
@@ -140,6 +154,20 @@ class CadenaInternaTest {
         assertThat(cabeceras.get().get(clave)).isEqualTo("cadena-2");
         assertThat(registro.find("grpc.server.handled").tag("grpc_code", "OK").counters()).hasSize(1);
         assertThat(activas()).isZero();
+    }
+
+    /** laLlamadaInternaAbreUnSpanYLaSaludNo verifica que la traza también cubre el puerto interno, sin las sondas */
+    @Test
+    void laLlamadaInternaAbreUnSpanYLaSaludNo() {
+        soltar.countDown();
+
+        InventarioInternoServiceGrpc.newBlockingStub(canal).confirmarReserva(confirmacion());
+        HealthGrpc.newBlockingStub(canal).check(HealthCheckRequest.getDefaultInstance());
+
+        esperar(() -> !spans.getFinishedSpanItems().isEmpty());
+        assertThat(spans.getFinishedSpanItems()).singleElement()
+                .satisfies(span -> assertThat(span.getName())
+                        .isEqualTo("ticketera.v1.InventarioInternoService/ConfirmarReserva"));
     }
 
     /** laSaludResponderConElLimiteLlenoYSinContarComoRechazo verifica la exención bajo la cadena interna */

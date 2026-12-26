@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1240" viewBox="0 0 1680 1240" font-family="Liberation Sans, Helvetica, Arial, sans-serif">
+<defs>
+<marker id="f-publico" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d93025"/></marker>
+<marker id="f-admin" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e37400"/></marker>
+<marker id="f-interno" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+<marker id="f-salida" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/></marker>
+<marker id="f-google" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9334e6"/></marker>
+<marker id="f-dns" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/></marker>
+</defs>
+<rect width="1680" height="1240" fill="#ffffff"/>
+<text x="20" y="34.0" font-size="16" font-weight="bold" fill="#202124">Ticketera, Fase 3: red, firewall, VMs y nodos en Google Cloud (T16)</text>
+<text x="20" y="49.2" font-size="12" fill="#202124">Valores del código de Terraform (fase3/infra/terraform/produccion). Las IP públicas se conocen después del apply: salidas ip_borde, dominio e ip_control.</text>
+<rect x="20" y="84" width="250" height="80" rx="4.8" fill="#f1f3f4" stroke="#5f6368" stroke-width="1"/>
+<text x="30" y="102.0" font-size="12" font-weight="bold" fill="#202124">sslip.io (DNS público)</text>
+<text x="30" y="116.4" font-size="12" fill="#202124">&lt;ip-con-guiones&gt;.sslip.io</text>
+<text x="30" y="130.8" font-size="12" fill="#202124">responde la IP del borde</text>
+<rect x="330" y="84" width="270" height="80" rx="4.8" fill="#f1f3f4" stroke="#5f6368" stroke-width="1"/>
+<text x="340" y="102.0" font-size="12" font-weight="bold" fill="#202124">Let&#x27;s Encrypt (ACME)</text>
+<text x="340" y="116.4" font-size="12" fill="#202124">Reto HTTP-01 por el puerto 80</text>
+<text x="340" y="130.8" font-size="12" fill="#202124">cert-manager renueva solo</text>
+<rect x="1330" y="84" width="310" height="80" rx="4.8" fill="#f1f3f4" stroke="#5f6368" stroke-width="1"/>
+<text x="1340" y="102.0" font-size="12" font-weight="bold" fill="#202124">Health checks de Google</text>
+<text x="1340" y="116.4" font-size="12" fill="#202124">35.191.0.0/16, 209.85.152.0/22,</text>
+<text x="1340" y="130.8" font-size="12" fill="#202124">209.85.204.0/22</text>
+<rect x="300" y="190" width="1360" height="800" rx="16.0" fill="#ffffff" stroke="#80868b" stroke-width="1" stroke-dasharray="8 4"/>
+<text x="310" y="208.0" font-size="12" font-weight="bold" fill="#202124">Proyecto de GCP (créditos de prueba)</text>
+<rect x="630" y="214" width="1010" height="596" rx="11.9" fill="#f1f6fe" stroke="#1a73e8" stroke-width="1"/>
+<text x="640" y="232.0" font-size="12" font-weight="bold" fill="#202124">VPC t23-red (modo personalizado: sin reglas por defecto) · región us-central1, zona us-central1-a</text>
+<rect x="650" y="250" width="970" height="410" rx="8.2" fill="#ffffff" stroke="#1a73e8" stroke-width="1" stroke-dasharray="8 4"/>
+<text x="660" y="268.0" font-size="12" font-weight="bold" fill="#202124">Subred t23-nodos 10.10.0.0/24 · Private Google Access</text>
+<text x="660" y="282.4" font-size="12" fill="#202124">Pods 10.32.0.0/16 (Calico, VXLAN por UDP 4789) · Services 10.96.0.0/12</text>
+<rect x="20" y="270" width="250" height="80" rx="4.8" fill="#f1f3f4" stroke="#5f6368" stroke-width="1"/>
+<text x="30" y="288.0" font-size="12" font-weight="bold" fill="#202124">Celular o navegador</text>
+<text x="30" y="302.4" font-size="12" fill="#202124">https://ticketera.&lt;dominio&gt;</text>
+<text x="30" y="316.8" font-size="12" fill="#202124">https://auth.&lt;dominio&gt; (Keycloak)</text>
+<rect x="20" y="540" width="250" height="90" rx="5.4" fill="#f1f3f4" stroke="#5f6368" stroke-width="1"/>
+<text x="30" y="558.0" font-size="12" font-weight="bold" fill="#202124">Equipo y auxiliar</text>
+<text x="30" y="572.4" font-size="12" fill="#202124">Su IP /32 en cidrs_administracion</text>
+<text x="30" y="586.8" font-size="12" fill="#202124">ssh, kubectl, ansible-playbook,</text>
+<text x="30" y="601.2" font-size="12" fill="#202124">terraform</text>
+<rect x="330" y="240" width="270" height="170" rx="10.2" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1"/>
+<text x="340" y="258.0" font-size="12" font-weight="bold" fill="#202124">Borde: t23-ip-borde</text>
+<text x="340" y="272.4" font-size="12" fill="#202124">IP estática regional</text>
+<text x="340" y="286.8" font-size="12" fill="#202124">t23-web: reenvío de TCP 80 y 443</text>
+<text x="340" y="301.2" font-size="12" fill="#202124">t23-borde: target pool, 3 workers</text>
+<text x="340" y="315.6" font-size="12" fill="#202124">t23-salud-borde: :8080/ping cada 5 s;</text>
+<text x="340" y="330.0" font-size="12" fill="#202124">2 fallas seguidas lo sacan del pool</text>
+<text x="340" y="344.4" font-size="12" fill="#202124">Paso directo: no abre el TLS</text>
+<rect x="330" y="540" width="270" height="90" rx="5.4" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1"/>
+<text x="340" y="558.0" font-size="12" font-weight="bold" fill="#202124">t23-ip-control</text>
+<text x="340" y="572.4" font-size="12" fill="#202124">IP estática del control</text>
+<text x="340" y="586.8" font-size="12" fill="#202124">SSH y API de Kubernetes. El</text>
+<text x="340" y="601.2" font-size="12" fill="#202124">certificado del API la incluye</text>
+<rect x="670" y="312" width="300" height="150" rx="9.0" fill="#e6f4ea" stroke="#188038" stroke-width="1"/>
+<text x="680" y="330.0" font-size="12" font-weight="bold" fill="#202124">t23-w1 · 10.10.0.11</text>
+<text x="680" y="344.4" font-size="12" fill="#202124">e2-highmem-2: 2 vCPU, 16 GB · disco 50 GB</text>
+<text x="680" y="358.8" font-size="12" fill="#202124">Etiquetas t23-nodo y t23-borde</text>
+<text x="680" y="373.2" font-size="12" fill="#202124">Sin IP pública: sale por Cloud NAT</text>
+<text x="680" y="387.6" font-size="12" fill="#202124">Traefik: hostPort 80, 443 y 8080 (/ping)</text>
+<text x="680" y="402.0" font-size="12" fill="#202124">Broker de Kafka (uno por worker)</text>
+<text x="680" y="416.4" font-size="12" fill="#202124">Datos y aplicaciones: PostgreSQL con</text>
+<text x="680" y="430.8" font-size="12" fill="#202124">réplica en dos workers, Redis, Keycloak,</text>
+<text x="680" y="445.2" font-size="12" fill="#202124">MLflow, servicios, observabilidad, Jenkins</text>
+<rect x="985" y="312" width="300" height="150" rx="9.0" fill="#e6f4ea" stroke="#188038" stroke-width="1"/>
+<text x="995" y="330.0" font-size="12" font-weight="bold" fill="#202124">t23-w2 · 10.10.0.12</text>
+<text x="995" y="344.4" font-size="12" fill="#202124">e2-highmem-2: 2 vCPU, 16 GB · disco 50 GB</text>
+<text x="995" y="358.8" font-size="12" fill="#202124">Etiquetas t23-nodo y t23-borde</text>
+<text x="995" y="373.2" font-size="12" fill="#202124">Sin IP pública: sale por Cloud NAT</text>
+<text x="995" y="387.6" font-size="12" fill="#202124">Traefik: hostPort 80, 443 y 8080 (/ping)</text>
+<text x="995" y="402.0" font-size="12" fill="#202124">Broker de Kafka (uno por worker)</text>
+<text x="995" y="416.4" font-size="12" fill="#202124">Datos y aplicaciones: PostgreSQL con</text>
+<text x="995" y="430.8" font-size="12" fill="#202124">réplica en dos workers, Redis, Keycloak,</text>
+<text x="995" y="445.2" font-size="12" fill="#202124">MLflow, servicios, observabilidad, Jenkins</text>
+<rect x="1300" y="312" width="300" height="150" rx="9.0" fill="#e6f4ea" stroke="#188038" stroke-width="1"/>
+<text x="1310" y="330.0" font-size="12" font-weight="bold" fill="#202124">t23-w3 · 10.10.0.13</text>
+<text x="1310" y="344.4" font-size="12" fill="#202124">e2-highmem-2: 2 vCPU, 16 GB · disco 50 GB</text>
+<text x="1310" y="358.8" font-size="12" fill="#202124">Etiquetas t23-nodo y t23-borde</text>
+<text x="1310" y="373.2" font-size="12" fill="#202124">Sin IP pública: sale por Cloud NAT</text>
+<text x="1310" y="387.6" font-size="12" fill="#202124">Traefik: hostPort 80, 443 y 8080 (/ping)</text>
+<text x="1310" y="402.0" font-size="12" fill="#202124">Broker de Kafka (uno por worker)</text>
+<text x="1310" y="416.4" font-size="12" fill="#202124">Datos y aplicaciones: PostgreSQL con</text>
+<text x="1310" y="430.8" font-size="12" fill="#202124">réplica en dos workers, Redis, Keycloak,</text>
+<text x="1310" y="445.2" font-size="12" fill="#202124">MLflow, servicios, observabilidad, Jenkins</text>
+<rect x="670" y="530" width="440" height="110" rx="6.6" fill="#fef7e0" stroke="#e37400" stroke-width="1"/>
+<text x="680" y="548.0" font-size="12" font-weight="bold" fill="#202124">t23-cp · 10.10.0.10</text>
+<text x="680" y="562.4" font-size="12" fill="#202124">e2-standard-2: 2 vCPU, 8 GB · disco 50 GB</text>
+<text x="680" y="576.8" font-size="12" fill="#202124">Etiquetas t23-nodo y t23-control · IP pública t23-ip-control</text>
+<text x="680" y="591.2" font-size="12" fill="#202124">API (6443), etcd, scheduler y controller-manager</text>
+<text x="680" y="605.6" font-size="12" fill="#202124">Taint de control: sin aplicaciones ni datos</text>
+<rect x="1130" y="530" width="250" height="110" rx="6.6" fill="#ffffff" stroke="#bdc1c6" stroke-width="1"/>
+<text x="1140" y="548.0" font-size="12" font-weight="bold" fill="#202124">Acceso a lo interno</text>
+<text x="1140" y="562.4" font-size="12" fill="#202124">SSH a los workers solo desde la VPC,</text>
+<text x="1140" y="576.8" font-size="12" fill="#202124">con el control como salto (ProxyJump).</text>
+<text x="1140" y="591.2" font-size="12" fill="#202124">Grafana, MLflow y Jenkins: solo con</text>
+<text x="1140" y="605.6" font-size="12" fill="#202124">kubectl port-forward.</text>
+<rect x="1300" y="690" width="300" height="90" rx="5.4" fill="#f3e8fd" stroke="#9334e6" stroke-width="1"/>
+<text x="1310" y="708.0" font-size="12" font-weight="bold" fill="#202124">t23-router + t23-nat (Cloud NAT)</text>
+<text x="1310" y="722.4" font-size="12" fill="#202124">Salida a internet de los workers:</text>
+<text x="1310" y="736.8" font-size="12" fill="#202124">imágenes públicas y Let&#x27;s Encrypt.</text>
+<text x="1310" y="751.2" font-size="12" fill="#202124">El control sale por su propia IP.</text>
+<rect x="330" y="840" width="290" height="120" rx="7.2" fill="#f3e8fd" stroke="#9334e6" stroke-width="1"/>
+<text x="340" y="858.0" font-size="12" font-weight="bold" fill="#202124">Cloud Storage: &lt;proyecto&gt;-tfstate</text>
+<text x="340" y="872.4" font-size="12" fill="#202124">Estado de Terraform de produccion</text>
+<text x="340" y="886.8" font-size="12" fill="#202124">Versionado, privado, con bloqueo</text>
+<text x="340" y="901.2" font-size="12" fill="#202124">Lo crea infra/terraform/estado</text>
+<rect x="650" y="840" width="300" height="120" rx="7.2" fill="#f3e8fd" stroke="#9334e6" stroke-width="1"/>
+<text x="660" y="858.0" font-size="12" font-weight="bold" fill="#202124">Artifact Registry: t23-imagenes</text>
+<text x="660" y="872.4" font-size="12" fill="#202124">us-central1, etiquetas inmutables</text>
+<text x="660" y="886.8" font-size="12" fill="#202124">y limpieza automática</text>
+<text x="660" y="901.2" font-size="12" fill="#202124">t23-nodos lee; t23-jenkins escribe</text>
+<rect x="980" y="840" width="320" height="120" rx="7.2" fill="#f3e8fd" stroke="#9334e6" stroke-width="1"/>
+<text x="990" y="858.0" font-size="12" font-weight="bold" fill="#202124">Cuentas de servicio (sin llaves)</text>
+<text x="990" y="872.4" font-size="12" fill="#202124">t23-nodos: lectura de imágenes, sin</text>
+<text x="990" y="886.8" font-size="12" fill="#202124">roles en el proyecto</text>
+<text x="990" y="901.2" font-size="12" fill="#202124">t23-jenkins: escritura de imágenes con</text>
+<text x="990" y="915.6" font-size="12" fill="#202124">tokens de 30 min (Workload Identity)</text>
+<rect x="1330" y="840" width="310" height="120" rx="7.2" fill="#f3e8fd" stroke="#9334e6" stroke-width="1"/>
+<text x="1340" y="858.0" font-size="12" font-weight="bold" fill="#202124">Presupuesto y avisos (T12)</text>
+<text x="1340" y="872.4" font-size="12" fill="#202124">Avisan, no cortan el gasto.</text>
+<text x="1340" y="886.8" font-size="12" fill="#202124">Fuera de las sesiones:</text>
+<text x="1340" y="901.2" font-size="12" fill="#202124">terraform apply -var encendido=false</text>
+<rect x="20" y="1015" width="560" height="205" rx="12.3" fill="#ffffff" stroke="#bdc1c6" stroke-width="1"/>
+<text x="30" y="1033.0" font-size="12" font-weight="bold" fill="#202124">Líneas</text>
+<text x="104" y="1059.8" font-size="12" fill="#202124">Tráfico público hacia el borde (t23-web, t23-salud)</text>
+<text x="104" y="1085.8" font-size="12" fill="#202124">Administración: SSH y API de Kubernetes (t23-admin)</text>
+<text x="104" y="1111.8" font-size="12" fill="#202124">Tráfico entre nodos y pods (t23-interno)</text>
+<text x="104" y="1137.8" font-size="12" fill="#202124">Salida a internet por Cloud NAT</text>
+<text x="104" y="1163.8" font-size="12" fill="#202124">Servicios de Google por Private Google Access</text>
+<text x="104" y="1189.8" font-size="12" fill="#202124">DNS y APIs de Google (fuera de la VPC)</text>
+<rect x="600" y="1015" width="1060" height="205" rx="4.1" fill="#ffffff" stroke="#bdc1c6" stroke-width="1"/>
+<text x="610" y="1033.0" font-size="12" font-weight="bold" fill="#202124">Firewall de t23-red: todo en Terraform; lo que no está aquí se niega</text>
+<text x="612" y="1061.8" font-size="12" font-weight="bold" fill="#202124">Regla</text>
+<text x="730" y="1061.8" font-size="12" font-weight="bold" fill="#202124">Origen</text>
+<text x="990" y="1061.8" font-size="12" font-weight="bold" fill="#202124">Destino</text>
+<text x="1110" y="1061.8" font-size="12" font-weight="bold" fill="#202124">Puertos</text>
+<text x="1250" y="1061.8" font-size="12" font-weight="bold" fill="#202124">Para qué</text>
+<text x="612" y="1087.8" font-size="12" fill="#202124">t23-interno</text>
+<text x="730" y="1087.8" font-size="12" fill="#202124">10.10.0.0/24 y 10.32.0.0/16</text>
+<text x="990" y="1087.8" font-size="12" fill="#202124">t23-nodo</text>
+<text x="1110" y="1087.8" font-size="12" fill="#202124">TCP, UDP, ICMP</text>
+<text x="1250" y="1087.8" font-size="12" fill="#202124">API, kubelet, VXLAN de Calico, NodePorts</text>
+<text x="612" y="1113.8" font-size="12" fill="#202124">t23-admin</text>
+<text x="730" y="1113.8" font-size="12" fill="#202124">IP /32 del equipo y del auxiliar</text>
+<text x="990" y="1113.8" font-size="12" fill="#202124">t23-control</text>
+<text x="1110" y="1113.8" font-size="12" fill="#202124">TCP 22 y 6443</text>
+<text x="1250" y="1113.8" font-size="12" fill="#202124">SSH y kubectl</text>
+<text x="612" y="1139.8" font-size="12" fill="#202124">t23-web</text>
+<text x="730" y="1139.8" font-size="12" fill="#202124">0.0.0.0/0</text>
+<text x="990" y="1139.8" font-size="12" fill="#202124">t23-borde</text>
+<text x="1110" y="1139.8" font-size="12" fill="#202124">TCP 80 y 443</text>
+<text x="1250" y="1139.8" font-size="12" fill="#202124">Celular; el 80 solo para ACME y redirigir</text>
+<text x="612" y="1165.8" font-size="12" fill="#202124">t23-salud</text>
+<text x="730" y="1165.8" font-size="12" fill="#202124">Rangos de health check de Google</text>
+<text x="990" y="1165.8" font-size="12" fill="#202124">t23-borde</text>
+<text x="1110" y="1165.8" font-size="12" fill="#202124">TCP 8080</text>
+<text x="1250" y="1165.8" font-size="12" fill="#202124">Health check del balanceador</text>
+<text x="612" y="1197.8" font-size="12" fill="#202124">Cambio a mano en una regla t23-*: terraform plan lo muestra y apply lo revierte. Una regla nueva hecha a mano no aparece en el plan.</text>
+<polyline points="36,1055 96,1055" fill="none" stroke="#d93025" stroke-width="2"/>
+<polyline points="36,1081 96,1081" fill="none" stroke="#e37400" stroke-width="2"/>
+<polyline points="36,1107 96,1107" fill="none" stroke="#1a73e8" stroke-width="2"/>
+<polyline points="36,1133 96,1133" fill="none" stroke="#5f6368" stroke-width="2" stroke-dasharray="6 4"/>
+<polyline points="36,1159 96,1159" fill="none" stroke="#9334e6" stroke-width="2" stroke-dasharray="6 4"/>
+<polyline points="36,1185 96,1185" fill="none" stroke="#5f6368" stroke-width="2" stroke-dasharray="2 3"/>
+<polyline points="145,270 145,164" fill="none" stroke="#5f6368" stroke-width="2" stroke-dasharray="2 3" marker-end="url(#f-dns)"/>
+<polyline points="270,310 330,310" fill="none" stroke="#d93025" stroke-width="2" marker-end="url(#f-publico)"/>
+<polyline points="600,300 1135,300 1135,312" fill="none" stroke="#d93025" stroke-width="2" marker-end="url(#f-publico)"/>
+<polyline points="600,300 1450,300 1450,312" fill="none" stroke="#d93025" stroke-width="2" marker-end="url(#f-publico)"/>
+<polyline points="600,300 820,300 820,312" fill="none" stroke="#d93025" stroke-width="2" marker-end="url(#f-publico)"/>
+<polyline points="1530,164 1530,312" fill="none" stroke="#d93025" stroke-width="2" marker-end="url(#f-publico)"/>
+<polyline points="570,164 570,240" fill="none" stroke="#d93025" stroke-width="2" marker-end="url(#f-publico)"/>
+<polyline points="270,585 330,585" fill="none" stroke="#e37400" stroke-width="2" marker-end="url(#f-admin)"/>
+<polyline points="600,585 670,585" fill="none" stroke="#e37400" stroke-width="2" marker-end="url(#f-admin)"/>
+<polyline points="820,530 820,462" fill="none" stroke="#1a73e8" stroke-width="2" marker-end="url(#f-interno)" marker-start="url(#f-interno)"/>
+<polyline points="1450,462 1450,690" fill="none" stroke="#5f6368" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#f-salida)"/>
+<polyline points="800,660 800,840" fill="none" stroke="#9334e6" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#f-google)"/>
+<polyline points="145,630 145,900 330,900" fill="none" stroke="#5f6368" stroke-width="2" stroke-dasharray="2 3" marker-end="url(#f-dns)"/>
+<rect x="130.4" y="209.0" width="29.2" height="16" fill="#ffffff"/>
+<text x="145.0" y="221.0" font-size="11" text-anchor="middle" fill="#5f6368">DNS</text>
+<rect x="278.6" y="302.0" width="42.8" height="16" fill="#ffffff"/>
+<text x="300.0" y="314.0" font-size="11" text-anchor="middle" fill="#d93025">443, 80</text>
+<rect x="655.8" y="292.0" width="120.4" height="16" fill="#ffffff"/>
+<text x="716.0" y="304.0" font-size="11" text-anchor="middle" fill="#d93025">443 y 80 a cada worker</text>
+<rect x="1501.3" y="230.0" width="57.4" height="16" fill="#ffffff"/>
+<text x="1530.0" y="242.0" font-size="11" text-anchor="middle" fill="#d93025">8080 /ping</text>
+<rect x="275.6" y="577.0" width="48.9" height="16" fill="#ffffff"/>
+<text x="300.0" y="589.0" font-size="11" text-anchor="middle" fill="#e37400">22, 6443</text>
+<rect x="790.7" y="488.0" width="58.6" height="16" fill="#ffffff"/>
+<text x="820.0" y="500.0" font-size="11" text-anchor="middle" fill="#1a73e8">t23-interno</text>
+<rect x="1408.1" y="568.0" width="83.7" height="16" fill="#ffffff"/>
+<text x="1450.0" y="580.0" font-size="11" text-anchor="middle" fill="#5f6368">salida a internet</text>
+<rect x="741.6" y="742.0" width="116.7" height="16" fill="#ffffff"/>
+<text x="800.0" y="754.0" font-size="11" text-anchor="middle" fill="#9334e6">Private Google Access</text>
+<rect x="75.9" y="849.5" width="138.1" height="16" fill="#ffffff"/>
+<text x="145.0" y="861.5" font-size="11" text-anchor="middle" fill="#5f6368">terraform (APIs de Google)</text>
+</svg>

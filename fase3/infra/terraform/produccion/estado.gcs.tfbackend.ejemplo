@@ -1,0 +1,3 @@
+# Lo genera ../estado: terraform output -raw backend_produccion > ../produccion/estado.gcs.tfbackend
+bucket = "<id-del-proyecto>-tfstate"
+prefix = "produccion"

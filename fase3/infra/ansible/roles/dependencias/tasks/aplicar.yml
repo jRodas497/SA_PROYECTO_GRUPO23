@@ -1,0 +1,40 @@
+# Aplica una carpeta de fase3/infra/dependencias (dependencias_capa) renderizada con kustomize.
+# Un Job no se puede modificar: si su plantilla cambió (por ejemplo el ConfigMap de su script, que lleva una suma en
+# el nombre), apply falla con "field is immutable"; entonces se borran los Job de la carpeta y se aplica de nuevo.
+- name: Render de {{ dependencias_capa }}
+  ansible.builtin.command: >-
+    kubectl kustomize --load-restrictor LoadRestrictionsNone
+    {{ dependencias_dir_remoto }}/repo/fase3/infra/dependencias/{{ dependencias_capa }}
+  register: dependencias_render
+  changed_when: false
+
+- name: Manifiesto en el control de {{ dependencias_capa }}
+  ansible.builtin.copy:
+    content: "{{ dependencias_render.stdout }}\n"
+    dest: "{{ dependencias_dir_remoto }}/{{ dependencias_capa }}.yaml"
+    mode: "0644"
+
+- name: Aplicar {{ dependencias_capa }}
+  ansible.builtin.command: kubectl apply -f {{ dependencias_dir_remoto }}/{{ dependencias_capa }}.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: dependencias_aplicado
+  changed_when: dependencias_aplicado.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  failed_when: dependencias_aplicado.rc != 0 and 'field is immutable' not in dependencias_aplicado.stderr
+
+- name: Borrar para volver a crearlos los Job de {{ dependencias_capa }}
+  ansible.builtin.command: kubectl -n {{ item.metadata.namespace }} delete job {{ item.metadata.name }} --wait
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  loop: "{{ dependencias_render.stdout | from_yaml_all | selectattr('kind', 'equalto', 'Job') | list }}"
+  loop_control:
+    label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
+  when: dependencias_aplicado.rc != 0
+  changed_when: true
+
+- name: Aplicar de nuevo {{ dependencias_capa }}
+  ansible.builtin.command: kubectl apply -f {{ dependencias_dir_remoto }}/{{ dependencias_capa }}.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: dependencias_aplicado.rc != 0
+  changed_when: true

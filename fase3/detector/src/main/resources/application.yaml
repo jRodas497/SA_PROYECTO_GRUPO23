@@ -1,0 +1,43 @@
+# Detector de anomalías. Cada valor se cambia con su variable de entorno (DETECTOR_INTERVALO, DETECTOR_SERVICIOS...)
+spring:
+  application:
+    name: detector
+  main:
+    banner-mode: "off"
+
+detector:
+  prometheus: http://monitoreo-kube-prometheus-prometheus.observabilidad.svc.cluster.local:9090
+  # Tres consultas por ciclo; el plazo es de cada una
+  plazo: 2s
+  intervalo: 5s
+  servicios: monolito,inventario,pagos
+  ventana: 1m
+  trafico-minimo: 0.5
+  # La misma variable que ya está en el ConfigMap plataforma-direcciones
+  mlflow: ${MLFLOW_TRACKING_URI:}
+  modelo: ticketera-detector-rcf
+  alias: produccion
+
+server:
+  port: 8081
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health,prometheus
+      path-mapping:
+        prometheus: metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+
+# Los nombres de campo del resto de los servicios
+logging:
+  structured:
+    format:
+      console: logstash

@@ -22,6 +22,7 @@ import ticketera.pagos.aplicacion.puertos.RepositorioPagos;
 import ticketera.pagos.aplicacion.puertos.Transacciones;
 import ticketera.pagos.dominio.ModoDeCobro;
 import ticketera.plataforma.observabilidad.Correlacion;
+import ticketera.plataforma.observabilidad.TrazasW3C;
 
 /**
  * ConfiguracionDePagos ensambla el módulo de Pagos con su pasarela simulada cuando el destino es en-proceso. El modo
@@ -43,10 +44,10 @@ public class ConfiguracionDePagos {
         return new PagosJdbc(jdbc);
     }
 
-    /** outboxDePagos escribe PagoAprobado y PagoRechazado en pagos.outbox con la correlación en curso */
+    /** outboxDePagos escribe PagoAprobado y PagoRechazado en pagos.outbox con la correlación y la traza en curso */
     @Bean
     PublicadorEventos outboxDePagos(JdbcClient jdbc) {
-        return new OutboxJdbc(jdbc, Correlacion::actual);
+        return new OutboxJdbc(jdbc, Correlacion::actual, TrazasW3C::traceparentActual);
     }
 
     @Bean

@@ -1,0 +1,91 @@
+# PostgreSQL de la Fase 3 (T13) con CloudNativePG: un primario y una réplica en workers distintos.
+# Reemplaza al StatefulSet de una instancia de la Fase 2 (fase2/infra/datos/postgres/postgres.yaml, ADR-010), que vivía
+# en el nodo de control. Misma versión, mismos parámetros y las mismas bases y roles (los crea el Job postgres-bases).
+#
+# - Si se apaga el worker del primario, el operador promueve la réplica cuando Kubernetes marca el pod como no listo
+#   (unos 50 s) más el lease de 15 s. Los servicios siguen usando postgres-rw, que pasa a apuntar al nuevo primario.
+# - Si se apaga el worker de la réplica, el primario sigue escribiendo solo (dataDurability: preferred).
+# - Mientras las dos están vivas la replicación es síncrona: una transacción confirmada está en las dos, así que un
+#   failover no pierde reservas ya confirmadas.
+# - Cada instancia guarda sus datos en su propio nodo (local-path). Al volver la VM, la instancia vuelve como réplica.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: datos
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: ticketera
+    ticketera.io/capa: datos
+spec:
+  instances: 2
+  # La Fase 2 usaba postgres:18.7-alpine; esta es la misma versión empaquetada para el operador
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie
+
+  # Usuario postgres con contraseña (Secret postgres-superuser, lo genera el operador): solo lo usa el Job postgres-bases
+  enableSuperuserAccess: true
+
+  postgresql:
+    # Los mismos que los argumentos del StatefulSet de la Fase 2
+    parameters:
+      max_connections: "250"
+      shared_buffers: 128MB
+      password_encryption: scram-sha-256
+      log_min_duration_statement: "500"
+      log_connections: "off"
+    synchronous:
+      method: any
+      number: 1
+      # preferred: si la réplica no está, el primario sigue escribiendo (con required se detendría la venta)
+      dataDurability: preferred
+
+  # Base y rol de MLflow, nuevos en la Fase 3. Las de la Fase 2 (ticketera, inventario, pagos y keycloak) las crea el
+  # mismo script de la Fase 2 en el Job postgres-bases.
+  bootstrap:
+    initdb:
+      database: mlflow
+      owner: mlflow
+      secret:
+        name: mlflow-bd
+  managed:
+    # postgres.datos.svc, el nombre de la Fase 2, también lleva al primario: los scripts que lo usan siguen sirviendo
+    services:
+      additional:
+        - selectorType: rw
+          serviceTemplate:
+            metadata:
+              name: postgres
+              labels:
+                app.kubernetes.io/name: postgres
+                app.kubernetes.io/part-of: ticketera
+                ticketera.io/capa: datos
+    # El rol queda declarado para que un cambio de contraseña en el Secret llegue a la base sin intervención
+    roles:
+      - name: mlflow
+        ensure: present
+        login: true
+        passwordSecret:
+          name: mlflow-bd
+
+  storage:
+    storageClass: local-path
+    size: 10Gi
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # Las dos instancias nunca en el mismo worker: si lo estuvieran, apagar esa VM se llevaría las dos
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+
+  inheritedMetadata:
+    labels:
+      app.kubernetes.io/part-of: ticketera
+      ticketera.io/capa: datos

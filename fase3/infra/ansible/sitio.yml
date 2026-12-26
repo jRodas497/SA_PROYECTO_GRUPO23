@@ -1,0 +1,55 @@
+# Instala el clúster kubeadm de producción sin pasos manuales (T11). Idempotente: se puede volver a ejecutar.
+# Uso: USUARIO_OS_LOGIN=<usuario> ansible-playbook sitio.yml
+- name: Revisar quién ejecuta
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Exigir el usuario de OS Login
+      ansible.builtin.assert:
+        that: ansible_user | length > 0
+        fail_msg: "Defina USUARIO_OS_LOGIN con su usuario de OS Login (gcloud compute os-login describe-profile)"
+
+- name: Preparar todos los nodos
+  hosts: control:workers
+  roles:
+    - nodo
+
+- name: Iniciar el plano de control y Calico
+  hosts: control
+  roles:
+    - control
+
+- name: Unir los workers
+  hosts: workers
+  roles:
+    - worker
+
+- name: Verificar el clúster
+  hosts: control
+  gather_facts: false
+  tasks:
+    - name: Marcar el rol de los workers
+      ansible.builtin.command: kubectl label node {{ item }} node-role.kubernetes.io/worker= --overwrite
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      loop: "{{ groups['workers'] }}"
+      register: etiqueta
+      changed_when: "'not labeled' not in etiqueta.stdout"
+
+    - name: Esperar a que todos los nodos estén Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready node --all --timeout=600s
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      changed_when: false
+
+    - name: Nodos del clúster
+      ansible.builtin.command: kubectl get nodes -o wide
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      register: nodos
+      changed_when: false
+
+    - name: Mostrar los nodos
+      ansible.builtin.debug:
+        var: nodos.stdout_lines

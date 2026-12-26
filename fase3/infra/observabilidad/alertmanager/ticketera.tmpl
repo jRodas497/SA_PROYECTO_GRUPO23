@@ -1,0 +1,43 @@
+{{/* ticketera.asunto arma el asunto: estado, alerta, servicio y cuántas alertas trae el correo */}}
+{{ define "ticketera.asunto" }}[{{ if eq .Status "firing" }}ALERTA{{ else }}RESUELTA{{ end }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.servicio }} en {{ . }}{{ end }}{{ if gt (len .Alerts) 1 }} ({{ len .Alerts }}){{ end }}{{ end }}
+
+{{/* ticketera.estado traduce el estado de una alerta */}}
+{{ define "ticketera.estado" }}{{ if eq .Status "firing" }}activa{{ else }}resuelta{{ end }}{{ end }}
+
+{{/* ticketera.texto es el cuerpo en texto plano, una sección por alerta */}}
+{{ define "ticketera.texto" }}{{ if eq .Status "firing" }}Hay {{ .Alerts.Firing | len }} alerta(s) activa(s){{ else }}Se resolvió{{ end }}: {{ .CommonLabels.alertname }}
+{{ range .Alerts }}
+------------------------------------------------------------
+Alerta:        {{ .Labels.alertname }} ({{ template "ticketera.estado" . }}, {{ .Labels.severity }})
+Servicio:      {{ .Labels.servicio }}
+Qué pasa:      {{ .Annotations.resumen }}
+Qué significa: {{ .Annotations.significado }}
+Runbook:       {{ .Annotations.runbook }}
+Dashboard:     Grafana, panel {{ .Annotations.dashboard }}
+Desde:         {{ .StartsAt.UTC.Format "2006-01-02 15:04:05" }} UTC{{ if eq .Status "resolved" }}
+Hasta:         {{ .EndsAt.UTC.Format "2006-01-02 15:04:05" }} UTC{{ end }}
+{{ end }}
+------------------------------------------------------------
+Alertmanager de Ticketera. Para silenciar: kubectl -n observabilidad port-forward svc/monitoreo-kube-prometheus-alertmanager 9093:9093
+{{ end }}
+
+{{/* ticketera.html es el mismo cuerpo en HTML, con una tabla por alerta */}}
+{{ define "ticketera.html" }}<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>{{ template "ticketera.asunto" . }}</title></head>
+<body style="font-family: Arial, sans-serif; color: #1f2933;">
+<h2 style="color: {{ if eq .Status "firing" }}#b42318{{ else }}#1f7a3a{{ end }};">{{ if eq .Status "firing" }}Alerta activa{{ else }}Alerta resuelta{{ end }}: {{ .CommonLabels.alertname }}</h2>
+{{ range .Alerts }}
+<table cellpadding="6" style="border-collapse: collapse; margin-bottom: 16px; border: 1px solid #cbd2d9;">
+<tr><td><b>Alerta</b></td><td>{{ .Labels.alertname }} ({{ template "ticketera.estado" . }}, {{ .Labels.severity }})</td></tr>
+<tr><td><b>Servicio</b></td><td>{{ .Labels.servicio }}</td></tr>
+<tr><td><b>Qué pasa</b></td><td>{{ .Annotations.resumen }}</td></tr>
+<tr><td><b>Qué significa</b></td><td>{{ .Annotations.significado }}</td></tr>
+<tr><td><b>Runbook</b></td><td>{{ .Annotations.runbook }}</td></tr>
+<tr><td><b>Dashboard</b></td><td>Grafana, panel {{ .Annotations.dashboard }}</td></tr>
+<tr><td><b>Desde</b></td><td>{{ .StartsAt.UTC.Format "2006-01-02 15:04:05" }} UTC</td></tr>
+{{ if eq .Status "resolved" }}<tr><td><b>Hasta</b></td><td>{{ .EndsAt.UTC.Format "2006-01-02 15:04:05" }} UTC</td></tr>{{ end }}
+</table>
+{{ end }}
+<p style="font-size: 12px; color: #616e7c;">Alertmanager de Ticketera. Para silenciar una alerta: <code>kubectl -n observabilidad port-forward svc/monitoreo-kube-prometheus-alertmanager 9093:9093</code></p>
+</body></html>
+{{ end }}

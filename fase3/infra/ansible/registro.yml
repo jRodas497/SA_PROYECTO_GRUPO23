@@ -1,0 +1,16 @@
+# Acceso de los nodos al repositorio de imágenes (T12), después de sitio.yml (T11) y del apply de registro.tf.
+# Uso: USUARIO_OS_LOGIN=<usuario> ansible-playbook registro.yml
+- name: Revisar quién ejecuta
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Exigir el usuario de OS Login
+      ansible.builtin.assert:
+        that: ansible_user | length > 0
+        fail_msg: "Defina USUARIO_OS_LOGIN con su usuario de OS Login (gcloud compute os-login describe-profile)"
+
+- name: Plugin de credenciales de Artifact Registry en todos los nodos
+  hosts: control:workers
+  roles:
+    - registro
